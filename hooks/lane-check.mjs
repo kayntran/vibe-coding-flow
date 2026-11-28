@@ -3,8 +3,9 @@
 // Công cụ CLI (không phải hook): lỗi nội bộ/đầu vào không phân tích được ⇒ stderr + exit 2, không fail-open.
 //
 //   node lane-check.mjs plan <PLAN.md> [--repo <dir>]
-//   node lane-check.mjs audit <PLAN.md> <lane> [--branch <b>] [--base main] [--worktree <path>] [--repo <dir>]
-//     (so commit `base...branch` + thay đổi chưa commit ở worktree đang checkout nhánh đó)
+//   node lane-check.mjs audit <PLAN.md> <lane> [--branch <b>] [--base main] [--worktree <path>] [--repo <dir>] [--plan-orig <PLAN gốc>]
+//     (so commit `base...branch` + thay đổi chưa commit ở worktree đang checkout nhánh đó; --plan-orig: <PLAN.md> là bản chép trước lượt,
+//      PLAN gốc trong worktree bị sửa ⇒ luôn OUTSIDE — worker-run dùng để worker không tự nới phạm vi)
 //   node lane-check.mjs conflicts [--base <b>] [--repo <dir>] <branch1> <branch2> [...]
 //
 // Exit: 0 sạch · 1 có phát hiện (OVERLAP/HOT/BAD_DEP/CYCLE/OUTSIDE/CONFLICT) · 2 không chạy được (đầu vào/git hỏng).
@@ -337,18 +338,36 @@ function worktreeOf(repo, branch) {
   return null
 }
 
-// Đường dẫn đổi chưa commit: staged + unstaged + untracked (từng file). --no-renames để đổi tên lộ cả hai đầu.
+// Đường dẫn thật (giải liên kết/junction); file đã xoá ⇒ giải thư mục cha rồi ghép tên.
+function realish(p) {
+  try { return fs.realpathSync.native(p) } catch {
+    const dir = path.dirname(p)
+    return dir === p ? p : path.join(realish(dir), path.basename(p))
+  }
+}
+
+// Đường dẫn `abs` tính từ gốc repo của `wt` (dấu /), so theo từng thành phần đường dẫn (thư mục tên "..docs" vẫn ở trong repo); thử cả dạng nguyên văn lẫn
+// đường dẫn thật (bí danh/junction trỏ vào worktree); nằm ngoài repo ⇒ null.
+function relInRepo(wt, abs) {
+  const root = repoRoot(wt)
+  for (const [r, a] of [[root, abs], [realish(root), realish(abs)]]) {
+    const rel = path.relative(r, a).replace(/\\/g, '/')
+    if (rel && rel !== '..' && !rel.startsWith('../') && !path.isAbsolute(rel)) return rel
+  }
+  return null
+}
+
+// Đường dẫn đổi chưa commit: staged + unstaged + untracked (từng file). --no-renames để đổi tên lộ cả hai đầu. excludeAbs = null ⇒ không bỏ file nào.
 function uncommittedPaths(wt, excludeAbs) {
   const root = repoRoot(wt)
-  const rel = path.relative(root, excludeAbs).replace(/\\/g, '/')
-  const skip = rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : null
+  const skip = excludeAbs ? relInRepo(wt, excludeAbs) : null
   return gitOk(root, ['status', '--porcelain', '--untracked-files=all', '--no-renames', '-z'])
     .split('\0').filter(Boolean).map((e) => e.slice(3)).filter((f) => f !== skip)
 }
 
 function cmdAudit(argv) {
-  const { pos, opts } = parseArgs(argv, ['repo', 'branch', 'base', 'worktree'])
-  if (pos.length !== 2) fail('cú pháp: audit <PLAN.md> <lane> [--branch <b>] [--base main] [--worktree <path>] [--repo <dir>]')
+  const { pos, opts } = parseArgs(argv, ['repo', 'branch', 'base', 'worktree', 'plan-orig'])
+  if (pos.length !== 2) fail('cú pháp: audit <PLAN.md> <lane> [--branch <b>] [--base main] [--worktree <path>] [--repo <dir>] [--plan-orig <PLAN gốc>]')
   const planFile = path.resolve(pos[0])
   const lanes = parsePlan(planFile)
   const lane = lanes.find((l) => l.name === pos[1])
@@ -359,11 +378,16 @@ function cmdAudit(argv) {
   // --no-renames: đổi tên ra ngoài scope vẫn lộ đường dẫn mới (và đường dẫn cũ bị xoá).
   const committed = gitOk(repo, ['diff', '--name-only', '--no-renames', '-z', `${base}...${branch}`]).split('\0').filter(Boolean)
   // Thay đổi chưa commit nằm ở worktree đang checkout nhánh (--worktree ghi đè); PLAN.md không tính là sản phẩm của worker.
+  // --plan-orig <PLAN gốc>: <PLAN.md> là BẢN CHÉP lấy trước lượt (worker không với tới), còn PLAN gốc nằm trong worktree ⇒ worker có thể đã sửa nó để nới phạm vi.
+  // Khi đó PLAN gốc KHÔNG được miễn: mọi thay đổi của nó (đã commit hoặc chưa) luôn là OUTSIDE, kể cả khi glob của làn khớp.
   const wt = opts.worktree ? path.resolve(opts.worktree) : worktreeOf(repo, branch)
-  const dirty = wt ? uncommittedPaths(wt, planFile) : []
+  const orig = opts['plan-orig'] ? path.resolve(opts['plan-orig']) : null
+  const dirty = wt ? uncommittedPaths(wt, orig ? null : planFile) : []
   const changed = [...new Set([...committed, ...dirty])]
   const globs = lane.files.map(makeGlob)
-  const outside = changed.filter((f) => !globs.some((g) => g.re.test(f)))
+  const guard = orig ? relInRepo(wt ?? repo, orig) : null
+  const same = (f) => (process.platform === 'win32' ? f.toLowerCase() === guard?.toLowerCase() : f === guard)
+  const outside = changed.filter((f) => (guard && same(f)) || !globs.some((g) => g.re.test(f)))
   const lines = outside.map((f) => `OUTSIDE ${f}`)
   if (!wt) lines.push(`WARN không tìm thấy worktree của nhánh ${branch}: chỉ so commit, bỏ qua thay đổi chưa commit (truyền --worktree <path>)`)
   const scope = `${base}...${branch}${wt ? ' + chưa commit' : ''}`
@@ -412,7 +436,7 @@ function cmdConflicts(argv) {
 
 const USAGE = `lane-check.mjs — kiểm làn song song
   plan <PLAN.md> [--repo <dir>]
-  audit <PLAN.md> <lane> [--branch <b>] [--base main] [--worktree <path>] [--repo <dir>]
+  audit <PLAN.md> <lane> [--branch <b>] [--base main] [--worktree <path>] [--repo <dir>] [--plan-orig <PLAN gốc>]
   conflicts [--base <b>] [--repo <dir>] <branch1> <branch2> [...]`
 
 function main(argv) {

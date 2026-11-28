@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { install, SECRET_DENY, hookKey, spliceAgents, mergeCodexHooks, mergeClaudeHooks } from './install.mjs'
 import { claudeHooks, codexHooksJson } from './hooks/lib/hostgen.mjs'
+import { loadRoles } from './hooks/lib/models.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const WIN32 = process.platform === 'win32'
@@ -243,7 +244,7 @@ test('Codex có mặt (~/.codex) ⇒ khối AGENTS.md, skill sang ~/.agents/skil
   const coder = rd(home, '.codex', 'agents', 'coder.toml')
   assert.match(coder, /^name = "coder"$/m)
   assert.match(coder, /^model = "gpt-6\.1-sol"$/m)
-  assert.match(coder, /^model_reasoning_effort = "high"$/m)
+  assert.match(coder, /^model_reasoning_effort = "medium"$/m, 'bảng vai v3: coder trên Codex = sol (nhóm B), mức đầu medium')
   assert.doesNotMatch(coder, /sandbox_mode/)
   const recon = rd(home, '.codex', 'agents', 'recon.toml')
   assert.match(recon, /^sandbox_mode = "read-only"$/m)
@@ -275,7 +276,7 @@ test('Codex: vai không có model trong danh sách ⇒ TOML bỏ khoá model (CL
   assert.equal(r.code, 0, r.out)
   const coder = rd(home, '.codex', 'agents', 'coder.toml')
   assert.doesNotMatch(coder, /^model = /m)
-  assert.match(coder, /^model_reasoning_effort = "high"$/m)
+  assert.match(coder, /^model_reasoning_effort = "medium"$/m)
 })
 
 test('Codex thiếu hạng mạnh (danh sách thật 2026-11-27: chỉ gpt-6-luna) mà Factory có gpt-6-sol ⇒ TOML của Codex KHÔNG BAO GIỜ nhận id của Factory, hạ hạng trong Codex', async () => {
@@ -970,7 +971,11 @@ test('cài trên kit THẬT với Codex: đủ skill flow-* (có flow-architectu
   assert.deepEqual(skills, ls(path.join(HERE, 'skills')).filter((s) => s.startsWith('flow-')))
   assert.ok(skills.length >= 8 && skills.includes('flow-architecture'), skills.join(', '))
   const tomls = ls(path.join(home, '.codex', 'agents')).map((f) => f.replace(/\.toml$/, ''))
-  assert.deepEqual(tomls, ls(path.join(HERE, 'agents')).filter((f) => f.endsWith('.md')).map((f) => f.replace(/\.md$/, '')))
+  // Bảng vai v3: vai không có codex trong chain (code-reviewer, qa-tester, ui…) không chạy trên Codex ⇒ không sinh TOML.
+  const roles = loadRoles().roles
+  const onCodex = ls(path.join(HERE, 'agents')).filter((f) => f.endsWith('.md')).map((f) => f.replace(/\.md$/, '')).filter((n) => roles[n]?.agent !== false && roles[n]?.models?.codex)
+  assert.deepEqual(tomls, onCodex)
+  assert.ok(onCodex.includes('coder') && !onCodex.includes('ui'), onCodex.join(', '))
   assert.ok(Buffer.byteLength(rd(home, '.codex', 'AGENTS.md'), 'utf8') <= 24 * 1024 + 64)
   assert.deepEqual(json(home, '.codex', 'hooks.json'), codexHooksJson(rootOf(home)))
 })

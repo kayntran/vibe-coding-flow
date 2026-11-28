@@ -461,7 +461,9 @@ test('ghi đè giữ nguyên quyền file gốc: 0600 / 0640 dưới umask 022 k
 
 test('Codex: vai có trong kit/roles.json nhưng không khai models.codex ⇒ bỏ qua êm (không TOML, không báo); vai khác vẫn có TOML; code 0', async () => {
   const reg = JSON.parse(rd(HERE, 'kit', 'roles.json'))
-  delete reg.roles.recon.models.codex
+  // bảng v3: vai khai chain (models suy ra lúc nạp) ⇒ bỏ app codex khỏi chain; bảng kiểu cũ thì xoá models.codex
+  if (reg.roles.recon.chain) reg.roles.recon.chain = reg.roles.recon.chain.filter((s) => !s.startsWith('codex:'))
+  else delete reg.roles.recon.models.codex
   const home = tmp(); const kit = miniKit({ roles: JSON.stringify(reg) })
   fs.mkdirSync(path.join(home, '.codex'), { recursive: true })
   const lines = []

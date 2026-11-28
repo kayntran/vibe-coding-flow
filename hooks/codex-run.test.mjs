@@ -68,21 +68,22 @@ test('codex-run --vai: plan tách --vai khỏi đối số (không đưa cho cod
   assert.equal(P(['exec', '-']).vai, null)
 })
 
-test('codex-run --vai: Codex có hạng mạnh ⇒ `codex exec -m gpt-6-sol -c model_reasoning_effort=high …`', () => {
+// Bảng vai v3: mức effort suy từ nhóm dòng (kit/roles.json effortGroups): sol (nhóm B) chạy đầu ở medium, luna (nhóm C) ở high.
+test('codex-run --vai: Codex có hạng mạnh ⇒ `codex exec -m gpt-6-sol -c model_reasoning_effort=medium …`', () => {
   const f = viaFake({ codex: { models: [slug('gpt-6-sol'), slug('gpt-6-luna')] }, droid: DROID })
   const r = runnerFor(P(['exec', '--sandbox', 'read-only', '--vai', 'debugger', '-'], { stdinPrompt: 'đề' }), f)
   assert.equal(r.bin, 'codex')
-  assert.deepEqual(r.args, ['exec', '-m', 'gpt-6-sol', '-c', 'model_reasoning_effort=high', '--sandbox', 'read-only', '-'])
+  assert.deepEqual(r.args, ['exec', '-m', 'gpt-6-sol', '-c', 'model_reasoning_effort=medium', '--sandbox', 'read-only', '-'])
   assert.equal(r.input, 'đề')
   assert.deepEqual(r.warnings, [])
 })
 
-test('codex-run --vai: Codex thiếu hạng mạnh mà Factory có ⇒ `droid exec -m gpt-6-sol -r high` (chỉ đọc, không --cwd/--auto), prompt qua stdin, một dòng báo', () => {
+test('codex-run --vai: Codex thiếu hạng mạnh mà Factory có ⇒ `droid exec -m gpt-6-sol -r medium` (chỉ đọc, không --cwd/--auto), prompt qua stdin, một dòng báo', () => {
   const f = viaFake({ codex: CODEX_REAL, droid: DROID })
   const r = runnerFor(P(['exec', '--sandbox', 'read-only', '--vai', 'debugger', '-C', 'D:/AI/Vibe Coding/app', '-o', 'D:/out/r.md', '-'], { stdinPrompt: 'đề dài\ncó dòng mới' }), f)
   homes.push(r.settingsDir)
   assert.equal(r.bin, 'droid')
-  assert.deepEqual(r.args.slice(0, 5), ['exec', '-m', 'gpt-6-sol', '-r', 'high'])
+  assert.deepEqual(r.args.slice(0, 5), ['exec', '-m', 'gpt-6-sol', '-r', 'medium'])
   assert.equal(r.args[5], '--settings')
   assert.equal(r.args.length, 7)
   assert.equal(r.input, 'đề dài\ncó dòng mới')
@@ -94,7 +95,7 @@ test('codex-run --vai: Codex thiếu hạng mạnh mà Factory có ⇒ `droid ex
 test('codex-run --vai: vai nhanh vẫn ở Codex (có gpt-6-luna); lượt KHÔNG chỉ đọc không bao giờ chuyển sang droid; Factory không đọc được ⇒ hạ hạng trong Codex', () => {
   const f = viaFake({ codex: CODEX_REAL, droid: DROID })
   const mini = runnerFor(P(['exec', '--sandbox', 'read-only', '--vai', 'coder-mini', '-']), f)
-  assert.deepEqual([mini.bin, mini.args.slice(0, 5)], ['codex', ['exec', '-m', 'gpt-6-luna', '-c', 'model_reasoning_effort=medium']])
+  assert.deepEqual([mini.bin, mini.args.slice(0, 5)], ['codex', ['exec', '-m', 'gpt-6-luna', '-c', 'model_reasoning_effort=high']])
   const write = runnerFor(P(['exec', '--sandbox', 'workspace-write', '--vai', 'debugger', '-']), f)
   assert.equal(write.bin, 'codex')
   assert.equal(write.args[2], 'gpt-6-luna', 'ghi được ⇒ không đẩy sang droid, hạ hạng trong Codex')
@@ -132,7 +133,7 @@ test('codex-run --vai, 2 tài khoản: vai mạnh ⇒ gpt-6.2-sol của tài kho
   const w = twoAccounts()
   const r = runnerFor(P(['exec', '--sandbox', 'read-only', '--vai', 'debugger', '-']), w)
   assert.equal(r.bin, 'codex')
-  assert.deepEqual(argsOf(r), ['exec', '-m', 'gpt-6.2-sol', '-c', 'model_reasoning_effort=high'])
+  assert.deepEqual(argsOf(r), ['exec', '-m', 'gpt-6.2-sol', '-c', 'model_reasoning_effort=medium'])
   assert.deepEqual(r.homes, [path.join(w.home, '.codex-2')])
   assert.deepEqual(r.warnings, [])
   const mini = runnerFor(P(['exec', '--sandbox', 'read-only', '--vai', 'coder-mini', '-']), w)
@@ -148,7 +149,7 @@ test('codex-run --vai, 2 tài khoản: tài khoản 2 ghi hết lượt ⇒ reso
   const r = runnerFor(P(['exec', '--sandbox', 'read-only', '--vai', 'debugger', '-']), w)
   homes.push(r.settingsDir)
   assert.equal(r.bin, 'droid')
-  assert.deepEqual(r.args.slice(0, 5), ['exec', '-m', 'gpt-6-sol', '-r', 'high'])
+  assert.deepEqual(r.args.slice(0, 5), ['exec', '-m', 'gpt-6-sol', '-r', 'medium'])
   assert.equal(r.warnings.filter((x) => /Codex thiếu hạng mạnh, dùng Factory gpt-6-sol/.test(x)).length, 1, r.warnings.join('|'))
   const later = runnerFor(P(['exec', '--sandbox', 'read-only', '--vai', 'debugger', '-']), { ...w, opts: { ...w.opts, now: NOW + 2 * 3600000 } })
   assert.equal(later.args[2], 'gpt-6.2-sol')
@@ -163,7 +164,7 @@ test('codex-run --vai → droid: argv có --settings trỏ file JSON do kit tạ
   const f = viaFake({ codex: CODEX_REAL, droid: DROID })
   const r = runnerFor(P(['exec', '--sandbox', 'read-only', '--vai', 'debugger', '-C', 'D:/AI/Vibe Coding/app', '-']), { ...f, tmp: os.tmpdir() })
   homes.push(r.settingsDir)
-  assert.deepEqual(r.args.slice(0, 5), ['exec', '-m', 'gpt-6-sol', '-r', 'high'])
+  assert.deepEqual(r.args.slice(0, 5), ['exec', '-m', 'gpt-6-sol', '-r', 'medium'])
   const i = r.args.indexOf('--settings')
   assert.ok(i > 0, r.args.join(' '))
   const file = r.args[i + 1]
@@ -265,6 +266,6 @@ test('codex-run --vai: prompt ngắn ở cuối đối số (không qua stdin) �
   const f = viaFake({ codex: CODEX_REAL, droid: DROID })
   const r = runnerFor(P(['exec', '--sandbox', 'read-only', '--vai', 'debugger', 'TimLoi']), f)
   homes.push(r.settingsDir)
-  assert.deepEqual([r.bin, r.args.slice(0, 5), r.args.at(-1), r.args.includes('--vai')], ['droid', ['exec', '-m', 'gpt-6-sol', '-r', 'high'], 'TimLoi', false])
+  assert.deepEqual([r.bin, r.args.slice(0, 5), r.args.at(-1), r.args.includes('--vai')], ['droid', ['exec', '-m', 'gpt-6-sol', '-r', 'medium'], 'TimLoi', false])
   assert.equal(r.args.at(-3), '--settings', 'prompt đứng cuối, sau --settings <file>')
 })

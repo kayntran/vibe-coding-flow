@@ -4,7 +4,7 @@
 // Ghi <out> đúng schema review-schema.json (+ "reviewer"). Wrapper chỉ chạy MỘT model; thứ tự model do skill quyết.
 // Exit: 0 xong · 1 lỗi/chưa sẵn sàng/hết giờ/không ra JSON ⇒ dùng dự phòng · 3 KHÔNG GỬI vì còn secret/dữ liệu riêng (model ngoài chưa nhận gì), hoặc kết quả trả về chứa khoá (không ghi gì).
 //
-// Model: codex/opus/flash lấy từ hooks/lib/models.mjs resolve(host, vai) THEO HẠNG của vai — codex: security-reviewer (brief bảo mật) | code-reviewer;
+// Model: codex/opus/flash lấy từ hooks/lib/models.mjs resolve(host, vai) THEO HẠNG của vai — codex: security-reviewer (brief bảo mật) | reviewer;
 // opus: plan-reviewer (agy); flash: sensitive-reviewer (agy); --role ghi đè. Grok chạy qua Cursor, không có trong kit/roles.json ⇒ id lấy từ
 // `cursor-agent --list-models` (bản grok mới nhất, mức high, không -fast); Cursor từ chối id kèm danh sách ⇒ chọn lại và chạy lại một lần.
 // Trước khi gọi: hooks/lib/clis.mjs check() — CLI chưa cài/chưa đăng nhập ⇒ exit 1 kèm lời của clis.
@@ -90,10 +90,10 @@ ${schema}
 // ---------- gửi sạch ----------
 
 const asList = (p) => (Array.isArray(p) ? p : typeof p === "string" ? [p] : []);
-const outboundCfg = (cfg) => ({ ...cfg, private: [...asList(cfg?.private), ...EXTRA_PRIVATE] });
+export const outboundCfg = (cfg) => ({ ...cfg, private: [...asList(cfg?.private), ...EXTRA_PRIVATE] });
 
 // .claude/flow.json của dự án (glob `private`). Không có file ⇒ {}. Hỏng ⇒ ném lỗi (không biết glob riêng ⇒ không được gửi).
-function loadProjectCfg(wt) {
+export function loadProjectCfg(wt) {
   let text;
   try { text = readFileSync(join(wt, ".claude", "flow.json"), "utf8"); } catch (e) { if (e.code === "ENOENT") return {}; throw e; }
   const j = JSON.parse(text.replace(/^﻿/, ""));
@@ -279,7 +279,7 @@ export function runReviewer(file, args, { cwd, env = process.env, input, timeout
 }
 
 const defaultRole = (model, brief) =>
-  model === "codex" ? (/security/i.test(brief) ? "security-reviewer" : "code-reviewer") : model === "opus" ? "plan-reviewer" : "sensitive-reviewer";
+  model === "codex" ? (/security/i.test(brief) ? "security-reviewer" : "reviewer") : model === "opus" ? "plan-reviewer" : "sensitive-reviewer";
 
 // Lệnh chạy cursor-agent. Windows: gọi thẳng cursor-agent.ps1 — đi qua .cmd thì prompt nhiều dòng vỡ ở hai lớp dòng lệnh.
 function cursorCmd(args) {

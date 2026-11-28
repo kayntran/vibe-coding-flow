@@ -90,7 +90,7 @@ function tomlString(value) {
 }
 
 /**
- * rolesJson = object kit/roles.json đã parse; resolvedModel = {model:string|null, effort:string|null} của resolve('codex', vai) MẶC ĐỊNH (chọn theo hạng, chỉ trong Codex);
+ * rolesJson = kết quả loadRoles() (kit/roles.json đã suy models từ chain); vai agent:false hoặc không có models.codex (không chạy trên Codex) ⇒ trả null, không sinh TOML. resolvedModel = {model:string|null, effort:string|null} của resolve('codex', vai) MẶC ĐỊNH (chọn theo hạng, chỉ trong Codex);
  * kết quả của Factory (host:'droid', do allowFallbackHost) bị từ chối: id đó không chạy được trong TOML của Codex.
  * Không truyền resolver ⇒ bỏ model và dùng effort Codex từ registry, KHÔNG lấy model/effort Claude.
  * Resolver effort:null ⇒ bỏ khoá effort để host kế thừa. Vai writesCode:true kế thừa sandbox cha.
@@ -105,6 +105,7 @@ export function codexAgentToml(agentMdText, rolesJson, resolvedModel) {
   if (!name || !description.trim() || !body) throw new Error('Agent cần name, description và thân chỉ dẫn không rỗng.')
   const role = Object.hasOwn(rolesJson?.roles ?? {}, name) ? rolesJson.roles[name] : null
   if (!role) throw new Error(`Không tìm thấy vai ${name} trong kit/roles.json.`)
+  if (role.agent === false || !role.models?.codex) return null
   if (typeof role.writesCode !== 'boolean') throw new Error(`Vai ${name} thiếu writesCode boolean.`)
   if (resolvedModel != null && (typeof resolvedModel !== 'object' || Array.isArray(resolvedModel))) {
     throw new TypeError('resolvedModel phải là kết quả resolve: {model, effort}.')

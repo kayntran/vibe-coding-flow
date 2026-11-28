@@ -1,6 +1,11 @@
 {
-  "version": 2,
-  "_doc": "Registry vai: MỘT nguồn cho flow-gate (receipt/audit), flow-dispatch (writesCode), hostgen (TOML Codex) và models.mjs (vai -> HẠNG model). Vai xin hạng (manh > vua > nhanh), không ghi số phiên bản hay id model: hooks/lib/models.mjs đọc danh sách model trên máy lúc chạy, tự xếp dòng chưa biết vào hạng và chọn bản mới nhất [vmdk]. Claude giữ tên dòng (opus, sonnet, haiku: app tự lên đời). hosts.<host>.tiers = bảng gợi ý dòng đã biết theo hạng, thứ tự = ưu tiên khi hoà; skip = token loại khỏi ứng viên (bộ điều phối, model duyệt tự động, model ẩn, bản cũ; biến thể hậu tố -fast luôn bị loại riêng); tierByEffort = host tách mức effort theo hạng nên được dùng mức xhigh để phong hạng mạnh cho dòng mới (chỉ agy); prefer = họ model ưu tiên khi hai ứng viên cùng hạng khác nhà; fallbackHost = host thay thế khi thiếu hạng (chỉ nơi đổi được lệnh gọi mới dùng: codex-run, review-ext); aliases = mẫu hạng droid tự khai, chỉ dùng khi help liệt kê và không còn model cụ thể; providerPicks = nhà cung cấp tự chọn model (Qoder miễn phí) nên không truyền -m, model rỗng là bình thường; defaultTier = hạng của dòng chưa biết trên host đó. cursor-agent, grok, qodercli đã đọc được danh sách nhưng chưa vai nào dùng (xem `models.mjs tiers <app>`). Vai ghi thêm line = dòng ưu tiên trong hạng (không có trên máy thì rơi về hạng). User đổi model cho vai bằng 'node hooks/models.mjs set' (ghi ở ~/.claude/flow.local.json, không đụng file này). Bảng theo sổ chốt [bbzh] [50zu] [69u6] [csb8]. agent:false = vai gọi qua wrapper (review-ext), không có file agents/*.md.",
+  "version": 3,
+  "_doc": "Registry vai: MỘT nguồn cho flow-gate (receipt/audit), flow-dispatch (writesCode), hostgen (TOML Codex), models.mjs (vai -> model) và worker-run (thang leo). Mỗi vai khai chain = danh sách 'app:dòng' xếp từ chính đến dự phòng 1, dự phòng 2 (advisor = một 'app:dòng' góp ý thêm, tuỳ chọn). Vai xin DÒNG, không ghi số phiên bản hay id model: hooks/lib/models.mjs đọc danh sách model trên máy lúc chạy và chọn bản mới nhất [vmdk]. Mức effort không ghi theo vai mà theo NHÓM dòng (effortGroups [2pn8]): start = mức chạy đầu, max = mức khi leo; dòng không thuộc nhóm nào (vd grok) không có mức. loadRoles() suy models[app] cho từng vai từ phần tử ĐẦU của mỗi app trong chain (line, tier theo hosts.<app>.tiers, effort = start, escalate = cùng dòng ở mức max) nên resolve/hostgen/set/reset không đổi; vai không có chain giữ models viết tay. Thang leo chainSteps(vai): bậc 0 chính ở start, bậc 1 chính ở max, bậc 2-3 dự phòng ở start. Claude giữ tên dòng (opus, sonnet, haiku: app tự lên đời). hosts.<host>.tiers = bảng gợi ý dòng đã biết theo hạng, thứ tự = ưu tiên khi hoà; skip = token loại khỏi ứng viên (bộ điều phối, model duyệt tự động, model ẩn, bản cũ; biến thể hậu tố -fast luôn bị loại riêng); tierByEffort = host tách mức effort theo hạng nên được dùng mức xhigh để phong hạng mạnh cho dòng mới (chỉ agy); prefer = họ model ưu tiên khi hai ứng viên cùng hạng khác nhà; fallbackHost = host thay thế khi thiếu hạng (chỉ nơi đổi được lệnh gọi mới dùng: codex-run, review-ext); aliases = mẫu hạng droid tự khai, chỉ dùng khi help liệt kê và không còn model cụ thể; providerPicks = nhà cung cấp tự chọn model (Qoder miễn phí) nên không truyền -m, model rỗng là bình thường; defaultTier = hạng của dòng chưa biết trên host đó. cursor-agent, grok, qodercli đọc được danh sách (xem `models.mjs tiers <app>`). User đổi model cho vai bằng 'node hooks/models.mjs set' (ghi ở ~/.claude/flow.local.json, không đụng file này; chỉ áp cho bậc 0 và 1 của thang). Cờ: agent:false = vai gọi qua wrapper hoặc chỉ là cấu hình model, không có file agents/*.md; receipt3 = biên nhận đòi đủ ba mục shared/decided/unchecked. Bảng theo sổ chốt [bbzh] [50zu] [69u6] [csb8] [2pn8] [si7x] [baxp].",
+  "effortGroups": {
+    "A": { "lines": ["opus", "astra", "neon"], "start": "low", "max": "high" },
+    "B": { "lines": ["sonnet", "sol", "hydrogen", "composer"], "start": "medium", "max": "xhigh" },
+    "C": { "lines": ["luna", "haiku"], "start": "high", "max": "xhigh" }
+  },
   "hosts": {
     "claude": {
       "lines": [
@@ -71,233 +76,38 @@
     }
   },
   "roles": {
-    "coder": {
-      "desc": "viết code logic khó, dữ liệu, bảo mật, sửa bug đã khoanh vùng",
-      "writesCode": true,
-      "receipt": true,
-      "audit": true,
-      "models": {
-        "claude": {
-          "line": "sonnet",
-          "effort": "xhigh",
-          "escalate": {
-            "line": "opus",
-            "effort": "high"
-          }
-        },
-        "codex": {
-          "tier": "manh",
-          "effort": "high",
-          "escalate": {
-            "line": "astra",
-            "effort": "high"
-          }
-        },
-        "droid": {
-          "tier": "manh",
-          "effort": "high",
-          "escalate": {
-            "line": "astra",
-            "effort": "high"
-          }
-        }
-      }
-    },
-    "coder-lite": {
-      "desc": "việc code có mẫu sẵn: i18n, docs, sửa lặp theo mẫu, lỗi lint/type",
-      "writesCode": true,
-      "receipt": true,
-      "audit": true,
-      "models": {
-        "claude": {
-          "line": "sonnet",
-          "effort": "high",
-          "escalate": {
-            "line": "opus",
-            "effort": "high"
-          }
-        },
-        "codex": {
-          "tier": "manh",
-          "effort": "medium",
-          "escalate": {
-            "tier": "manh",
-            "effort": "high"
-          }
-        },
-        "droid": {
-          "tier": "manh",
-          "effort": "medium",
-          "escalate": {
-            "tier": "manh",
-            "effort": "high"
-          }
-        }
-      }
-    },
-    "coder-mini": {
-      "desc": "việc nhỏ, mini project, thay đổi một vài dòng",
-      "writesCode": true,
-      "receipt": true,
-      "audit": true,
-      "models": {
-        "claude": {
-          "line": "haiku",
-          "effort": "medium",
-          "escalate": {
-            "line": "sonnet",
-            "effort": "high"
-          }
-        },
-        "codex": {
-          "tier": "nhanh",
-          "effort": "medium",
-          "escalate": {
-            "tier": "nhanh",
-            "effort": "high"
-          }
-        },
-        "droid": {
-          "tier": "nhanh",
-          "effort": "medium",
-          "escalate": {
-            "tier": "nhanh",
-            "effort": "high"
-          }
-        }
-      }
-    },
-    "debugger": {
-      "desc": "tìm nguyên nhân lỗi từ log, test đỏ, CI",
+    "researcher": {
+      "desc": "tìm repo/thư viện/cách làm có sẵn cho một ý tưởng",
       "writesCode": false,
       "receipt": true,
+      "receipt3": true,
       "audit": false,
-      "models": {
-        "claude": {
-          "line": "sonnet",
-          "effort": "xhigh",
-          "escalate": {
-            "line": "opus",
-            "effort": "high"
-          }
-        },
-        "codex": {
-          "tier": "manh",
-          "effort": "high",
-          "escalate": {
-            "line": "astra",
-            "effort": "high"
-          }
-        },
-        "droid": {
-          "tier": "manh",
-          "effort": "high",
-          "escalate": {
-            "line": "astra",
-            "effort": "high"
-          }
-        }
-      }
+      "chain": ["codex:sol", "claude:sonnet", "agy:hydrogen"],
+      "advisor": "agy:neon"
     },
     "recon": {
       "desc": "đọc thô repo/tài liệu để trả lời một câu hỏi",
       "writesCode": false,
       "receipt": true,
+      "receipt3": true,
       "audit": false,
-      "models": {
-        "claude": {
-          "line": "sonnet",
-          "effort": "high"
-        },
-        "codex": {
-          "tier": "manh",
-          "effort": "medium"
-        },
-        "droid": {
-          "tier": "manh",
-          "effort": "medium"
-        }
-      }
+      "chain": ["agy:hydrogen", "codex:sol", "claude:sonnet"]
     },
-    "researcher": {
-      "desc": "tìm repo/thư viện/cách làm có sẵn cho một ý tưởng",
+    "architect": {
+      "desc": "thiết kế hệ thống từ SPEC: ranh giới module, dữ liệu, chống lạm dụng (chỉ đọc, gọi qua wrapper)",
+      "agent": false,
       "writesCode": false,
-      "receipt": true,
+      "receipt": false,
       "audit": false,
-      "models": {
-        "claude": {
-          "line": "sonnet",
-          "effort": "high"
-        },
-        "codex": {
-          "tier": "manh",
-          "effort": "high"
-        },
-        "droid": {
-          "tier": "manh",
-          "effort": "high"
-        }
-      }
+      "chain": ["agy:neon", "codex:astra", "claude:opus"]
     },
-    "test-runner": {
-      "desc": "chạy test và báo xanh/đỏ",
+    "planner": {
+      "desc": "viết kế hoạch từng làn từ SPEC và thiết kế (chỉ đọc, gọi qua wrapper)",
+      "agent": false,
       "writesCode": false,
-      "receipt": true,
+      "receipt": false,
       "audit": false,
-      "models": {
-        "claude": {
-          "line": "haiku",
-          "effort": "medium"
-        },
-        "codex": {
-          "tier": "nhanh",
-          "effort": "low"
-        },
-        "droid": {
-          "tier": "nhanh",
-          "effort": "low"
-        }
-      }
-    },
-    "qa-tester": {
-      "desc": "chạy thử app như người dùng thật, chụp ảnh, ghi báo cáo",
-      "writesCode": false,
-      "receipt": true,
-      "audit": false,
-      "models": {
-        "claude": {
-          "line": "sonnet",
-          "effort": "high"
-        },
-        "codex": {
-          "tier": "manh",
-          "effort": "medium"
-        },
-        "droid": {
-          "tier": "manh",
-          "effort": "medium"
-        }
-      }
-    },
-    "code-reviewer": {
-      "desc": "review code dự phòng cuối (chỉ đọc)",
-      "writesCode": false,
-      "receipt": true,
-      "audit": false,
-      "models": {
-        "claude": {
-          "line": "opus",
-          "effort": "medium"
-        },
-        "codex": {
-          "tier": "manh",
-          "effort": "high"
-        },
-        "droid": {
-          "tier": "manh",
-          "effort": "high"
-        }
-      }
+      "chain": ["agy:neon", "claude:opus"]
     },
     "plan-reviewer": {
       "desc": "soát kế hoạch kỹ thuật bằng model khác dòng [69u6]",
@@ -305,24 +115,70 @@
       "writesCode": false,
       "receipt": false,
       "audit": false,
-      "models": {
-        "claude": {
-          "line": "opus",
-          "effort": "high"
-        },
-        "codex": {
-          "tier": "manh",
-          "effort": "high"
-        },
-        "droid": {
-          "tier": "manh",
-          "effort": "high"
-        },
-        "agy": {
-          "tier": "manh",
-          "effort": "high"
-        }
-      }
+      "chain": ["codex:astra", "agy:hydrogen", "claude:opus"]
+    },
+    "ui": {
+      "desc": "viết giao diện theo flow-ux, flow-ui-demo, flow-ui-design",
+      "writesCode": true,
+      "receipt": true,
+      "receipt3": true,
+      "audit": true,
+      "chain": ["claude:opus"]
+    },
+    "coder": {
+      "desc": "viết code logic khó, dữ liệu, bảo mật, sửa bug đã khoanh vùng",
+      "writesCode": true,
+      "receipt": true,
+      "receipt3": true,
+      "audit": true,
+      "chain": ["claude:sonnet", "codex:sol", "droid:sol"]
+    },
+    "coder-lite": {
+      "desc": "việc code có mẫu sẵn: i18n, docs, sửa lặp theo mẫu, lỗi lint/type",
+      "writesCode": true,
+      "receipt": true,
+      "receipt3": true,
+      "audit": true,
+      "chain": ["codex:sol", "cursor-agent:composer", "claude:sonnet"]
+    },
+    "coder-mini": {
+      "desc": "việc nhỏ, mini project, thay đổi một vài dòng",
+      "writesCode": true,
+      "receipt": true,
+      "receipt3": true,
+      "audit": true,
+      "chain": ["codex:luna", "claude:haiku"]
+    },
+    "test-runner": {
+      "desc": "chạy test và báo xanh/đỏ",
+      "writesCode": false,
+      "receipt": true,
+      "audit": false,
+      "chain": ["codex:luna", "claude:haiku"]
+    },
+    "qa-tester": {
+      "desc": "chạy thử app như người dùng thật, chụp ảnh, ghi báo cáo",
+      "writesCode": false,
+      "receipt": true,
+      "receipt3": true,
+      "audit": false,
+      "chain": ["claude:sonnet"]
+    },
+    "debugger": {
+      "desc": "tìm nguyên nhân lỗi từ log, test đỏ, CI",
+      "writesCode": false,
+      "receipt": true,
+      "receipt3": true,
+      "audit": false,
+      "chain": ["codex:sol", "agy:hydrogen", "claude:sonnet"]
+    },
+    "reviewer": {
+      "desc": "review code bằng model ngoài dòng Claude, chỉ đọc (review-ext)",
+      "agent": false,
+      "writesCode": false,
+      "receipt": false,
+      "audit": false,
+      "chain": ["codex:sol", "agy:hydrogen", "grok:grok"]
     },
     "security-reviewer": {
       "desc": "lượt review bảo mật khi diff nhạy cảm [csb8]",
@@ -330,30 +186,40 @@
       "writesCode": false,
       "receipt": false,
       "audit": false,
-      "models": {
-        "codex": {
-          "tier": "manh",
-          "effort": "high"
-        },
-        "droid": {
-          "tier": "manh",
-          "effort": "high"
-        }
-      }
+      "chain": ["codex:sol", "droid:sol", "claude:opus"]
     },
     "sensitive-reviewer": {
-      "desc": "lượt review thêm khi đụng tiền, đăng nhập, dữ liệu [csb8]; cũng là model dự phòng khi plan-reviewer hết lượt ⇒ cùng hạng mạnh nhưng ưu tiên dòng khác",
+      "desc": "lượt review thêm khi đụng tiền, đăng nhập, dữ liệu [csb8]; cũng là model dự phòng khi plan-reviewer hết lượt ⇒ cùng hạng mạnh nhưng hai bậc là hai dòng khác nhau",
       "agent": false,
       "writesCode": false,
       "receipt": false,
       "audit": false,
-      "models": {
-        "agy": {
-          "tier": "manh",
-          "line": "hydrogen",
-          "effort": "high"
-        }
-      }
+      "chain": ["agy:hydrogen", "agy:neon"]
+    },
+    "code-reviewer": {
+      "desc": "review code dự phòng cuối (chỉ đọc)",
+      "writesCode": false,
+      "receipt": true,
+      "receipt3": true,
+      "audit": false,
+      "chain": ["claude:opus"]
+    },
+    "health": {
+      "desc": "đọc thô repo cho khám sức khoẻ app [si7x]",
+      "agent": false,
+      "writesCode": false,
+      "receipt": false,
+      "audit": false,
+      "chain": ["codex:sol", "agy:hydrogen"]
+    },
+    "explore": {
+      "desc": "model cho agent Explore có sẵn của Claude Code [baxp]",
+      "agent": false,
+      "agentName": "Explore",
+      "writesCode": false,
+      "receipt": false,
+      "audit": false,
+      "chain": ["claude:haiku", "agy:hydrogen"]
     }
   }
 }

@@ -2,29 +2,71 @@
 
 ## Ai làm gì
 
-| Vai | Ai | Giao khi | Không giao |
+| Việc | Vai | Chính | Dự phòng 1 → 2 |
 |---|---|---|---|
-| Research prior art | `researcher` (Sonnet high) — tự tìm GitHub + gọi thêm **Grok** + **agy** để có thêm góc nhìn | ý tưởng cỡ M/L, dò edge case cỡ L | quyết định |
-| Đọc thô / tra docs | `recon` (Sonnet high) | đọc >30KB trong repo, tra API/CVE, trả kết luận `path:line` | quyết định |
-| Code có mẫu | `coder-lite` (Sonnet high) | i18n, docs, sửa lặp, test theo spec rõ, lint/type, bug hẹp có test tái hiện | logic mới, schema, đồng thời, bảo mật |
-| Code khó | `coder` (Sonnet xhigh) | service, SQL/transaction/schema, khoá đồng thời, bảo mật, logic mới | việc chép lặp |
-| Việc nhỏ | `coder-mini` (Haiku medium) | mini project độc lập, tính năng cỡ S 1–2 file có mẫu, sửa nhanh có test tái hiện | logic mới phức tạp, schema, bảo mật, UI |
-| Kiểm cơ học | `test-runner` (Haiku medium) | lint/typecheck/test/build, trả CHỈ phần đỏ | đoán nguyên nhân, sửa code |
-| Test thực tế | `qa-tester` (Sonnet high) | chạy app, lái Playwright như người dùng theo QA charter | sửa code |
-| Debug | `debugger` (Sonnet xhigh, hỏi thêm **Codex**) | test đỏ, CI đỏ, log server, stack trace ⇒ nguyên nhân gốc | sửa code |
-| Soát plan | chuỗi Codex hạng mạnh high → model mạnh qua agy → `code-reviewer` opus (đang ở Codex: hạng mạnh high), 1 lượt — CHỈ cỡ L (skill `flow-plan`) | sau khi viết PLAN.md, thay cho việc user duyệt plan | cỡ S/M (captain tự soát) |
-| Review code + bảo mật + hiệu năng | theo rủi ro (thường: **Grok** · nhạy cảm: **Codex hạng mạnh high** + Grok · tiền/dữ liệu: + **agy** `--model flash`), tất cả qua `review-ext.mjs --model …` | MỘT lần cho cả tính năng, trước khi gộp (skill `flow-review`) | sau từng giai đoạn/làn |
-| Review dự phòng | Codex → Grok → agy (`--model flash`) → `code-reviewer` (Opus medium) | lượt nào lỗi thì sang model kế chưa dùng | — |
+| Điều phối, nói chuyện với user, gộp, phát hành | Người điều phối | App user mở (Claude Opus 5.5 / Codex GPT-6.2 Sol / Gemini 4 Neon) | — |
+| Hỏi business, công nghệ, yêu cầu, giải thích | Người điều phối | App user mở | — |
+| Tìm repo, thư viện, cách làm, đối thủ, giá | `researcher` | GPT-6.2 Sol (Codex TK2), góp ý thêm Gemini 4 Neon (agy) | Sonnet 5.5 (Claude) → Gemini 4 Hydrogen (agy) |
+| Đọc nhiều file trả lời một câu, dò ảnh hưởng | `recon` | Gemini 4 Hydrogen (agy) | GPT-6.2 Sol (Codex TK2) → Sonnet 5.5 (Claude) |
+| Thiết kế hệ thống, kiến trúc | `architect` | Gemini 4 Neon (agy) | GPT-6.2 Astra (Codex TK2) → Opus 5.5 (Claude) |
+| Viết kế hoạch | `planner` | Gemini 4 Neon (agy) | Opus 5.5 (người điều phối tự viết) |
+| Soát kế hoạch cỡ L | `plan-reviewer` | GPT-6.2 Astra (Codex TK2) | Gemini 4 Hydrogen (agy) → Opus 5.5 (Claude) |
+| Luồng màn, demo, làm và soát giao diện | `ui` | Opus 5.5 (Claude) | — |
+| Database, bảo mật, logic mới | `coder` | Sonnet 5.5 (Claude) | GPT-6.2 Sol (Codex TK2) → GPT-6 Sol (Factory) |
+| Code có mẫu, tạo app từ mẫu, đo tải | `coder-lite` | GPT-6.2 Sol (Codex TK2) | Composer 2.5 (Cursor) → Sonnet 5.5 (Claude) |
+| Mini project độc lập, sửa vài dòng | `coder-mini` | GPT-6 Luna (Codex TK2) | Haiku 5.5 (Claude) |
+| Chạy lint, typecheck, test, build | `test-runner` | GPT-6 Luna (Codex TK2) | Haiku 5.5 (Claude) |
+| Chạy thử app như người dùng | `qa-tester` | Sonnet 5.5 (Claude) | — |
+| Tìm nguyên nhân, sửa lỗi đã rõ | `debugger` | GPT-6.2 Sol (Codex TK2) | Gemini 4 Hydrogen (agy) → Sonnet 5.5 (Claude) |
+| Soát code trước khi gộp | `reviewer` | GPT-6.2 Sol (Codex TK2) | Gemini 4 Hydrogen (agy) → Grok 4.7 (Grok riêng) |
+| Soát bảo mật, quét trước phát hành | `security-reviewer` | GPT-6.2 Sol (Codex TK2) | GPT-6 Sol (Factory) → Opus 5.5 (Claude) |
+| Soát thêm khi đụng tiền, đăng nhập, dữ liệu | `sensitive-reviewer` | Gemini 4 Hydrogen (agy) | Gemini 4 Neon (agy) |
+| Soát cuối khi mọi AI ngoài hỏng | `code-reviewer` | Opus 5.5 (Claude) | — |
+| Khám sức khoẻ app, dọn nợ kỹ thuật | `health` | GPT-6.2 Sol (Codex TK2) | Gemini 4 Hydrogen (agy) |
+| Lục tìm nhanh trong code | `explore` | Haiku 5.5 (Claude, ghi rõ `model: "haiku"`) | Gemini 4 Hydrogen (agy) |
 
-## Model
+Việc nhỏ hoặc các bước phụ thuộc nhau ⇒ người điều phối tự làm. `researcher` và `recon` trả bằng chứng, quyết định thuộc người điều phối.
+`coder-lite` và `coder-mini` giữ việc có mẫu, logic mới khó giao `coder`, UI giao `ui`. `test-runner` chỉ báo phần đỏ, `qa-tester` thử app
+theo QA charter. Soát code một lượt cho cả tính năng, theo `flow-review`. Ưu tiên khác họ model giữa người viết và người soát.
 
-- **Model do HẠNG của vai quyết** (`kit/roles.json`: mạnh > vừa > nhanh); dòng mới của agy/Codex/Factory tự được xếp hạng và dùng khi tốt hơn.
-  Claude ghi tên dòng (`sonnet|opus|haiku`) trong frontmatter agent; CLI ngoài lấy id bằng `node ~/.claude/hooks/models.mjs pick <app> <vai>`
-  (Codex: `codex-run.mjs --vai <vai>`, tự chuyển sang Factory khi Codex thiếu hạng) — KHÔNG ghi cứng id.
-  Xem model đang dùng: `models.mjs list` (cột hạng + lý do). User đổi model cho vai bằng lời ⇒ `models.mjs set <vai> <app> <dòng>[:mức]`
-  (ghi `~/.claude/flow.local.json`, giữ khi cập nhật kit, giữ cả khi có dòng mới hơn), `reset <vai>` để trả mặc định.
-- **agy** dùng cho research và soát plan (model mạnh nhất của agy, hiện là dòng Gemini mới nhất), không dùng review code.
-- Ưu tiên provider khác cho vai **đánh giá** (review, research, ý kiến debug thứ hai): người viết ≠ người chấm.
-- Viết code giữ Sonnet — A/B 2026-09-29, 39 lượt việc thật, 2 giám khảo chấm mù: Sonnet xhigh 46,0/50 cao nhất ở
-  DB+khoá và bảo mật (~$0,8/việc); Sonnet high 45,1 rẻ nhất ($0,39). Sonnet low/medium tụt mạnh ở việc khó. Codex
-  viết code chưa đo — muốn dùng thì A/B trước; khi Codex viết thì Claude review.
+Không dùng DeepSeek V4.1 Flash, Grok 4.7 qua Cursor, Fable 5.2, Carbon/Argon, Qoder (chưa đo được).
+
+## Thang suy nghĩ
+
+| Nhóm | Model | Mức đầu | Mức cao |
+|---|---|---|---|
+| A | Opus 5.5 · GPT-6.2 Astra · Gemini 4 Neon | `low` | `high` |
+| B | Sonnet 5.5 · GPT-6.2 Sol · Gemini 4 Hydrogen · GPT-6 Sol (Factory) · Composer 2.5 | `medium` | `xhigh` |
+| C | GPT-6 Luna · Haiku 5.5 (kể cả chạy test) | `high` | `xhigh` |
+
+## Chạy và ghi chi phí
+
+Chốt tiêu chí xong → bậc 0 (chính, mức đầu) → kiểm bằng test/soát. Chưa đạt ⇒ bậc 1 (chính, mức cao), rồi bậc 2 và 3
+(dự phòng 1 và 2, đều ở mức đầu). Kiểm lại sau mỗi lượt, dừng khi đạt. Dùng thang trong `kit/roles.json` qua lệnh dưới để lấy model thật,
+kể cả khi user đã đổi mặc định.
+
+```bash
+node ~/.claude/hooks/models.mjs chain <vai>
+node ~/.claude/hooks/worker-run.mjs --vai <vai> --wt <worktree> --brief <file> [--bac n]
+```
+
+Exit 0 ⇒ nhận bài (đủ 3 mục, đúng phạm vi, `accept=` xanh, worker-run đã tự commit). Exit 1 ⇒ lỗi hoặc hết bậc. Exit 4 ⇒ chuyển
+người điều phối: dòng `CLAUDE subagent_type=<vai> model=<dòng> effort=<mức>` (gọi Agent đúng vậy), `CLAUDE tu-lam …` (tự làm), hoặc lệnh
+`review-ext.mjs --model grok …`. Exit 5 ⇒ thiếu biên nhận dù đã hỏi lại. Exit 6 ⇒ file ngoài phạm vi, không nhận. Exit 7 ⇒ làm dở (hết lượt/lỗi
+sau khi đã sửa file): xem file đổi rồi quyết, không tự chạy lại. Exit 8 ⇒ worker báo kẹt hoặc `accept=` đỏ ⇒ leo `--bac n+1`.
+Exit 5–8 in sẵn lệnh dọn về mốc trước lượt.
+Vai viết code: `--wt` là worktree phụ sạch của đúng repo (không có `.env`… chưa theo dõi hoặc bị ignore), brief có `scope=` và `accept=`; Codex không commit, không chạy test (sandbox Windows chặn) —
+worker-run tự chạy `accept=`, kiểm phạm vi lại sau đó rồi chỉ commit path đã duyệt. Rủi ro đã chấp nhận: `accept=` chạy code worker vừa viết với quyền của người điều phối,
+như worker Claude tự chạy test; giảm bằng env đã lọc khoá và kiểm phạm vi trước/sau. Vai chỉ đọc gửi app ngoài chạy trong bản sao đã lọc của HEAD (file chưa commit không có
+trong đó ⇒ commit trước hoặc dán nội dung vào brief). Chỉ Codex được viết code: bậc viết của Factory (chạy không có hook chặn của kit), agy (chưa mở quyền),
+Cursor (chưa nối) bị bỏ qua kèm một dòng lý do. Grok riêng chưa nối vào `review-ext` ⇒ bậc Grok của `reviewer` cũng bỏ qua, sang `code-reviewer`.
+
+Xem cấu hình bằng `models.mjs list`. User muốn đổi mặc định ⇒ `models.mjs set <vai> <app> <dòng>[:mức]` (lưu vào
+`~/.claude/flow.local.json`, giữ khi cập nhật kit), hoặc `models.mjs reset <vai>`.
+
+Mỗi lượt chạy ghi một mã chi phí. Kiểm xong, đánh dấu mã đạt hay không đạt rồi xem số theo vai/model khi cần:
+
+```bash
+node ~/.claude/hooks/chi-phi.mjs dat <id> co|khong
+node ~/.claude/hooks/chi-phi.mjs xem
+```

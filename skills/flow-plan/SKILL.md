@@ -29,6 +29,10 @@ Trả lời trong đầu PLAN.md, mỗi câu một dòng:
 Đặt cạnh SPEC.md. Mọi đường dẫn phải kiểm có thật; phát hiện về code không chỉ được `file:dòng` thì loại. Mẫu đầy đủ, kiến trúc 9 dòng,
 bảng làn, plan sống: `references/plan-format.md`.
 
+Giao bản nháp cho Gemini 4 Neon qua `worker-run.mjs --vai planner`. Brief nêu SPEC, DESIGN (nếu có), mẫu plan, chỗ trả bản nháp
+và lệnh kiểm. Lỗi/hết lượt ⇒ theo thang `planner`; hết bậc ⇒ captain tự viết. Lệnh đầy đủ ở `references/soat-plan-model-khac.md`.
+Captain kiểm bản nháp, ghi PLAN.md vào repo và chịu trách nhiệm về nội dung cuối.
+
 Mỗi task:
 
 ```
@@ -51,9 +55,9 @@ Mỗi task:
 (1) mọi tiêu chí có task phủ? (2) tính năng anh em (`flow-impact`) đã vào plan hoặc ghi "để sau"? (3) `lane-check plan` sạch? (4) quyết định
 khó đảo ngược nào thiếu ADR?
 
-**Cỡ L:** một lượt soát mức high, chỉ tìm lỗi thiết kế khó sửa về sau; gửi kèm DESIGN.md và danh sách soát thiết kế của `flow-system-design`
-trong cùng lượt. Kiểm `node ~/.claude/hooks/cli-check.mjs <tên>` trước, chưa sẵn sàng
-thì sang bậc sau. Bậc model, lệnh chạy và `<ĐỀ>`: `references/soat-plan-model-khac.md`.
+**Cỡ L:** một lượt soát bằng GPT-6.2 Astra qua `worker-run.mjs --vai plan-reviewer`, chỉ tìm lỗi thiết kế khó sửa về sau. Gửi kèm
+DESIGN.md và danh sách soát thiết kế của `flow-system-design` trong cùng lượt. Bậc dự phòng, lệnh chạy và đề:
+`references/soat-plan-model-khac.md`.
 
 Hợp nhất: kiểm từng mục vào SPEC, PLAN, code; sửa plan; ghi đúng/bác kèm lý do cuối PLAN.md.
 
@@ -83,4 +87,4 @@ vào sổ này. Bước gộp (`flow-merge`) tự ghi `Trạng thái: xong`.
 ## Đọc khi cần
 
 - `references/plan-format.md` — đọc khi viết PLAN.md (kiến trúc 9 dòng, bảng làn, plan sống) và khi mở `progress.md`
-- `references/soat-plan-model-khac.md` — đọc khi plan cỡ L cần soát bằng model khác
+- `references/soat-plan-model-khac.md` — đọc khi giao viết bản nháp hoặc soát plan cỡ L

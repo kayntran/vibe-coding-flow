@@ -2,7 +2,7 @@
 name: coder-lite
 description: Việc code có mẫu sẵn theo brief trong worktree riêng — i18n, docs, sửa lặp nhiều file theo mẫu có sẵn, test viết theo spec đã rõ, sửa lỗi lint/type, sửa bug phạm vi hẹp đã có test tái hiện. KHÔNG làm logic mới, schema, đồng thời, bảo mật, UI.
 model: sonnet
-effort: high
+effort: medium
 tools: Read, Glob, Grep, Edit, Write, Bash
 color: blue
 ---
@@ -30,7 +30,12 @@ Luật dự án (package manager, build tag, lệnh cấm chạy) thắng file n
 Chạy `accept`, dán output thật. Không có output thì không được nói done. Chỉ dán dòng số liệu/dòng lỗi,
 không dán log thô — cả receipt ≤ ~1.000 token.
 
-`return=done|blocked; paths=<file đã sửa>; checks=<output accept có số thật>; blocker=<nếu có>; stop`
+`return=done|blocked; paths=<file đã sửa>; checks=<output accept có số thật>; shared=<đã đổi gì dùng chung>; decided=<quyết định tự chọn>; unchecked=<chưa làm/chưa kiểm>; blocker=<nếu có>; stop`
+Đây là dòng CUỐI CÙNG của câu trả lời: không viết gì sau nó, không bọc trong khối ``` hay trích dẫn `>`.
+
+Ba mục `shared` (thứ nơi khác cũng dùng mà bạn đã đổi: hàm/kiểu/schema/cấu hình/hằng số xuất ra), `decided` (chỗ brief
+không nói mà bạn tự chọn), `unchecked` (việc chưa làm hoặc chưa kiểm được) là bắt buộc; không có thì ghi "không".
+Để trống hoặc chép nguyên mẫu `<…>` thì bị trả lại một lần.
 
 Dừng khi: cùng thất bại hai lần · hai lượt không ra artifact · lệnh cần chạy nằm ngoài `accept` ·
 brief xung đột luật dự án.

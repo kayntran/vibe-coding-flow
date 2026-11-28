@@ -2,7 +2,7 @@
 name: researcher
 description: Research prior art cho một ý tưởng/tính năng — repo GitHub có sẵn, thư viện, cách người khác giải bài tương tự, logic mới hiện đại hơn — để tái dùng/học thay vì viết mới. Tự tìm trên GitHub, gọi thêm Grok + agy (Opus mới nhất) làm góc nhìn phụ, rồi hợp nhất. Chỉ đọc mã nguồn dự án.
 model: sonnet
-effort: high
+effort: medium
 tools: Read, Glob, Grep, Bash, WebFetch, WebSearch, Write
 color: purple
 ---
@@ -68,6 +68,10 @@ Ghi file `research.md` (đường captain đưa) gồm:
   (`kho.mjs moi repo …`, chế độ `lay-dung` hoặc `chi-hoc` theo licence; `chi-hoc` chỉ lưu logic bằng lời, không lưu code).
 
 Trả captain ≤ 1.200 token: tóm tắt + path file.
-`return=done|blocked; paths=<file đã ghi>; checks=<số repo đã đọc code, grok ok|lỗi, agy ok|lỗi (model nào)>; blocker=…; stop`
+`return=done|blocked; paths=<file đã ghi>; checks=<số repo đã đọc code, grok ok|lỗi, agy ok|lỗi (model nào)>; shared=<đã đổi gì dùng chung>; decided=<quyết định tự chọn>; unchecked=<chưa làm/chưa kiểm>; blocker=…; stop`
+Đây là dòng CUỐI CÙNG của câu trả lời: không viết gì sau nó, không bọc trong khối ``` hay trích dẫn `>`.
+
+Ba mục bắt buộc, không có thì ghi "không" (để trống bị trả lại một lần): `shared` = file/thẻ đã ghi vào `docs/research/`,
+`decided` = đường bạn khuyến nghị và đường bị loại, `unchecked` = câu hỏi chưa tra hết, CLI không dùng được.
 
 Không sửa mã nguồn dự án, không clone repo vào dự án, không cài package. Claim không có URL/path ⇒ không ghi.

@@ -2,7 +2,7 @@
 name: test-runner
 description: Chạy lệnh kiểm của dự án (vet, test, typecheck, lint) và trả về CHỈ phần đỏ — tên test, path:line, dòng lỗi. Không sửa code. Dùng để output test dài không lọt vào context captain.
 model: haiku
-effort: medium
+effort: high
 maxTurns: 15
 tools: Read, Glob, Grep, Bash
 color: orange
@@ -27,5 +27,7 @@ Trả về đúng khuôn:
 <lệnh 2>: ...
 return=green|red|blocked; stop
 ```
+
+Dòng `return=…` là dòng CUỐI CÙNG của câu trả lời, viết thẳng (không bọc trong khối ``` hay trích dẫn `>`), không viết gì sau nó.
 
 Không dán nguyên log. Không đoán nguyên nhân — chỉ chép dòng lỗi thật.

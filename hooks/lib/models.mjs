@@ -5,7 +5,9 @@
 // Thuật toán: lọc mục không phải model làm việc (skip/ẩn/legacy) → gom theo dòng → xếp hạng (bảng gợi ý kit > mô tả nhà cung cấp > từ khoá tên >
 // đời mới hơn dòng đã biết cùng họ) → chọn bản mới nhất → hạ effort nếu không hỗ trợ → cảnh báo sắp hết hạn. Thiếu hạng: Factory (chỉ khi
 // người gọi bật allowFallbackHost) → hạng kề thấp hơn → null.
-// CLI: hooks/models.mjs (pick | set | reset | list | refresh). Node built-in, chạy Windows + macOS (không `timeout`, shim .cmd xử lý riêng).
+// Bảng vai v3: mỗi vai khai chain ("app:dòng", chính → dự phòng), mức effort theo nhóm dòng (effortGroups); loadRoles() suy models[app] từ chain,
+// chainSteps(vai) dựng thang leo 4 bậc (chính@start · chính@max · dự phòng 1 · dự phòng 2) và chọn model thật cho từng bậc.
+// CLI: hooks/models.mjs (pick | set | reset | list | tiers | chain | refresh). Node built-in, chạy Windows + macOS (không `timeout`, shim .cmd xử lý riêng).
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -16,6 +18,7 @@ import { homeKey, label as accountLabel, listHomes, order as orderHomes, readSta
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const ROLES_FILE = path.join(HERE, '..', '..', 'kit', 'roles.json')
+const AGENTS_DIR = path.join(HERE, '..', '..', 'agents')
 
 const EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
 const DAY = 86400000
@@ -56,7 +59,48 @@ export function loadRoles(file = ROLES_FILE) {
     throw new FlowModelsError('BAD_REGISTRY', `Không đọc được bảng vai ${file}: ${e.message}`)
   }
   if (!reg || typeof reg.hosts !== 'object' || typeof reg.roles !== 'object') throw new FlowModelsError('BAD_REGISTRY', `Bảng vai ${file} thiếu "hosts" hoặc "roles".`)
+  deriveModels(reg, file)
   return reg
+}
+
+const STEP_RE = /^([a-z][a-z-]*):([a-z]+)$/
+const badRegistry = (message) => new FlowModelsError('BAD_REGISTRY', message)
+
+// "app:dòng" (phần tử chain hoặc advisor) -> { app, line }. Bảng vai do người gõ tay ⇒ sai dạng, app lạ, dòng Claude lạ là lỗi bảng, không đoán.
+function parseStep(spec, reg, where) {
+  const m = typeof spec === 'string' ? STEP_RE.exec(spec) : null
+  if (!m) throw badRegistry(`Bảng vai, ${where}: "${spec}" phải có dạng app:dòng, ví dụ codex:sol.`)
+  const [, app, line] = m
+  if (!reg.hosts[app]) throw badRegistry(`Bảng vai, ${where}: app "${app}" chưa khai trong hosts.`)
+  if (app === 'claude' && !hostLines(reg, 'claude').includes(line)) throw badRegistry(`Bảng vai, ${where}: dòng Claude "${line}" không có (${hostLines(reg, 'claude').join('/')}).`)
+  return { app, line }
+}
+
+// Nhóm effort của một dòng (effortGroups): { lines, start, max } hoặc null (dòng ngoài nhóm không có mức, vd grok).
+const groupOfLine = (reg, line) => Object.values(reg.effortGroups ?? {}).find((g) => g.lines?.includes(line)) ?? null
+
+// models[app] của một dòng: hạng (host có bảng hạng và dòng có trong đó), mức start, bậc leo = cùng dòng ở mức max.
+function specOf(reg, app, line) {
+  const g = groupOfLine(reg, line)
+  const tier = tierOfLine(reg.hosts[app], line)
+  return { line, ...(tier ? { tier } : {}), ...(g ? { effort: g.start, escalate: { line, effort: g.max } } : {}) }
+}
+
+// Vai có chain ⇒ models suy từ phần tử ĐẦU của mỗi app (ghi đè models viết tay nếu có); vai không có chain giữ nguyên models.
+function deriveModels(reg, file) {
+  for (const [name, g] of Object.entries(reg.effortGroups ?? {})) {
+    if (!Array.isArray(g?.lines) || !EFFORTS.includes(g.start) || !EFFORTS.includes(g.max)) throw badRegistry(`Bảng vai ${file}: nhóm effort ${name} cần lines[] và start/max là mức effort hợp lệ.`)
+  }
+  for (const [name, r] of Object.entries(reg.roles)) {
+    if (r?.chain === undefined) continue
+    if (!Array.isArray(r.chain) || !r.chain.length) throw badRegistry(`Bảng vai ${file}: vai ${name} có chain rỗng hoặc không phải mảng.`)
+    r.models = {}
+    for (const s of r.chain) {
+      const { app, line } = parseStep(s, reg, `vai ${name}`)
+      r.models[app] ??= specOf(reg, app, line)
+    }
+    if (r.advisor !== undefined) parseStep(r.advisor, reg, `advisor của vai ${name}`)
+  }
 }
 
 // Tập tên vai có cờ bật: roleSet('receipt') | 'audit' | 'writesCode' — thay danh sách cứng trong flow-gate / flow-dispatch.
@@ -806,6 +850,54 @@ export function resolve(host, role, opts = {}, { escalate = false, allowFallback
   }
 }
 
+// ---------- thang leo ----------
+
+// Cách worker-run chạy một bậc. codex/droid/claude có đường riêng; agy và grok (qua review-ext) chỉ đọc ⇒ vai viết code thì bỏ qua; cursor-agent, qodercli chưa nối.
+function runnerOf(app, writes) {
+  if (app === 'claude' || app === 'codex') return { runner: app }
+  // Factory chạy với hook kit tắt (droid nạp hook của thư mục chạy không hỏi tin cậy) ⇒ không được viết code (soát plan, mục 1).
+  if (app === 'droid') return writes ? { runner: 'skip', skipReason: 'Factory chạy không có hook chặn của kit, không cho viết code' } : { runner: 'droid' }
+  // Grok riêng (CLI grok) chưa nối: review-ext chỉ có Grok qua Cursor, mà bảng chia việc không dùng đường đó ⇒ bỏ qua, sang soát nội bộ.
+  if (app === 'grok') return { runner: 'skip', skipReason: 'Grok riêng chưa nối vào review-ext (Grok qua Cursor không dùng)' }
+  if (app === 'agy') return writes ? { runner: 'skip', skipReason: `${hostName(app)} chỉ đọc, chưa chạy được vai viết code` } : { runner: 'agy' }
+  return { runner: 'skip', skipReason: `${hostName(app)} chưa nối vào worker-run` }
+}
+
+// Thang leo của vai: bậc 0 = chính ở mức start · bậc 1 = chính ở mức max (bỏ khi dòng không thuộc nhóm effort) · bậc 2, 3 = dự phòng 1, 2 ở mức start.
+// Ghi đè của user (flow.local.json) chỉ áp cho bậc 0 và 1 (bậc 1 = dòng user chọn ở mức max của nhóm dòng đó); bậc dự phòng không bị ghi đè.
+// Mỗi bậc chọn model thật bằng resolve() trên bảng vai tiêm riêng cho bậc đó (escalate:true bỏ qua ghi đè), mọi tài khoản Codex còn lượt, không đổi sang Factory
+// (muốn Factory thì khai droid trong chain). Trả [{ bac, host, line, effort, model, homes?, runner, skipReason?, claudeAgent?, ready, source, warnings }]:
+//  ready = chạy được (có model hoặc nhà cung cấp tự chọn, và runner khác 'skip') · claudeAgent (chỉ bậc Claude) = tên vai nếu có agents/<vai>.md, null = người điều phối tự làm.
+export function chainSteps(role, opts = {}) {
+  const reg = opts.roles ?? loadRoles()
+  const r = reg.roles[role]
+  if (!r) throw new FlowModelsError('NO_ROLE', `Không có vai "${role}". Vai có: ${Object.keys(reg.roles).join(', ')}.`)
+  if (!Array.isArray(r.chain) || !r.chain.length) throw usage(`Vai ${role} chưa khai chain trong kit/roles.json.`)
+  const o = { ...opts, memo: opts.memo ?? new Map() }
+  const agentsDir = opts.agentsDir ?? AGENTS_DIR
+  const first = parseStep(r.chain[0], reg, `vai ${role}`)
+  const ov = readLocal(opts).data.models?.[role]?.[first.app]
+  const userLine = typeof ov?.line === 'string' && (first.app !== 'claude' || hostLines(reg, 'claude').includes(normalizeLine(ov.line))) ? normalizeLine(ov.line) : null
+  const top = groupOfLine(reg, userLine ?? first.line) // dòng user chọn có nhóm riêng (mức start/max theo nhóm đó); dòng ngoài nhóm ⇒ giữ mức start của dòng trong chain, không có bậc 1
+  const plan = [{ bac: 0, ...first, effort: (top ?? groupOfLine(reg, first.line))?.start, esc: false }]
+  if (top) plan.push({ bac: 1, app: first.app, line: userLine ?? first.line, effort: top.max, esc: true })
+  r.chain.slice(1, 3).forEach((s, i) => {
+    const { app, line } = parseStep(s, reg, `vai ${role}`)
+    plan.push({ bac: 2 + i, app, line, effort: groupOfLine(reg, line)?.start, esc: true })
+  })
+  return plan.map((p) => {
+    const spec = { line: p.line, ...(p.effort ? { effort: p.effort } : {}) }
+    const synth = { ...reg, roles: { ...reg.roles, [role]: { ...r, models: { [p.app]: p.esc ? { ...spec, escalate: spec } : spec } } } }
+    const x = resolve(p.app, role, { ...o, roles: synth }, { escalate: p.esc, allAccounts: true })
+    const run = runnerOf(p.app, r.writesCode)
+    return {
+      bac: p.bac, host: x.host, line: x.line, effort: x.effort ?? null, model: x.model, ...(x.homes ? { homes: x.homes } : {}), ...run,
+      ...(p.app === 'claude' ? { claudeAgent: r.agentName ?? (fs.existsSync(path.join(agentsDir, `${role}.md`)) ? role : null) } : {}),
+      ready: run.runner !== 'skip' && (Boolean(x.model) || Boolean(x.providerPicks)), source: x.source, warnings: x.warnings,
+    }
+  })
+}
+
 // Bảng hạng của một host trên máy (mọi tài khoản còn lượt): mỗi hạng → các dòng (kèm nguồn xếp) + model tốt nhất ở mức high; dòng chưa xếp ở cuối. Dùng để soi/so model, không gọi model.
 export function tierTable(host, opts = {}) {
   const reg = opts.roles ?? loadRoles()
@@ -929,6 +1021,7 @@ const HELP = `Dùng:
   models.mjs reset <vai> [<app>]
   models.mjs list [--json]
   models.mjs tiers <app> [--json]              bảng hạng của một app trên máy: dòng nào hạng nào, model tốt nhất mỗi hạng
+  models.mjs chain <vai> [--json]              thang leo của vai: chính@đầu, chính@max, dự phòng 1, dự phòng 2 và model thật mỗi bậc
   models.mjs refresh                           làm tươi danh sách model đã lưu (session-start gọi nền)
 App: claude, codex, agy, droid, cursor-agent, grok, qodercli (ba app cuối chưa vai nào dùng).`
 
@@ -998,6 +1091,20 @@ function dispatch(argv, opts, out, err) {
       if (!t.rows.some((r) => r.lines.length)) out(`${hostName(t.host)}: không có danh sách model${t.providerPicks ? ' (nhà cung cấp tự chọn model, kit không truyền -m)' : ''}.\n`)
       for (const r of t.rows) if (r.lines.length) out(`${r.tier === 'chua-xep' ? 'chưa xếp' : tierName(r.tier)}${r.model ? `  ${r.model}` : ''}: ${r.lines.join(', ')}\n`)
       for (const w of t.warnings) err(`! ${w}\n`)
+      return 0
+    }
+    case 'chain': {
+      if (rest.length !== 1) throw usage(HELP)
+      const steps = chainSteps(rest[0], opts)
+      if (flags.json) { out(`${JSON.stringify(steps)}\n`); return 0 }
+      const note = (s) => (s.runner === 'skip' ? `bỏ qua: ${s.skipReason}` : !s.ready ? 'không chọn được model' : s.claudeAgent === null ? 'điều phối tự làm' : s.claudeAgent ? `agent ${s.claudeAgent}` : '')
+      const cells = steps.map((s) => [String(s.bac), s.host, `${s.line ?? '-'}:${s.effort ?? '-'}`, s.model ?? '(mặc định CLI)', s.runner, note(s)])
+      const table = [['bậc', 'app', 'dòng:mức', 'model', 'chạy bằng', 'ghi chú'], ...cells]
+      const widths = table[0].map((_, c) => Math.max(...table.map((row) => [...row[c]].length)))
+      for (const row of table) out(`${row.map((v, c) => v + ' '.repeat(widths[c] - [...v].length)).join('  ').trimEnd()}\n`)
+      const advisor = (opts.roles ?? loadRoles()).roles[rest[0]].advisor
+      if (advisor) out(`cố vấn: ${advisor}\n`)
+      for (const w of new Set(steps.flatMap((s) => s.warnings))) err(`! ${w}\n`)
       return 0
     }
     case 'refresh': {

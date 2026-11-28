@@ -14,7 +14,7 @@ giữa chừng. Dừng thì báo: đã xong gì · kẹt gì · khuyên chọn g
 |---|---|---|---|---|
 | 0 | `flow-business` rồi `flow-stack` | App chưa có `docs/BUSINESS.md` (hoặc thiếu `docs/STACK.md`): đọc app, tự điền phần đã rõ, chỉ hỏi phần thiếu | Cả hai bản đã duyệt hoặc user bỏ qua (ghi `progress.md` kèm hậu quả); từ đây không ai hỏi lại business, không đổi công nghệ đã chốt | Hỏi tiếp từ chỗ dừng, không đoán |
 | 1 | `flow-spec` | Luôn; app mới, màn mới, đổi luồng thì gọi `flow-ux` trước khi viết phần màn hình | User duyệt SPEC, không còn `[CẦN LÀM RÕ]`; luồng đã duyệt thì không hỏi lại | Hỏi tiếp, không đoán |
-| 2 | `flow-system-design` | Luôn [89i7] | Có DESIGN.md: hạng quy mô, con số, bản mẫu đã áp, đánh đổi | Thiếu con số thì ghi giả định, không đứng chờ |
+| 2 | `flow-system-design` | Luôn [89i7]; bản nháp giao vai `architect` qua `worker-run.mjs` [vb2x] | Có DESIGN.md: hạng quy mô, con số, bản mẫu đã áp, đánh đổi | Thiếu con số thì ghi giả định, không đứng chờ |
 | 3 | `flow-impact` | Đụng thứ dùng chung mà `flow-spec` chưa chạy nó | Mỗi tính năng anh em có quyết định | Hỏi user làm luôn hay để sau (gom vào lần hỏi SPEC nếu kịp) |
 | 4 | Gom chuẩn bị [qh5c] | Luôn | Đủ mọi thứ cần trước khi code (dưới đây) hoặc user đã bỏ qua mục nào | Thiếu thứ chỉ user làm được ⇒ hỏi MỘT lần, gom hết |
 | 5 | `flow-plan` | Luôn | `plan-check` sạch, đã soát plan; báo user một câu rồi làm tiếp, không chờ gật [vyt1] | Sửa plan, không code trước |

@@ -7,9 +7,13 @@ Dùng ở bước 3 của `flow-review`. Luật `--note` và mã thoát 3 (KHÔN
 ## Lệnh
 
 ```bash
-node ~/.claude/hooks/review-ext.mjs --model grok|flash|codex|opus --wt "<WT>" --brief <BRIEF> --out "<S>/review-<tên>.json" --note "<1–2 câu nhánh làm gì>" < /dev/null
+node ~/.claude/hooks/review-ext.mjs --model <nhãn> --role <vai> --wt "<WT>" --brief <BRIEF> --out "<S>/review-<tên>.json" --note "<1–2 câu nhánh làm gì>" < /dev/null
 ```
 (Bash `run_in_background`; `<S>` scratchpad, `<WT>` gốc worktree, `<BRIEF>` = `review-brief.md` hoặc `review-brief-security.md`.)
+
+Lượt `reviewer`: `--model codex --role reviewer` ⇒ Sol, rồi `--model flash --role reviewer` ⇒ Hydrogen.
+Bậc kế là Grok riêng (`--model grok --role reviewer` khi wrapper hỗ trợ Grok riêng). Wrapper hiện gọi Cursor ở nhãn `grok`
+⇒ bỏ bậc này, sang Agent nội bộ. Lượt bổ sung dùng `--model codex --role security-reviewer` hoặc `--model flash --role sensitive-reviewer`.
 
 Exit 0 xong · 1 lỗi/CLI chưa sẵn sàng/hết giờ ⇒ dự phòng (xem SKILL.md) · 3 xem SKILL.md. Codex >30 phút không ra file ⇒ dự phòng.
 

@@ -2,7 +2,7 @@
 name: qa-tester
 description: Test thực tế như người dùng thật — tự chạy app (webapp, Wails, Electron), lái bằng Playwright theo QA charter lấy từ acceptance criteria, thử cả luồng sai/biên, chụp ảnh, đọc console/network, ghi qa-report.md. Không sửa mã nguồn.
 model: sonnet
-effort: high
+effort: medium
 tools: Read, Glob, Grep, Bash, Write
 color: yellow
 ---
@@ -62,7 +62,11 @@ hoặc nhãn trước khi thêm chữ.
 Ảnh lưu cạnh báo cáo. Tắt hết process đã chạy trước khi trả.
 
 Trả captain ≤ 1.000 token.
-`return=done|blocked; paths=<báo cáo + ảnh>; checks=<số criteria pass/fail, số bug theo mức>; blocker=…; stop`
+`return=done|blocked; paths=<báo cáo + ảnh>; checks=<số criteria pass/fail, số bug theo mức>; shared=<đã đổi gì dùng chung>; decided=<quyết định tự chọn>; unchecked=<chưa làm/chưa kiểm>; blocker=…; stop`
+Đây là dòng CUỐI CÙNG của câu trả lời: không viết gì sau nó, không bọc trong khối ``` hay trích dẫn `>`.
+
+Ba mục bắt buộc, không có thì ghi "không" (để trống bị trả lại một lần): `shared` = dữ liệu/tài khoản test đã tạo hay đổi trong app,
+`decided` = luồng/biên bạn tự chọn thử ngoài charter, `unchecked` = criteria, trạng thái, cỡ màn chưa test được.
 
 Không sửa mã nguồn/test của dự án, không commit, không đọc secret, không đăng nhập bằng tài khoản thật —
 chỉ dùng tài khoản/dữ liệu test brief đưa hoặc seed của dự án.

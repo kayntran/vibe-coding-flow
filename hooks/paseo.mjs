@@ -58,7 +58,9 @@ export function pick(role, { host, home = os.homedir(), env = process.env, kit =
   const roles = loadRoles(path.join(kit, 'kit', 'roles.json'))
   const r = roles.roles?.[role]
   if (!r) throw new Error(`không có vai "${role}" trong kit/roles.json`)
-  const h = host ?? (CODEX_ONLY.has(role) && r.models?.codex ? 'codex' : r.models?.claude ? 'claude' : 'codex')
+  // Bảng v3: app đầu tiên trong chain mà Paseo chạy được (claude/codex) [vb2x]; vai kiểu cũ (không chain) giữ luật cũ.
+  const chainHost = (r.chain ?? []).map((s) => String(s).split(':')[0]).find((x) => (x === 'claude' || x === 'codex') && r.models?.[x])
+  const h = host ?? chainHost ?? (CODEX_ONLY.has(role) && r.models?.codex ? 'codex' : r.models?.claude ? 'claude' : 'codex')
   if (!r.models?.[h]) throw new Error(`vai "${role}" không có model cho ${h}`)
   // Chọn theo hạng của vai, CHỈ trong host h (không bật allowFallbackHost): provider "codex/<id>" không bao giờ nhận id của Factory; thiếu hạng ⇒ hạ hạng + warnings.
   // Codex nhiều tài khoản: danh sách model riêng từng tài khoản ⇒ chọn theo tài khoản của provider sẽ chạy (không ghi id của tài khoản khác).

@@ -57,8 +57,8 @@ test('providerId bỏ phần model: "codex-b/gpt-x" ⇒ "codex-b" (đúng chuỗ
 
 test('pick Codex trên Windows ⇒ viaPaseo:false (chạy ngầm qua CLI, chốt 8338); máy khác ⇒ phiên Paseo', () => {
   const w = world()
-  assert.equal(pick('code-reviewer', { home: w.home, env: {}, platform: 'win32' }).viaPaseo, false)
-  assert.equal(pick('code-reviewer', { home: w.home, env: {}, platform: 'darwin' }).viaPaseo, true)
+  assert.equal(pick('reviewer', { home: w.home, env: {}, platform: 'win32' }).viaPaseo, false)
+  assert.equal(pick('reviewer', { home: w.home, env: {}, platform: 'darwin' }).viaPaseo, true)
   assert.equal(pick('coder', { home: w.home, env: {}, platform: 'win32' }).viaPaseo, true, 'Claude vẫn chạy thành phiên Paseo')
 })
 
@@ -72,7 +72,7 @@ test('pick Codex thiếu hạng mạnh (máy chỉ có gpt-6-luna) ⇒ hạ hạ
   const droid = parseDroidHelp(fs.readFileSync(path.join(fixtures, 'droid-help.txt'), 'utf8'))
   fs.writeFileSync(path.join(w.home, '.claude', 'cache', 'models.json'), JSON.stringify({ hosts: { droid: { fetchedAt: Date.now(), entries: droid } } }))
   for (const platform of ['darwin', 'win32']) {
-    const r = pick('code-reviewer', { home: w.home, env: {}, platform })
+    const r = pick('reviewer', { home: w.home, env: {}, platform })
     assert.ok(!/gpt-6-sol|droid|latest/.test(JSON.stringify(r)), `${platform}: ${JSON.stringify(r)}`)
     if (platform === 'darwin') assert.match(r.provider, /^codex\/gpt-6-luna$/)
     assert.ok(r.warnings.some((w) => /hạng mạnh/.test(w) && /gpt-6-luna/.test(w)), `${platform}: ${r.warnings}`)
@@ -87,21 +87,30 @@ test('pick Codex 2 tài khoản (danh sách model khác nhau): provider nào th�
     fs.writeFileSync(path.join(w.home, dir, 'auth.json'), '{}')
     fs.writeFileSync(path.join(w.home, dir, 'models_cache.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(fixtures, file), 'utf8')), fetched_at: new Date().toISOString() }))
   }
-  const one = pick('code-reviewer', { home: w.home, env: {}, platform: 'darwin' })
+  const one = pick('reviewer', { home: w.home, env: {}, platform: 'darwin' })
   assert.equal(one.provider, 'codex/gpt-6-luna')
   assert.ok(one.warnings.some((x) => /Tài khoản Codex 2 có gpt-6\.2-sol/.test(x)), String(one.warnings))
   const state = path.join(w.home, '.claude', 'cache', 'codex-het-luot.json')
   fs.mkdirSync(path.dirname(state), { recursive: true })
   const k = path.join(w.home, '.codex')
   fs.writeFileSync(state, JSON.stringify({ [k]: { until: Date.now() + 3600000 }, [k.toLowerCase()]: { until: Date.now() + 3600000 } }))
-  const two = pick('code-reviewer', { home: w.home, env: {}, platform: 'darwin' })
+  const two = pick('reviewer', { home: w.home, env: {}, platform: 'darwin' })
   assert.equal(two.provider, 'codex-b/gpt-6.2-sol')
   assert.equal(two.account, '2')
 })
 
+test('pick theo chain (bảng vai v3): app đầu tiên Paseo chạy được thắng — vai chain chỉ Claude (code-reviewer) luôn ra Claude kể cả trên Windows; --host ghi đè', () => {
+  const w = world()
+  const cr = pick('code-reviewer', { home: w.home, env: {}, platform: 'win32' })
+  assert.deepEqual([cr.viaPaseo, cr.provider, cr.modelLine], [true, 'claude', 'opus'])
+  assert.equal(pick('debugger', { home: w.home, env: {}, platform: 'darwin' }).provider.split('/')[0], 'codex', 'chain codex:sol đứng trước claude:sonnet')
+  assert.equal(pick('coder', { home: w.home, env: {}, platform: 'darwin' }).provider, 'claude', 'chain claude:sonnet đứng trước codex:sol')
+  assert.equal(pick('coder', { home: w.home, env: {}, platform: 'darwin', host: 'codex' }).provider.split('/')[0], 'codex')
+})
+
 test('pick: vai soát mặc định Codex (provider đủ dạng id/model), vai viết code mặc định Claude (tên dòng), vai lạ báo lỗi', () => {
   const w = world()
-  const rev = pick('code-reviewer', { home: w.home, env: {}, platform: 'linux' })
+  const rev = pick('reviewer', { home: w.home, env: {}, platform: 'linux' })
   assert.match(rev.provider, /^codex(\/|$)/)
   assert.equal(rev.modeId, 'auto')
   const coder = pick('coder', { home: w.home, env: {} })

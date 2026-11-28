@@ -1,19 +1,18 @@
-# Soát plan cỡ L bằng model khác
+# Giao viết và soát plan
 
-Dùng ở mục "Soát plan bằng model khác" của `flow-plan`. Kiểm `node ~/.claude/hooks/cli-check.mjs <tên>` trước, chưa sẵn sàng thì sang bậc sau.
-
-- Đang ở Claude: **Codex** (`codex-run.mjs --vai plan-reviewer`) → **model mạnh của agy** (`pick agy plan-reviewer`, dòng Gemini mới nhất) → Agent `code-reviewer` với `model: "opus"`.
-- Đang ở Codex: **hạng mạnh, mức high** (`codex-run.mjs --vai plan-reviewer`).
-- Model chọn theo hạng của vai (không ghi cứng tên). Codex thiếu hạng mạnh mà Factory có ⇒ `codex-run.mjs` tự chạy `droid exec` chỉ đọc và in một dòng báo.
+Giao viết bản nháp bằng `planner`. Cỡ L giao soát bằng `plan-reviewer`. Brief ghi đường dẫn tuyệt đối, yêu cầu bản nháp hoặc danh sách
+lỗi và biên nhận theo `flow-team`. Worker trả kết quả cho captain, captain mới ghi vào PLAN.md.
 
 ```bash
-# codex-run.mjs = codex exec, tự đổi tài khoản Codex khi hết lượt và báo một dòng; --vai = model + mức theo hạng của vai
-node ~/.claude/hooks/codex-run.mjs exec --sandbox read-only --vai plan-reviewer \
-  -C "<gốc repo>" -o "<scratchpad>/plan-review.md" "<ĐỀ>" < /dev/null
-# agy: cd vào thư mục trống, agy -p "<ĐỀ, kèm đường dẫn tuyệt đối SPEC/PLAN>" --model "$(node ~/.claude/hooks/models.mjs pick agy plan-reviewer)" --mode plan
+node ~/.claude/hooks/worker-run.mjs --vai planner --wt "<repo>" --brief "<brief-viết>"
+node ~/.claude/hooks/worker-run.mjs --vai plan-reviewer --wt "<repo>" --brief "<brief-soát>"
 ```
 
-`<ĐỀ>`: "Review plan: <SPEC.md> và <PLAN.md>. Kiểm chéo SPEC↔PLAN. Chỉ báo lỗi thiết kế KHÓ SỬA SAU khi đã code: sai kiến trúc/contract, yêu
+- `planner`: Gemini 4 Neon → Opus 5.5 (người điều phối tự viết). Hết bậc ⇒ captain tự viết.
+- `plan-reviewer`: GPT-6.2 Astra → Gemini 4 Hydrogen → Opus 5.5.
+- Xem bậc qua `node ~/.claude/hooks/models.mjs chain <vai>`; lỗi, hết lượt hoặc kết quả không đạt ⇒ sang bậc kế (`--bac n`).
+  Exit 4 ⇒ gọi Agent Claude theo dòng in ra, ghi rõ model. Nếu hết bậc soát, captain tự đối chiếu và ghi phần chưa có soát độc lập.
+
+Đề soát: "Review plan: <SPEC.md> và <PLAN.md>. Kiểm chéo SPEC↔PLAN. Chỉ báo lỗi thiết kế KHÓ SỬA SAU khi đã code: sai kiến trúc/contract, yêu
 cầu bị sót, tính năng anh em dùng chung registry/danh sách mà plan quên hoặc thiếu test đối chiếu, làn giao file, rủi ro bảo mật/dữ liệu. KHÔNG
-báo câu chữ, đặt tên, chi tiết code. CẤM đề xuất thêm tính năng. Tối đa 7 mục: mức, vấn đề, bằng chứng path:line, hướng sửa." (Bash
-`run_in_background`, ghi file, luôn `< /dev/null`.)
+báo câu chữ, đặt tên, chi tiết code. CẤM đề xuất thêm tính năng. Tối đa 7 mục: mức, vấn đề, bằng chứng path:line, hướng sửa."

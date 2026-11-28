@@ -385,6 +385,75 @@ describe('audit', () => {
     assert.deepEqual(dirty.lines.filter((l) => l.startsWith('OUTSIDE')), ['OUTSIDE other.txt'])
   })
 
+  // PLAN.md nằm TRONG worktree của worker: worker sửa ô `files` của làn để nới phạm vi rồi sửa file bị cấm. Audit đọc PLAN đã bị sửa và bỏ PLAN khỏi
+  // danh sách đổi ⇒ lọt. Cách chặn (worker-run): chép PLAN ra ngoài TRƯỚC lượt, audit bằng bản chép + `--plan-orig <PLAN gốc>` ⇒ mọi thay đổi của PLAN gốc là OUTSIDE.
+  function tamperFixture() {
+    const root = tmpRoot()
+    const repo = repoWith(['web/src/api/a.ts', 'other.txt'], root)
+    writePlan(repo, rows)
+    commitAll(repo, 'plan')
+    const wt = path.join(root, 'wt')
+    git(repo, 'worktree', 'add', '-b', 'lane-a', wt)
+    const orig = path.join(wt, 'PLAN.md')
+    const copy = write(root, 'copy/PLAN.md', fs.readFileSync(orig, 'utf8')) // bản chép trước lượt
+    return { root, repo, wt, orig, copy }
+  }
+  const widened = planText([['A', 'coder', 'web/src/api/**, shared/types.ts, other.txt, PLAN.md', 'extend', '-', 'x'], rows[1]])
+
+  test('--plan-orig: worker sửa PLAN gốc để nới phạm vi ⇒ audit bằng bản chép vẫn báo file ngoài scope VÀ chính PLAN (kể cả khi glob của làn khớp PLAN)', () => {
+    const { wt, orig, copy } = tamperFixture()
+    write(wt, 'PLAN.md', widened)
+    write(wt, 'other.txt', 'lấn sang\n')
+    const hole = run(['audit', orig, 'A', '--repo', wt, '--worktree', wt, '--base', 'main'])
+    assert.equal(hole.code, 0, 'cách cũ (audit bằng PLAN gốc đã bị sửa) lọt: ' + hole.out)
+    const r = run(['audit', copy, 'A', '--repo', wt, '--worktree', wt, '--base', 'main', '--plan-orig', orig])
+    assert.equal(r.code, 1, r.out + r.err)
+    assert.deepEqual(r.lines.filter((l) => l.startsWith('OUTSIDE')).sort(), ['OUTSIDE PLAN.md', 'OUTSIDE other.txt'])
+  })
+
+  test('--plan-orig: PLAN gốc bị worker commit sửa cũng bị báo (kể cả glob của làn khớp PLAN); không đụng PLAN ⇒ sạch; PLAN gốc nằm ngoài repo ⇒ không ảnh hưởng', () => {
+    const { root, wt, orig, copy } = tamperFixture()
+    write(wt, 'web/src/api/a.ts', 'đổi trong scope\n')
+    const clean = run(['audit', copy, 'A', '--repo', wt, '--worktree', wt, '--base', 'main', '--plan-orig', orig])
+    assert.equal(clean.code, 0, clean.out + clean.err)
+    const elsewhere = run(['audit', copy, 'A', '--repo', wt, '--worktree', wt, '--base', 'main', '--plan-orig', path.join(root, 'khong-trong-repo', 'PLAN.md')])
+    assert.equal(elsewhere.code, 0, elsewhere.out + elsewhere.err)
+    // bản chép khai glob của làn gồm PLAN.md: không có --plan-orig thì PLAN.md thuộc scope; có thì vẫn là OUTSIDE
+    const lenient = write(root, 'lenient/PLAN.md', widened)
+    write(wt, 'PLAN.md', widened)
+    commitAll(wt, 'worker sửa PLAN')
+    assert.equal(run(['audit', lenient, 'A', '--repo', wt, '--worktree', wt, '--base', 'main']).code, 0, 'không có --plan-orig: PLAN.md nằm trong glob nên lọt')
+    const r = run(['audit', lenient, 'A', '--repo', wt, '--worktree', wt, '--base', 'main', '--plan-orig', orig])
+    assert.equal(r.code, 1, r.out + r.err)
+    assert.deepEqual(r.lines.filter((l) => l.startsWith('OUTSIDE')), ['OUTSIDE PLAN.md'])
+  })
+
+  test('--plan-orig trỏ qua bí danh đường dẫn (junction/symlink vào worktree): vẫn nhận ra PLAN gốc bằng đường dẫn thật, cả khi PLAN đã bị xoá', () => {
+    const { root, wt } = tamperFixture()
+    const alias = path.join(root, 'alias')
+    try { fs.symlinkSync(wt, alias, 'junction') } catch (e) { return } // máy không cho tạo liên kết ⇒ không kiểm được ca này
+    const lenient = write(root, 'lenient/PLAN.md', widened)
+    write(wt, 'PLAN.md', widened)
+    const viaAlias = run(['audit', lenient, 'A', '--repo', wt, '--worktree', wt, '--base', 'main', '--plan-orig', path.join(alias, 'PLAN.md')])
+    assert.equal(viaAlias.code, 1, viaAlias.out + viaAlias.err)
+    assert.deepEqual(viaAlias.lines.filter((l) => l.startsWith('OUTSIDE')), ['OUTSIDE PLAN.md'])
+    // PLAN gốc bị xoá: vẫn tính (không tìm được đường dẫn thật của file đã xoá ⇒ dùng thư mục cha)
+    fs.rmSync(path.join(wt, 'PLAN.md'))
+    const deleted = run(['audit', lenient, 'A', '--repo', wt, '--worktree', wt, '--base', 'main', '--plan-orig', path.join(alias, 'PLAN.md')])
+    assert.equal(deleted.code, 1, deleted.out + deleted.err)
+    assert.deepEqual(deleted.lines.filter((l) => l.startsWith('OUTSIDE')), ['OUTSIDE PLAN.md'])
+  })
+
+  test('--plan-orig: tên thư mục bắt đầu bằng ".." không bị coi là nằm ngoài repo (so theo từng thành phần đường dẫn)', () => {
+    const { root, wt, copy } = tamperFixture()
+    const plan = write(wt, '..docs/PLAN.md', fs.readFileSync(copy, 'utf8'))
+    const lenient = write(root, 'lenient/PLAN.md', planText([['A', 'coder', 'web/src/api/**, ..docs/**', 'extend', '-', 'x'], rows[1]]))
+    write(wt, '..docs/PLAN.md', 'sửa\n')
+    const r = run(['audit', lenient, 'A', '--repo', wt, '--worktree', wt, '--base', 'main', '--plan-orig', plan])
+    assert.equal(r.code, 1, r.out + r.err)
+    assert.deepEqual(r.lines.filter((l) => l.startsWith('OUTSIDE')), ['OUTSIDE ..docs/PLAN.md'])
+  })
+
   test('nhánh không có worktree ⇒ chỉ so commit, in một dòng WARN', () => {
     const { repo, plan } = dirtyFixture()
     git(repo, 'branch', 'lane-x', 'lane-a')

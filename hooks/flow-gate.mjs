@@ -5,7 +5,8 @@
 //          KHÔNG hộp hỏi (ask) nào [chốt 2026-10-14: user no code luôn bấm Allow]; push thường lên nhánh chính cho qua.
 //          Mọi lời chặn có LỐI RA [chốt 2026-11-07: kit không bao giờ làm việc đứng lại]: user gật trong chat ⇒ AI chạy lại đúng lệnh với tiền tố
 //          FLOW_OK=1 (PowerShell: $env:FLOW_OK=1;) ⇒ cho qua mọi cổng và ghi một dòng vào flow-approvals.log cạnh flow-gate.log (xem EXIT_LINE, hookBash)) ·
-//          stop (Stop: nhắc MỘT lần khi thiếu dấu) · subagent-stop (SubagentStop: receipt + audit phạm vi làn)
+//          stop (Stop: nhắc MỘT lần khi thiếu dấu) · subagent-stop (SubagentStop: receipt + 3 mục shared/decided/unchecked của vai receipt3 + audit phạm vi làn,
+//          chặn MỘT lần; xong thì ghi chi phí worker Claude vào lib/chi-phi.mjs nếu có)
 //          Sửa file thẳng vào thư mục chính của repo KHÔNG bị chặn [chốt 2026-11-08, sổ chốt 8kxf6ad3: như AgentKit, dùng worktree chỉ là lời dặn trong skill
 //          flow-worktree]. Chế độ `edit` của bản cũ vẫn được nhận và không làm gì, để hook chưa gỡ trong settings.json / hooks.json của user không lỗi (installer gỡ khi cài lại).
 //   CLI  : stamp review <file.json> · stamp qa <file.md> · stamp test -- <lệnh…> · status      (chạy trong worktree)
@@ -14,6 +15,7 @@
 //       [chốt 2026-11-07] thu hẹp cổng: bỏ cổng nới luật/dòng tắt luật/đường khác vào nhánh chính/ghi file qua lệnh/cú pháp push lạ; còn lại nhắc hoặc có lối ra.
 //       đợt 3: docs/specs/2026-10-12-flow-v7-dot3 PLAN mục 5 (dấu QA đòi mỗi mã P-nn của SPEC đang mở một dòng "đỏ khi tắt", AC-20).
 // Nối các lib: lib/host.mjs (nhận diện app + chuẩn hoá payload) · lib/secrets.mjs (mẫu secret) · lib/models.mjs roleSet (vai từ kit/roles.json)
+//   · lib/receipt.mjs (đọc biên nhận, vai receipt3)
 //   · lib/deps.mjs (thư viện mới khi commit) · lib/so-chot.mjs openProgress (sổ tiến độ của nhánh).
 // Docs field input: https://code.claude.com/docs/en/hooks
 // Lỗi nội bộ hoặc việc không kiểm được ở chế độ hook luôn CHO QUA (exit 0, không in gì) và ghi một dòng vào flow-gate.log — không có ca chủ ý chặn khi gate hỏng.
@@ -22,9 +24,10 @@ import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { briefPlan, briefWord } from './lib/brief.mjs'
 import { normalize } from './lib/host.mjs'
+import { parseReceipt, receipt3Roles } from './lib/receipt.mjs'
 import { ALLOW_MARK, isSensitiveFile, scanLine, scanPatch } from './lib/secrets.mjs'
 
 const HOOK_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -34,7 +37,7 @@ const DEFAULT_UI = /\.(tsx|jsx|vue|svelte|astro|html|css|scss|sass|less)$/i
 const DOC_FILE = /\.(md|mdx|txt)$/i // diff chỉ có file này (hoặc dưới docs/) ⇒ không đòi dấu test
 const TEMPLATE_SCAFFOLD = /^kit\/templates\// // màn giàn giáo của mẫu tạo app (gốc repo): file giao diện ở đây không đòi user duyệt giao diện [wy6x]
 const DEPS_BUDGET_MS = 8000 // tổng thời gian kiểm thư viện mới (hook bash có 15 s); quá hạn ⇒ unknown, không chặn
-const RECEIPT_RE = /return=(done_with_concerns|done|needs_context|blocked|green|red)\b/ // green|red là của test-runner
+const COST_LIB = process.env.FLOW_GATE_COST_LIB || path.join(HOOK_DIR, 'lib', 'chi-phi.mjs') // nơi ghi chi phí worker Claude; biến môi trường chỉ để kiểm thử tiêm bản giả
 const NA_RE = /^\uFEFF?\s*N\/A/i
 // B\u00E1o c\u00E1o QA c\u1EE7a diff c\u00F3 UI ph\u1EA3i ghi user \u0111\u00E3 xem v\u00E0 g\u1EADt giao di\u1EC7n (AI d\u1EEBng h\u1ECFi "\u0111\u00E3 \u1ED5n ch\u01B0a?" tr\u01B0\u1EDBc khi review/g\u1ED9p).
 // Sau l\u1EDDi g\u1EADt ch\u1EC9 \u0111\u01B0\u1EE3c h\u1EBFt d\u00F2ng ho\u1EB7c k\u00FD t\u1EF1 kh\u00F4ng ph\u1EA3i ch\u1EEF (vd "c\u00F3 (ng\u00E0y, xem g\u00EC)"); "c\u00F3 th\u1EC3\u2026", "ok kh\u00F4ng" kh\u00F4ng t\u00EDnh. So tr\u00EAn b\u1EA3n NFC.
@@ -1183,12 +1186,6 @@ function readTranscript(file) {
   return { handback, lastText }
 }
 
-// Giá trị return= của receipt cuối cùng trong text (done|done_with_concerns|needs_context|blocked|green|red), không có thì null.
-function receiptValue(text) {
-  if (typeof text !== 'string') return null
-  return [...text.matchAll(new RegExp(RECEIPT_RE.source, 'g'))].at(-1)?.[1] ?? null
-}
-
 // Tin nhắn user đầu tiên trong transcript jsonl của subagent (= brief giao việc); không có thì null.
 function firstUserMessage(file) {
   const p = file.startsWith('~') ? path.join(os.homedir(), file.slice(1)) : file
@@ -1255,38 +1252,119 @@ function auditScope(input) {
   }
 }
 
-async function hookSubagentStop(input) {
-  if (input.stop_hook_active) return null
-  // Vai đòi receipt / audit phạm vi lấy từ kit/roles.json (một nguồn với flow-dispatch, hostgen); registry hỏng ⇒ ném ⇒ cho qua + log.
-  const { loadRoles, roleSet } = await import('./lib/models.mjs')
-  const reg = loadRoles()
-  if (!roleSet('receipt', reg).has(input.agent_type)) return null
+// Báo cáo mang biên nhận của worker: last_assistant_message nếu đã có return=; không thì lời gọi SubagentHandback hoặc đoạn assistant cuối trong transcript.
+// Docs: khi subagent báo cáo bằng SubagentHandback (v2.1.271+), last_assistant_message chỉ là lời đóng,
+// báo cáo thật nằm ở tool_input.message của lời gọi đó trong transcript của subagent. Không có báo cáo nào đọc được ⇒ null.
+function receiptReport(input) {
   const last = input.last_assistant_message
-  let receipt = receiptValue(last)
-  if (receipt === null) {
-    // Docs: khi subagent báo cáo bằng SubagentHandback (v2.1.271+), last_assistant_message chỉ là lời đóng,
-    // báo cáo thật nằm ở tool_input.message của lời gọi đó trong transcript của subagent.
-    let report = typeof last === 'string' && last.trim() ? last : null
-    if (typeof input.agent_transcript_path === 'string' && input.agent_transcript_path) {
-      try {
-        const tx = readTranscript(input.agent_transcript_path)
-        report = tx.handback ?? report ?? tx.lastText
-      } catch (e) {
-        log(`transcript: ${e.message}`)
-      }
-    }
-    receipt = receiptValue(report)
-    if (receipt === null) {
-      if (report === null) return null
-      return {
-        decision: 'block',
-        reason: 'Bản báo cáo của AI phụ chưa đúng mẫu nên chưa nhận bài; AI sẽ yêu cầu nộp lại cho đúng. ' +
-          'Thiếu receipt: kết thúc bằng đúng một dòng return=…; paths=…; checks=…; blocker=…; stop',
-      }
+  if (parseReceipt(last).return !== null) return last
+  let report = typeof last === 'string' && last.trim() ? last : null
+  if (typeof input.agent_transcript_path === 'string' && input.agent_transcript_path) {
+    try {
+      const tx = readTranscript(input.agent_transcript_path)
+      report = tx.handback ?? report ?? tx.lastText
+    } catch (e) {
+      log(`transcript: ${e.message}`)
     }
   }
-  if (!roleSet('audit', reg).has(input.agent_type) || receipt === 'needs_context' || receipt === 'blocked') return null
-  return safely('audit', () => auditScope(input))
+  return report
+}
+
+// Xét biên nhận của vai đòi receipt (đã qua cổng stop_hook_active ⇒ chỉ chặn MỘT lần). Trả { decision:'block', reason } hoặc null.
+// Thiếu biên nhận ⇒ chặn; vai đòi 3 mục (receipt3) mà thiếu shared/decided/unchecked ⇒ chặn; vai viết code còn bị audit phạm vi làn.
+// Hai lỗi cùng lúc ⇒ MỘT lời chặn nêu cả hai (lượt sau cho qua nên không có dịp nhắc lại).
+function judgeReceipt(input, reg, roleSet, report) {
+  if (report === null) return null
+  const need3 = receipt3Roles(reg).has(input.agent_type)
+  const r = parseReceipt(report, { need3 })
+  if (r.return === null) {
+    return {
+      decision: 'block',
+      reason: 'Bản báo cáo của AI phụ chưa đúng mẫu nên chưa nhận bài; AI sẽ yêu cầu nộp lại cho đúng. ' +
+        (need3
+          ? 'Thiếu receipt: dòng CUỐI CÙNG (không bọc ``` hay >) phải là một dòng return=…; paths=…; checks=…; shared=…; decided=…; unchecked=…; blocker=…; stop (mục nào không có thì ghi "không")'
+          : 'Thiếu receipt: dòng CUỐI CÙNG (không bọc ``` hay >) phải là một dòng return=…; paths=…; checks=…; blocker=…; stop'),
+    }
+  }
+  if (r.return === 'needs_context' || r.return === 'blocked') return null
+  const audit = roleSet('audit', reg).has(input.agent_type) ? safely('audit', () => auditScope(input)) : null
+  const missing = r.missing.length === 0 ? null : {
+    decision: 'block',
+    reason: 'AI phụ chưa ghi đủ phần tóm tắt cuối bài (đã đổi gì dùng chung, tự quyết gì, còn gì chưa làm hay chưa kiểm) nên chưa nhận bài; AI sẽ yêu cầu bổ sung. ' +
+      `Biên nhận thiếu mục: ${r.missing.join(', ')}. Nộp lại đúng một dòng: return=…; paths=…; checks=…; shared=<đã đổi gì dùng chung>; decided=<quyết định tự chọn>; ` +
+      'unchecked=<chưa làm/chưa kiểm>; blocker=…; stop — mục nào không có thì ghi "không", không để trống.',
+  }
+  if (audit && missing) return { decision: 'block', reason: `${audit.reason}\n\n${missing.reason}` }
+  return audit ?? missing
+}
+
+const COST_MODEL_LINE = /opus|sonnet|haiku/i
+
+// Số đo của một worker Claude từ transcript jsonl của nó: tokens (input + output + cache ghi mới; không cộng cache đọc lại vì mỗi lượt đọc lại cả ngữ cảnh,
+// cộng vào sẽ phình số), secs (từ dòng đầu tới dòng cuối), model (dòng opus|sonnet|haiku của lời assistant cuối). Một lời assistant có thể ghi thành
+// nhiều dòng cùng message.id và cùng usage ⇒ mỗi id chỉ tính một lần (lần cuối). Thứ không đọc được ⇒ null.
+function transcriptStats(file) {
+  const p = file.startsWith('~') ? path.join(os.homedir(), file.slice(1)) : file
+  const usage = new Map()
+  let first = null, last = null, model = null, anon = 0
+  for (const line of fs.readFileSync(p, 'utf8').split(/\r?\n/)) {
+    let e
+    try { e = JSON.parse(line) } catch { continue }
+    const ts = Date.parse(e?.timestamp)
+    if (Number.isFinite(ts)) { first ??= ts; last = ts }
+    const msg = e?.message
+    if (msg?.role !== 'assistant') continue
+    if (typeof msg.model === 'string' && msg.model !== '<synthetic>') model = COST_MODEL_LINE.exec(msg.model)?.[0].toLowerCase() ?? msg.model
+    const u = msg.usage
+    if (u && typeof u === 'object') usage.set(msg.id ?? `#${anon++}`, [u.input_tokens, u.output_tokens, u.cache_creation_input_tokens].reduce((s, n) => s + (Number.isFinite(n) ? n : 0), 0))
+  }
+  return { tokens: usage.size ? [...usage.values()].reduce((a, b) => a + b, 0) : null, secs: first !== null && last !== null ? Math.round((last - first) / 1000) : null, model }
+}
+
+// Dòng `effort:` trong agents/<vai>.md (mức mặc định của vai Claude); không có file/dòng ⇒ null.
+function agentEffort(role) {
+  try {
+    const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(fs.readFileSync(path.join(HOOK_DIR, '..', 'agents', `${role}.md`), 'utf8'))?.[1] ?? ''
+    return /^effort:\s*(\S+)/m.exec(fm)?.[1] ?? null
+  } catch { return null }
+}
+
+// Tên dự án của worker = thư mục chính của repo (worktree thì lấy repo gốc), không có repo thì tên thư mục đang đứng.
+function costProject(cwd) {
+  if (typeof cwd !== 'string' || !cwd) return null
+  const info = repoInfo(cwd)
+  if (!info) return path.basename(path.resolve(cwd))
+  return path.basename(path.basename(info.commonDir) === '.git' ? path.dirname(info.commonDir) : info.toplevel)
+}
+
+// Worker Claude xong việc ⇒ ghi một dòng chi phí qua lib/chi-phi.mjs appendCost. Chỉ vai có trong kit/roles.json; lib chưa có hoặc ghi lỗi ⇒ bỏ qua
+// (không bao giờ chặn). Bậc trên thang model (bac) hook không biết ⇒ null.
+async function recordCost(input, reg, result) {
+  const type = input.agent_type
+  if (typeof type !== 'string') return
+  const role = [type, type.toLowerCase()].find((n) => Object.hasOwn(reg.roles, n))
+  if (!role || !fs.existsSync(COST_LIB)) return
+  const { appendCost } = await import(pathToFileURL(COST_LIB).href)
+  if (typeof appendCost !== 'function') return
+  let stats = { tokens: null, secs: null, model: null }
+  if (typeof input.agent_transcript_path === 'string' && input.agent_transcript_path) {
+    try { stats = transcriptStats(input.agent_transcript_path) } catch (e) { log(`chi phí: không đọc được transcript: ${e.message}`) }
+  }
+  await appendCost({
+    t: new Date().toISOString(), project: costProject(input.cwd), role, host: 'claude', model: stats.model, effort: agentEffort(role),
+    bac: null, tokens: stats.tokens, secs: stats.secs, result, dat: null,
+  })
+}
+
+async function hookSubagentStop(input) {
+  // Vai đòi receipt / audit phạm vi / 3 mục lấy từ kit/roles.json (một nguồn với flow-dispatch, hostgen); registry hỏng ⇒ ném ⇒ cho qua + log.
+  const { loadRoles, roleSet } = await import('./lib/models.mjs')
+  const reg = loadRoles()
+  const wantsReceipt = roleSet('receipt', reg).has(input.agent_type)
+  const report = wantsReceipt ? receiptReport(input) : null
+  const block = wantsReceipt && !input.stop_hook_active ? judgeReceipt(input, reg, roleSet, report) : null
+  if (!block) await safelyAsync('chi phí worker', () => recordCost(input, reg, parseReceipt(report).return)) // lời chặn thì lượt sau mới là lúc xong thật ⇒ ghi một lần
+  return block
 }
 
 // ---------- CLI ----------

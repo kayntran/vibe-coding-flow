@@ -13,8 +13,13 @@ const HOOKS_DIR = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPT = path.join(HOOKS_DIR, 'flow-gate.mjs')
 // Tắt bảo trì tự động của git (Mac: commit/fetch tách `git maintenance run --auto --detach` chạy nền ⇒ dọn thư mục tạm gặp ENOTEMPTY); xem flow-dispatch.test.mjs.
 const NO_MAINT = { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'maintenance.auto', GIT_CONFIG_VALUE_0: 'false', GIT_CONFIG_KEY_1: 'gc.auto', GIT_CONFIG_VALUE_1: '0' }
-const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), ...NO_MAINT }
-const roots = []
+// Chi phí worker Claude (lib/chi-phi.mjs) không được ghi vào ~/.claude/chi-phi.jsonl thật khi chạy test: mọi lần gọi hook dùng bản giả
+// (FLOW_GATE_COST_LIB) chỉ ghi ra file FLOW_COST_TEST_OUT nếu test đặt biến đó.
+const COST_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-gate-cost-'))
+const COST_FAKE = path.join(COST_DIR, 'chi-phi.mjs')
+fs.writeFileSync(COST_FAKE, "import fs from 'node:fs'\nexport function appendCost(entry) {\n  if (process.env.FLOW_COST_TEST_OUT) fs.appendFileSync(process.env.FLOW_COST_TEST_OUT, JSON.stringify(entry) + '\\n')\n  if (process.env.FLOW_COST_TEST_THROW) throw new Error('ghi hỏng')\n  return 'id-1'\n}\n")
+const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), ...NO_MAINT, FLOW_GATE_COST_LIB: COST_FAKE }
+const roots = [COST_DIR]
 
 after(() => {
   for (const r of roots) fs.rmSync(r, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
@@ -417,6 +422,7 @@ describe('stop khi stamp test đang chạy nền (running-test-<pid>.json)', () 
 // ---------- subagent-stop ----------
 
 describe('subagent-stop', () => {
+  const DONE3 = 'return=done; paths=a.ts; checks=pass 3/3; shared=không; decided=không; unchecked=không; blocker=; stop' // biên nhận đủ 3 mục
   const subIn = (agent_type, last_assistant_message, extra = {}) => ({
     hook_event_name: 'SubagentStop', stop_hook_active: false, agent_id: 'a1', agent_type, last_assistant_message, ...extra,
   })
@@ -434,8 +440,8 @@ describe('subagent-stop', () => {
 
   test('có receipt cho qua (kể cả test-runner trả return=red)', () => {
     const fx = fixture()
-    assertPass(hook(fx, 'subagent-stop', subIn('coder', 'ok\nreturn=done; paths=a.ts; checks=pass 3/3; blocker=; stop')))
-    assertPass(hook(fx, 'subagent-stop', subIn('coder-lite', 'return=done_with_concerns; stop')))
+    assertPass(hook(fx, 'subagent-stop', subIn('coder', `ok\n${DONE3}`)))
+    assertPass(hook(fx, 'subagent-stop', subIn('coder-lite', 'return=done_with_concerns; shared=không; decided=không; unchecked=không; stop')))
     assertPass(hook(fx, 'subagent-stop', subIn('test-runner', 'return=red; stop')))
     assertPass(hook(fx, 'subagent-stop', subIn('recon', 'return=needs_context; stop')))
   })
@@ -450,6 +456,19 @@ describe('subagent-stop', () => {
     }
   })
 
+  test('biên nhận phải là dòng cuối cùng: bản chép giữa báo cáo, còn dù một dòng chữ phía sau, trong khối ``` hoặc trích dẫn > đều không được nhận; ở cuối thì nhận', () => {
+    const fx = fixture()
+    const middle = `Mẫu biên nhận:\n${DONE3}\nTôi chưa làm xong.\nCòn nhiều việc.\nSẽ làm tiếp.`
+    assert.match(assertBlock(hook(fx, 'subagent-stop', subIn('coder', middle))), /Thiếu receipt/)
+    assert.match(assertBlock(hook(fx, 'subagent-stop', subIn('coder', `${DONE3}\nPhần bảo vệ chưa làm xong.`))), /Thiếu receipt/)
+    assert.match(assertBlock(hook(fx, 'subagent-stop', subIn('coder', `Mẫu:\n\`\`\`\n${DONE3}\n\`\`\``))), /Thiếu receipt/)
+    assert.match(assertBlock(hook(fx, 'subagent-stop', subIn('coder', `> ${DONE3}`))), /Thiếu receipt/)
+    assertPass(hook(fx, 'subagent-stop', subIn('coder', `Mẫu biên nhận:\n${DONE3}\nTôi chưa làm xong.\nCòn nhiều việc.\nSẽ làm tiếp.\n${DONE3}`)))
+    assertPass(hook(fx, 'subagent-stop', subIn('coder', `Cảm ơn.\n${DONE3}\n\n`)))
+    const tx = jsonl(fx, 'middle.jsonl', [asst(text('xong'), handback(middle)), asst(text('Đã giao báo cáo.'))])
+    assertBlock(hook(fx, 'subagent-stop', subIn('coder', 'Đã giao báo cáo.', { agent_transcript_path: tx })))
+  })
+
   test('agent ngoài danh sách, agent_type rỗng/thiếu, stop_hook_active đều cho qua', () => {
     const fx = fixture()
     assertPass(hook(fx, 'subagent-stop', subIn('Explore', 'không có receipt')))
@@ -462,7 +481,7 @@ describe('subagent-stop', () => {
     const fx = fixture()
     const ok = jsonl(fx, 'ok.jsonl', [
       { type: 'user', message: { role: 'user', content: 'làm đi' } },
-      asst(text('xong'), handback('return=done; paths=a.ts; checks=ok; blocker=; stop')),
+      asst(text('xong'), handback(DONE3)),
       asst(text('Đã giao báo cáo.')),
     ])
     assertPass(hook(fx, 'subagent-stop', subIn('coder', 'Đã giao báo cáo.', { agent_transcript_path: ok })))
@@ -477,6 +496,149 @@ describe('subagent-stop', () => {
     assertPass(hook(fx, 'subagent-stop', { stop_hook_active: false, agent_type: 'debugger', agent_transcript_path: ok }))
     assertBlock(hook(fx, 'subagent-stop', { stop_hook_active: false, agent_type: 'debugger', agent_transcript_path: bad }))
     assertPass(hook(fx, 'subagent-stop', { stop_hook_active: false, agent_type: 'debugger', agent_transcript_path: path.join(fx.root, 'khong-co.jsonl') }))
+  })
+
+  // ----- biên nhận 3 mục (shared / decided / unchecked) của vai receipt3 -----
+
+  test('vai receipt3 thiếu 3 mục ⇒ block MỘT lần, lời đời thường trước, nêu mục thiếu; lượt sau (stop_hook_active) cho qua', () => {
+    const fx = fixture()
+    const old = 'return=done; paths=a.ts; checks=pass 3/3; blocker=; stop'
+    const reason = assertBlock(hook(fx, 'subagent-stop', subIn('coder', old)))
+    assertPlainOpening(reason, 'receipt3')
+    assert.match(reason, /Biên nhận thiếu mục: shared, decided, unchecked\./)
+    assert.match(reason, /shared=<đã đổi gì dùng chung>/)
+    assert.match(reason, /ghi "không"/)
+    assertPass(hook(fx, 'subagent-stop', subIn('coder', old, { stop_hook_active: true })))
+  })
+
+  test('chỉ báo đúng mục thiếu; "không" hợp lệ; để trống hoặc chép nguyên mẫu thì thiếu', () => {
+    const fx = fixture()
+    assert.match(assertBlock(hook(fx, 'subagent-stop', subIn('coder', 'return=done; shared=không; unchecked=không; stop'))), /thiếu mục: decided\./)
+    assert.match(assertBlock(hook(fx, 'subagent-stop', subIn('coder', 'return=done; shared=không; decided=không; unchecked=; stop'))), /thiếu mục: unchecked\./)
+    assert.match(assertBlock(hook(fx, 'subagent-stop', subIn('coder', 'return=done; shared=<đã đổi gì dùng chung>; decided=không; unchecked=không; stop'))), /thiếu mục: shared\./)
+    assertPass(hook(fx, 'subagent-stop', subIn('coder', 'return=done; shared=không có; decided=không; unchecked=không; stop')))
+  })
+
+  test('mọi vai receipt trừ test-runner đòi đủ 3 mục; test-runner và vai không đòi receipt thì không', () => {
+    const fx = fixture()
+    for (const role of ['coder', 'coder-lite', 'coder-mini', 'recon', 'researcher', 'debugger', 'qa-tester', 'code-reviewer']) {
+      assert.match(assertBlock(hook(fx, 'subagent-stop', subIn(role, 'return=done; paths=x; checks=ok; blocker=; stop'))), /Biên nhận thiếu mục/, role)
+      assertPass(hook(fx, 'subagent-stop', subIn(role, DONE3)))
+    }
+    assertPass(hook(fx, 'subagent-stop', subIn('test-runner', 'return=green; stop')))
+    assertPass(hook(fx, 'subagent-stop', subIn('test-runner', 'return=red; stop')))
+  })
+
+  test('return=needs_context / blocked ⇒ không đòi 3 mục (worker đã dừng)', () => {
+    const fx = fixture()
+    assertPass(hook(fx, 'subagent-stop', subIn('coder', 'return=needs_context; paths=x.js; blocker=cần sửa x.js ngoài scope; stop')))
+    assertPass(hook(fx, 'subagent-stop', subIn('coder', 'return=blocked; blocker=thiếu quyền; stop')))
+  })
+
+  test('không có receipt vẫn chặn như cũ; vai receipt3 được nhắc cả 3 mục trong mẫu', () => {
+    const fx = fixture()
+    const reason = assertBlock(hook(fx, 'subagent-stop', subIn('coder', 'Đã sửa xong, mọi thứ ổn.')))
+    assert.match(reason, /Thiếu receipt: dòng CUỐI CÙNG \(không bọc ``` hay >\) phải là một dòng return=…; paths=…; checks=…; shared=…; decided=…; unchecked=…; blocker=…; stop/)
+    assert.doesNotMatch(assertBlock(hook(fx, 'subagent-stop', subIn('test-runner', 'chỉ nói chuyện'))), /shared=/)
+  })
+
+  test('báo cáo qua SubagentHandback thiếu 3 mục ⇒ block; đủ ⇒ qua', () => {
+    const fx = fixture()
+    const mk = (name, message) => jsonl(fx, name, [asst(text('xong'), handback(message)), asst(text('Đã giao báo cáo.'))])
+    assertBlock(hook(fx, 'subagent-stop', subIn('coder', 'Đã giao báo cáo.', { agent_transcript_path: mk('thieu.jsonl', 'return=done; paths=a.ts; checks=ok; blocker=; stop') })))
+    assertPass(hook(fx, 'subagent-stop', subIn('coder', 'Đã giao báo cáo.', { agent_transcript_path: mk('du.jsonl', DONE3) })))
+  })
+
+  test('thiếu 3 mục + sửa ngoài phạm vi làn ⇒ MỘT lời chặn nêu cả hai', () => {
+    const fx = fixture()
+    commit(fx.wt, 'feat.go', 'package x\n', 'feat')
+    commit(fx.wt, 'extra.js', 'x\n', 'ngoài scope')
+    const plan = write(fx.root, 'PLAN.md', '| lane | files | depends_on |\n|---|---|---|\n| A | feat.go | - |\n')
+    const transcript = jsonl(fx, 'tx.jsonl', [{ type: 'user', message: { role: 'user', content: `outcome=x\nplan=${plan} lane=A` } }])
+    const input = (message, extra) => subIn('coder', message, { cwd: fx.wt, agent_transcript_path: transcript, ...extra })
+    const both = assertBlock(hook(fx, 'subagent-stop', input('return=done; paths=feat.go; checks=ok; blocker=; stop')))
+    assertPlainOpening(both, 'audit + 3 mục')
+    assert.match(both, /OUTSIDE extra\.js/)
+    assert.match(both, /Biên nhận thiếu mục: shared, decided, unchecked\./)
+    assert.match(assertBlock(hook(fx, 'subagent-stop', input(DONE3))), /OUTSIDE extra\.js/)
+    assertPass(hook(fx, 'subagent-stop', input('return=done; paths=feat.go; checks=ok; blocker=; stop', { stop_hook_active: true })))
+  })
+
+  // ----- ghi chi phí worker Claude (lib/chi-phi.mjs appendCost) -----
+
+  describe('chi phí worker Claude', () => {
+    const at = (s) => new Date(Date.UTC(2026, 10, 28, 10, 0, s)).toISOString()
+    const usage = (input, output, cacheNew, cacheRead = 0) => ({ input_tokens: input, output_tokens: output, cache_creation_input_tokens: cacheNew, cache_read_input_tokens: cacheRead })
+    const turn = (s, id, model, u, ...content) => ({ type: 'assistant', timestamp: at(s), message: { id, role: 'assistant', model, usage: u, content } })
+    const costFx = () => {
+      const fx = fixture()
+      const out = path.join(fx.root, 'cost.jsonl')
+      const rows = () => (fs.existsSync(out) ? fs.readFileSync(out, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [])
+      return { fx, env: { FLOW_COST_TEST_OUT: out }, rows }
+    }
+    const withCost = (c, input, env = {}) => hook(c.fx, 'subagent-stop', input, { ...c.env, ...env })
+    // 2 lời assistant (lời đầu ghi thành 2 dòng cùng id): input+output+cache ghi mới; cache đọc lại không cộng.
+    const transcript = (fx) => jsonl(fx, 'tx.jsonl', [
+      { type: 'user', timestamp: at(0), message: { role: 'user', content: 'làm đi' } },
+      turn(5, 'm1', 'claude-sonnet-4-5-20250929', usage(10, 20, 1000, 5000), text('một')),
+      turn(6, 'm1', 'claude-sonnet-4-5-20250929', usage(10, 40, 1000, 5000), handback(DONE3)),
+      turn(65, 'm2', 'claude-sonnet-4-5-20250929', usage(3, 7, 0, 9000), text('Đã giao báo cáo.')),
+    ])
+
+    test('xong bình thường ⇒ một dòng chi phí: vai, host, model, effort, dự án, token, giây, kết quả', () => {
+      const c = costFx()
+      const effort = /^effort:\s*(\S+)/m.exec(fs.readFileSync(path.join(HOOKS_DIR, '..', 'agents', 'coder.md'), 'utf8'))[1]
+      assertPass(withCost(c, subIn('coder', 'Đã giao báo cáo.', { cwd: c.fx.wt, agent_transcript_path: transcript(c.fx) })))
+      const rows = c.rows()
+      assert.equal(rows.length, 1)
+      const [row] = rows
+      assert.deepEqual({ ...row, t: typeof row.t }, {
+        t: 'string', project: 'main', role: 'coder', host: 'claude', model: 'sonnet', effort, bac: null,
+        tokens: 10 + 40 + 1000 + (3 + 7 + 0), secs: 65, result: 'done', dat: null,
+      })
+      assert.ok(!Number.isNaN(Date.parse(row.t)))
+    })
+
+    test('transcript không có / không đọc được ⇒ vẫn ghi, token và giây null', () => {
+      const c = costFx()
+      assertPass(withCost(c, subIn('coder-lite', DONE3, { cwd: c.fx.wt })))
+      assertPass(withCost(c, subIn('recon', DONE3, { cwd: c.fx.wt, agent_transcript_path: path.join(c.fx.root, 'khong-co.jsonl') })))
+      const [a, b] = c.rows()
+      for (const row of [a, b]) assert.deepEqual([row.model, row.tokens, row.secs, row.result], [null, null, null, 'done'])
+      assert.deepEqual([a.role, b.role], ['coder-lite', 'recon'])
+    })
+
+    test('lời chặn ⇒ chưa ghi; lượt sau (stop_hook_active) ghi đúng một dòng', () => {
+      const c = costFx()
+      const thieu = 'return=done; paths=a.ts; checks=ok; blocker=; stop'
+      assertBlock(withCost(c, subIn('coder', thieu, { cwd: c.fx.wt })))
+      assert.equal(c.rows().length, 0)
+      assertPass(withCost(c, subIn('coder', DONE3, { cwd: c.fx.wt, stop_hook_active: true })))
+      assert.deepEqual(c.rows().map((r) => [r.role, r.result]), [['coder', 'done']])
+    })
+
+    test('return=blocked / needs_context cũng ghi (kết quả nằm trong dòng); test-runner ghi result green', () => {
+      const c = costFx()
+      assertPass(withCost(c, subIn('coder', 'return=blocked; blocker=x; stop', { cwd: c.fx.wt })))
+      assertPass(withCost(c, subIn('debugger', 'return=needs_context; blocker=x; stop', { cwd: c.fx.wt })))
+      assertPass(withCost(c, subIn('test-runner', 'return=green; stop', { cwd: c.fx.wt })))
+      assert.deepEqual(c.rows().map((r) => [r.role, r.result]), [['coder', 'blocked'], ['debugger', 'needs_context'], ['test-runner', 'green']])
+    })
+
+    test('agent không phải vai của kit (tên lạ, rỗng) ⇒ không ghi', () => {
+      const c = costFx()
+      for (const t of ['general-purpose', 'khong-phai-vai', '']) assertPass(withCost(c, subIn(t, DONE3, { cwd: c.fx.wt })))
+      assert.equal(c.rows().length, 0)
+    })
+
+    test('lib chi-phi chưa có ⇒ bỏ qua êm; appendCost ném lỗi ⇒ vẫn cho qua, lỗi vào log', () => {
+      const c = costFx()
+      assertPass(withCost(c, subIn('coder', DONE3, { cwd: c.fx.wt }), { FLOW_GATE_COST_LIB: path.join(c.fx.root, 'chua-co', 'chi-phi.mjs') }))
+      assert.ok(!fs.existsSync(c.fx.log), 'chưa có lib là chuyện bình thường, không ghi log')
+      assertPass(withCost(c, subIn('coder', DONE3, { cwd: c.fx.wt }), { FLOW_COST_TEST_THROW: '1' }))
+      assert.match(fs.readFileSync(c.fx.log, 'utf8'), /chi phí worker: Error: ghi hỏng/)
+      assert.equal(c.rows().length, 1)
+    })
   })
 })
 
@@ -1545,7 +1707,7 @@ describe('bash: push nhánh chính', () => {
 // ---------- Làn A (flow-v5): audit phạm vi khi worker nộp ----------
 
 describe('subagent-stop: audit phạm vi làn', () => {
-  const RECEIPT = 'return=done; paths=feat.go; checks=ok; blocker=; stop'
+  const RECEIPT = 'return=done; paths=feat.go; checks=ok; shared=không; decided=không; unchecked=không; blocker=; stop'
   const jsonl = (fx, name, entries) => write(fx.root, name, entries.map((e) => JSON.stringify(e)).join('\n') + '\n')
   const userMsg = (content) => ({ type: 'user', message: { role: 'user', content } })
   const asst = (...content) => ({ type: 'assistant', message: { role: 'assistant', content } })
@@ -1594,7 +1756,9 @@ describe('subagent-stop: audit phạm vi làn', () => {
     const t = tx(fx, briefOf(plan))
     assertPass(go(fx, t, 'coder', { last_assistant_message: 'return=needs_context; paths=extra.js; stop' }))
     assertPass(go(fx, t, 'coder', { last_assistant_message: 'return=blocked; blocker=x; stop' }))
-    assertBlock(go(fx, t, 'coder', { last_assistant_message: 'return=done_with_concerns; stop' }))
+    const reason = assertBlock(go(fx, t, 'coder', { last_assistant_message: 'return=done_with_concerns; shared=không; decided=không; unchecked=không; stop' }))
+    assert.match(reason, /OUTSIDE extra\.js/)
+    assert.doesNotMatch(reason, /Biên nhận thiếu mục/)
   })
 
   test('coder-lite cũng bị audit; agent khác (recon, test-runner, debugger) thì không', () => {
@@ -1917,7 +2081,7 @@ describe('v7 secret: mẫu lấy từ lib/secrets.mjs', () => {
 })
 
 describe('v7 vai: lấy từ kit/roles.json (coder-mini đi qua đủ cổng như coder)', () => {
-  const RECEIPT = 'return=done; paths=feat.go; checks=ok; blocker=; stop'
+  const RECEIPT = 'return=done; paths=feat.go; checks=ok; shared=không; decided=không; unchecked=không; blocker=; stop'
   const jsonl = (fx, name, entries) => write(fx.root, name, entries.map((e) => JSON.stringify(e)).join('\n') + '\n')
   const userMsg = (content) => ({ type: 'user', message: { role: 'user', content } })
   const asst = (...content) => ({ type: 'assistant', message: { role: 'assistant', content } })
@@ -2240,8 +2404,9 @@ describe('v7 AC-24: lời chặn mở đầu bằng một câu đời thường'
     const plan = write(fx.root, 'PLAN.md', '| lane | files | depends_on |\n|---|---|---|\n| A | feat.go | - |\n')
     commit(fx.wt, 'extra.js', 'x\n', 'ngoài scope')
     const mk = (name, brief) => write(fx.root, name, JSON.stringify({ type: 'user', message: { role: 'user', content: brief } }) + '\n')
-    const receipt = 'return=done; paths=feat.go; checks=ok; blocker=; stop'
+    const receipt = 'return=done; paths=feat.go; checks=ok; shared=không; decided=không; unchecked=không; blocker=; stop'
     assertPlainOpening(assertBlock(hook(fx, 'subagent-stop', sub({ last_assistant_message: receipt, agent_transcript_path: mk('t1.jsonl', `plan=${plan} lane=A`) }))), 'audit')
+    assertPlainOpening(assertBlock(hook(fx, 'subagent-stop', sub({ last_assistant_message: 'return=done; paths=feat.go; checks=ok; blocker=; stop' }))), 'thiếu 3 mục')
   })
 })
 
@@ -2249,7 +2414,7 @@ describe('v7 AC-09: lane-check không chạy được ⇒ không kiểm được
   const jsonl = (fx, name, entries) => write(fx.root, name, entries.map((e) => JSON.stringify(e)).join('\n') + '\n')
   const sub = (fx, transcript, extra = {}) => ({
     hook_event_name: 'SubagentStop', stop_hook_active: false, agent_id: 'a1', agent_type: 'coder', cwd: fx.wt,
-    last_assistant_message: 'return=done; paths=feat.go; checks=ok; blocker=; stop', agent_transcript_path: transcript, ...extra,
+    last_assistant_message: 'return=done; paths=feat.go; checks=ok; shared=không; decided=không; unchecked=không; blocker=; stop', agent_transcript_path: transcript, ...extra,
   })
 
   test('lane-check không chạy được (plan không tồn tại) ⇒ cho qua, log nêu lý do thật; stop_hook_active ⇒ vẫn cho qua', () => {

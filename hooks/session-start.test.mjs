@@ -1264,7 +1264,9 @@ describe('dòng model mới (agy / Codex / Factory)', () => {
     return fn()
   }
 
-  test('lần đầu ghi im; thêm gemini-5-zircon ⇒ đúng MỘT dòng nêu zircon + hạng mạnh + vai đổi sang model nào; lần sau im (không báo lại)', () => {
+  // Bảng vai v3 xin DÒNG cụ thể (neon, hydrogen…) nên dòng mới được báo nhưng chưa vai nào tự đổi model; cơ chế "vai đổi sang model nào"
+  // kiểm ở lib/models.test.mjs với bảng vai kiểu cũ tiêm vào (hook chạy tiến trình riêng nên không tiêm được bảng ở đây).
+  test('lần đầu ghi im; thêm gemini-5-zircon ⇒ đúng MỘT dòng nêu zircon + hạng mạnh + chưa vai nào đổi model (bảng v3 xin dòng cụ thể); lần sau im (không báo lại)', () => {
     const fx = fixture()
     putModels(fx)
     assert.equal(run(fx, { env: ON }), null, 'lần đầu: chỉ ghi seenLines, không báo')
@@ -1275,7 +1277,7 @@ describe('dòng model mới (agy / Codex / Factory)', () => {
     assert.equal(lines.length, 1, ctx)
     assert.ok(lines[0].startsWith('Báo user một lần, nguyên văn từng dòng: '))
     assert.match(lines[0], /agy có dòng mới zircon \(hạng mạnh\)/)
-    assert.match(lines[0], /plan-reviewer/); assert.match(lines[0], /gemini-5-zircon-high/)
+    assert.match(lines[0], /agy có dòng mới zircon \(hạng mạnh\): chưa vai nào đổi model/)
     assert.match(lines[0], /cho vai X dùng model Y/)
     assert.equal(run(fx, { env: ON }), null, 'phiên sau im')
     assert.equal(run(fx, { env: ON }), null)
@@ -1290,7 +1292,7 @@ describe('dòng model mới (agy / Codex / Factory)', () => {
     putModels(fx, { agy: agyText([...ZIRCON, 'foo-bar']) })
     const ctx = run(fx, { env: ON })
     assert.equal(ctx.split('\n').length, 1, ctx)
-    assert.match(ctx, /vai sensitive-reviewer: có dòng mới zircon, bạn đang giữ gemini-4-carbon-high/)
+    assert.match(ctx, /vai sensitive-reviewer: có dòng mới zircon, bạn đang giữ gemini-4-carbon-medium/)
     assert.match(ctx, /foo chưa xếp được hạng nên chưa dùng/)
     assert.match(ctx, /models\.mjs set <vai> agy foo/)
     assert.doesNotMatch(ctx, /sensitive-reviewer giờ dùng/)

@@ -634,7 +634,7 @@ describe('run: chặn trước khi gọi', () => {
       assert.equal(await run(h.args(makeRepo(), 'codex'), h.deps), 0, errText(h))
     } finally { if (old === undefined) delete process.env.FACTORY_API_KEY; else process.env.FACTORY_API_KEY = old }
     assert.deepEqual(h.checks, ['codex', 'droid'])
-    assert.deepEqual(resolves, [['codex', 'code-reviewer', true]])
+    assert.deepEqual(resolves, [['codex', 'reviewer', true]])
     const c = h.calls[0]
     assert.match(path.basename(c.file), /^droid/)
     assert.deepEqual(c.args.slice(0, 5), ['exec', '-m', 'gpt-6-sol', '-r', 'high'])
@@ -722,7 +722,7 @@ describe('run: chặn trước khi gọi', () => {
     const resolves = []
     const h = harness({ resolve: droidResolve(resolves), check: (name) => (name === 'droid' ? { name, ready: false, message: 'droid chưa đăng nhập', loginCmd: 'droid', installHint: null } : { name, ready: true }) })
     assert.equal(await run(h.args(makeRepo(), 'codex'), h.deps), 0, errText(h))
-    assert.deepEqual(resolves, [['codex', 'code-reviewer', true], ['codex', 'code-reviewer', false]])
+    assert.deepEqual(resolves, [['codex', 'reviewer', true], ['codex', 'reviewer', false]])
     const c = h.calls[0]
     assert.match(path.basename(c.file), /^codex/)
     assert.equal(c.args[c.args.indexOf('-m') + 1], 'gpt-6-luna')
@@ -784,7 +784,7 @@ describe('run: cái được gửi đi', () => {
     const code = await run(h.args(repo, 'codex'), h.deps)
     assert.equal(code, 0, errText(h))
     assert.deepEqual(h.checks, ['codex'])
-    assert.deepEqual(h.resolves, [['codex', 'code-reviewer']])
+    assert.deepEqual(h.resolves, [['codex', 'reviewer']])
     const c = h.calls[0]
     // workspace
     assert.notEqual(c.realCwd, real(repo))
@@ -800,7 +800,7 @@ describe('run: cái được gửi đi', () => {
     // lệnh
     assert.deepEqual(c.args.slice(0, 3), ['exec', '--sandbox', 'read-only'])
     assert.ok(c.args.includes('--output-schema') && c.args.includes('--skip-git-repo-check') && c.args.includes('--ephemeral'))
-    assert.equal(c.args[c.args.indexOf('-m') + 1], 'm-codex-code-reviewer')
+    assert.equal(c.args[c.args.indexOf('-m') + 1], 'm-codex-reviewer')
     assert.ok(c.args.includes('model_reasoning_effort=high'))
     assert.equal(c.args.at(-1), '-')
     assert.equal(c.snap[c.args[c.args.indexOf('--output-schema') + 1]], fs.readFileSync(path.join(HERE, '..', 'workers', 'review-schema.json'), 'utf8'))
@@ -809,7 +809,7 @@ describe('run: cái được gửi đi', () => {
     assert.deepEqual(fs.readdirSync(h.tmpRoot), [])
     const rev = JSON.parse(fs.readFileSync(h.out, 'utf8'))
     assert.deepEqual(rev.findings, R.findings)
-    assert.match(rev.reviewer, /m-codex-code-reviewer/)
+    assert.match(rev.reviewer, /m-codex-reviewer/)
     assert.ok(fs.existsSync(h.out.replace(/\.json$/, '.raw.txt')))
     assert.match(h.logs.out.join('\n'), /1 finding/)
   })
@@ -1199,7 +1199,7 @@ describe('đầu-cuối với codex giả', () => {
     const seen = JSON.parse(fs.readFileSync(e.log, 'utf8'))
     assert.deepEqual(seen.args.slice(0, 3), ['exec', '--sandbox', 'read-only'])
     assert.equal(seen.args[seen.args.indexOf('-m') + 1], 'gpt-6.1-sol')
-    assert.ok(seen.args.includes('model_reasoning_effort=high'))
+    assert.ok(seen.args.includes('model_reasoning_effort=medium'), 'vai reviewer = codex:sol (nhóm B, mức đầu medium)')
     assert.equal(fs.existsSync(seen.cwd), false, 'workspace tạm đã xoá')
     assert.ok(!seen.cwd.startsWith(repo))
     assert.deepEqual(seen.files.filter((f) => /customers|\.env|Note\/|\.mcp|secrets\/|link-to-app/.test(f)), [])

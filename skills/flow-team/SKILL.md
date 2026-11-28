@@ -1,6 +1,6 @@
 ---
 name: flow-team
-description: Đội hình worker và cách giao việc — chọn worker nào (researcher, recon, coder, coder-lite, coder-mini, test-runner, qa-tester, debugger, Codex, Grok, agy), viết brief, đọc receipt, chạy song song nhiều worker, thang leo khi worker hỏng, ghi nhật ký. Dùng khi sắp gọi Agent tool hoặc CLI model ngoài, khi chia làn thi công song song, khi worker trả blocked/sai. KHÔNG cần cho việc captain tự làm (tìm kiếm rg, phỏng vấn, viết plan, UI, việc dưới ~5 phút).
+description: Đội hình worker và cách giao việc — chọn worker và model, viết brief, đọc receipt, chạy song song, thang leo khi worker hỏng, ghi nhật ký. Dùng khi sắp gọi Agent tool hoặc CLI model ngoài, khi chia làn thi công song song, khi worker trả blocked/sai. KHÔNG cần cho việc captain tự làm (tìm kiếm rg, phỏng vấn, việc nhỏ, các bước phụ thuộc nhau).
 user-invocable: false
 ---
 
@@ -14,11 +14,12 @@ chat); không tạo phiên hay workspace Paseo cho worker [5wud]. Nhắn, bàn g
 Vai nào, giao khi nào, không giao gì, model nào ⇒ `references/chon-worker.md`.
 
 - **Trước mọi lần gọi CLI ngoài** (codex, agy, cursor-agent, grok, devin): `node ~/.claude/hooks/cli-check.mjs <tên>`.
-  Chưa sẵn sàng ⇒ dùng worker native; chỉ đưa user lệnh đăng nhập khi lý do là `not-logged-in` (hết lượt/mất mạng thì không).
-- Không truyền `model` khi gọi Agent, trừ bậc leo Opus.
+  Chưa sẵn sàng ⇒ sang bậc dự phòng; chỉ đưa user lệnh đăng nhập khi lý do là `not-logged-in` (hết lượt/mất mạng thì không).
+- Gọi Agent luôn ghi `model` theo vai và bậc. Với `Explore`, `Plan`, `general-purpose` ghi `model: "haiku"`; cần dự phòng ⇒
+  Hydrogen qua `worker-run.mjs --vai explore` (`--bac 2`, xem lệnh đầy đủ ở bảng vai).
 
 Captain tự làm: tìm kiếm "X ở đâu" bằng MỘT lệnh `rg` nhiều path + nhiều `-e` (worker tìm kiếm tốn 30–45K token và
-sót dòng — đo 2026-09-28) · phỏng vấn · viết plan · UI · việc dưới ~5 phút hoặc 1–2 file · việc dự án khai captain-only.
+sót dòng — đo 2026-09-28) · phỏng vấn · việc dưới ~5 phút hoặc 1–2 file · các bước phụ thuộc nhau · việc dự án khai captain-only.
 
 ## Chạy song song
 
@@ -44,11 +45,14 @@ không gọi tool, không nhắn user.
 Brief tự đủ, < 800 ký tự, theo `assets/brief-receipt.md` (outcome · scope · constraints · accept). Brief luôn đòi receipt
 ngắn. Claim không có `path:line`/URL ⇒ vứt; khẳng định phủ định cũng cần bằng chứng. Kết quả về captain ≤ ~1.500 token;
 dài hơn ⇒ worker ghi file, trả path. Hỏi tiếp cùng chủ đề ⇒ SendMessage worker cũ (giữ ngữ cảnh, rẻ hơn spawn mới).
+Biên nhận bắt buộc `shared` (đã đổi gì dùng chung), `decided` (quyết định tự chọn), `unchecked` (chưa làm/chưa kiểm). Điền
+`không` nếu trống; thiếu mục ⇒ trả lại bổ sung. Captain chỉ đọc lại code khi cần.
 
 ## Thang leo
 
-`coder-mini` → `coder-lite` → `coder` → `coder` + `model: "opus"` → captain. Leo khi `blocked` hoặc sai hai lần. Cùng model không thử
-lại quá một lần; brief mơ hồ thì sửa brief.
+Chốt tiêu chí xong → model chính mức đầu → kiểm (test/soát) → mức cao → dự phòng 1 → dự phòng 2 → ghi chi phí.
+Brief mơ hồ thì sửa brief. Xem bậc bằng `models.mjs chain <vai>`, chạy CLI ngoài qua `worker-run.mjs`; exit 4 ⇒ gọi Agent Claude
+theo dòng nó in. Lệnh đầy đủ và cách ghi chi phí ở `references/chon-worker.md`.
 
 ## Nhật ký
 
@@ -58,7 +62,7 @@ tổng kết theo số đếm, đề xuất nâng/hạ/bỏ worker.
 
 ## Đọc khi cần
 
-- `references/chon-worker.md` — đọc khi chọn worker/model cho một việc (bảng vai, cách chọn model, A/B)
+- `references/chon-worker.md` — đọc khi chọn worker/model (bảng vai, thang suy nghĩ, cách chạy và ghi chi phí)
 - `references/chay-song-song.md` — đọc khi chia nhiều làn song song, cấp port/dữ liệu cho làn, nhận làn trả về, hoặc cân nhắc có nên song song
 - `references/gom-bao-xong.md` — đọc khi có ≥3 việc độc lập chỉ cần kết quả cuối, hoặc nhiều lệnh nền liên quan nhau
 - `assets/brief-receipt.md` — đọc khi viết brief hoặc cần dạng receipt chuẩn

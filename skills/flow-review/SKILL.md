@@ -29,15 +29,12 @@ Không đảo quyết định đã có trong sổ chốt chỉ vì một reviewe
 
 ## 2. Chọn lượt theo rủi ro
 
-Captain quyết từ `git diff --stat main...HEAD` diff là thường hay **nhạy cảm**, nói một dòng lý do. Thường ⇒ 1 lượt chất lượng
-**Grok high**, không gọi Codex. Nhạy cảm ⇒ thêm **Codex Sol `high`** lượt bảo mật (cùng commit đã qua `flow-security` thì dùng lại).
-Lượt thứ hai dùng họ model khác, không chạy Codex hai lần. Model do **hạng** của vai quyết, luôn là bản mới nhất có trên máy (`kit/roles.json` + `models.mjs`);
-Codex thiếu hạng mạnh mà Factory có ⇒ `review-ext.mjs` tự chạy `droid exec` chỉ đọc và in một dòng báo (chép vào receipt).
-Định nghĩa nhạy cảm, bảng lượt đủ: `references/chon-luot-soat.md`.
+Captain quyết từ `git diff --stat main...HEAD` diff là thường hay **nhạy cảm**, nói một dòng lý do. Lượt chất lượng dùng vai
+`reviewer` qua `review-ext.mjs`: **Codex GPT-6.2 Sol → Gemini 4 Hydrogen → Grok 4.7 (Grok riêng)**. Lỗi, hết giờ, hết lượt
+hoặc không ra JSON ⇒ sang bậc kế chưa dùng. Wrapper chỉ có Grok qua Cursor ⇒ bỏ bậc Grok theo bảng đã chốt.
 
-**Dự phòng:** lượt nào lỗi, hết giờ, hết lượt hoặc không ra JSON ⇒ chạy lại bằng model kế tiếp CHƯA dùng cho nhánh này:
-Codex → Grok → agy (`--model flash`, model mạnh thứ hai của agy) → Agent `code-reviewer`. Không còn AI ngoài nào chạy được ⇒ dùng `code-reviewer`, không đứng chờ, và
-phải nói rõ với user là chỉ có AI soát nội bộ (câu báo: `references/chon-luot-soat.md`).
+Hết bậc ngoài ⇒ Agent `code-reviewer` với `model: "opus"`. Báo user là chỉ có AI soát nội bộ. Nhánh nhạy cảm vẫn có lượt bảo mật
+và lượt bổ sung theo rủi ro. Định nghĩa, bảng lượt và câu báo: `references/chon-luot-soat.md`.
 
 ## 3. Gọi model: gửi sạch và hỏi trung lập
 
@@ -63,14 +60,14 @@ Lời reviewer là gợi ý, không phải lệnh. Lỗi không có `path:line` 
 - Đề xuất ngược quyết định trong sổ chốt ⇒ không tự làm, hỏi user nếu lý do nặng.
 
 **Xử lý phần còn lại:**
-- **BLOCKER/MAJOR:** mở code tại `path:line`, dựng lại kịch bản hỏng. Thật ⇒ Agent `coder` viết test đỏ tái hiện TRƯỚC rồi
+- **BLOCKER/MAJOR:** mở code tại `path:line`, dựng lại kịch bản hỏng. Thật ⇒ giao `coder` theo `flow-team` viết test đỏ tái hiện TRƯỚC rồi
   sửa. Không thật ⇒ một dòng lý do bác. Reviewer hay thổi mức một bậc ⇒ hạ mức nếu kịch bản không đủ nặng.
 - **MINOR:** không kiểm từng cái. Gom vào MỘT brief cho `coder-lite` ("sửa nếu đúng, bỏ qua kèm lý do nếu sai").
 
 ## 5. Đóng dấu
 
 Sửa xong ⇒ test lại (QA lại nếu đụng UI); diff đổi nên dấu cũ mất hiệu lực:
-- Đã sửa BLOCKER/MAJOR ⇒ MỘT lượt Grok trên diff mới, `--note` thêm "chỉ báo BLOCKER/MAJOR, kiểm các chỗ đã sửa: <danh sách>".
+- Đã sửa BLOCKER/MAJOR ⇒ MỘT lượt theo thang `reviewer` trên diff mới, `--note` thêm "chỉ báo BLOCKER/MAJOR, kiểm các chỗ đã sửa: <danh sách>".
 - Chỉ sửa MINOR ⇒ không gọi lại model: captain đọc `git diff <commit đã review>..HEAD` và ghi delta vào JSON cũ
   (trường: `references/dong-dau.md`).
 

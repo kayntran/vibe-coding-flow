@@ -4,11 +4,15 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { codexAgentsBlock, codexAgentToml, codexHooksJson, claudeHooks } from './hostgen.mjs'
+import { loadRoles } from './models.mjs'
 
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
 const rules = read('CLAUDE.md')
-const registry = JSON.parse(read('kit/roles.json'))
+const registry = loadRoles() // bảng vai v3 đã suy models từ chain, đúng thứ installer truyền cho hostgen
 const agentFiles = readdirSync(new URL('../../agents/', import.meta.url)).filter((f) => f.endsWith('.md'))
+const nameOf = (file) => /^name: (.+)$/m.exec(read(`agents/${file}`))[1].trim()
+const onCodex = (file) => Boolean(registry.roles[nameOf(file)]?.models?.codex) // vai không chạy trên Codex ⇒ hostgen bỏ qua (trả null)
+const codexFiles = agentFiles.filter(onCodex)
 const agent = (name) => read(`agents/${name}.md`)
 const resolved = { model: 'catalog-selected-model', effort: 'low', source: 'catalog' }
 const banner = 'tự sinh bởi vibe-flow — đừng sửa tay'
@@ -86,6 +90,7 @@ for (const file of agentFiles) {
     const role = registry.roles[name]
     assert.ok(role, `${name} thiếu trong kit/roles.json`)
     const toml = codexAgentToml(md, registry, resolved)
+    if (!onCodex(file)) return assert.equal(toml, null, `${name} không chạy trên Codex ⇒ không sinh TOML`)
     const out = values(toml)
     assert.equal(out.name, name)
     assert.equal(out.description, /^description: (.+)$/m.exec(md)[1].trim())
@@ -111,7 +116,8 @@ test('TOML: model:null bỏ model, không dùng model/effort Claude', () => {
 })
 
 test('TOML: thiếu resolver dùng effort Codex của registry và không đoán slug', () => {
-  for (const file of agentFiles) {
+  assert.ok(codexFiles.length >= 6)
+  for (const file of codexFiles) {
     const md = read(`agents/${file}`)
     const out = values(codexAgentToml(md, registry))
     assert.equal(out.model_reasoning_effort, registry.roles[out.name].models.codex.effort)
@@ -131,7 +137,18 @@ test('TOML: vai coder-mini trong registry dù chưa có agents/coder-mini.md', (
   assert.ok(!Object.hasOwn(out, 'sandbox_mode'))
 })
 
-const trickyBody = 'Tiếng Việt 🧭; """; C:\\work\\file; \t tab\nmodel = "inject"\n\b\f\u0000\u001b\u007f'
+test('TOML: vai không chạy trên Codex hoặc agent:false ⇒ trả null (bỏ qua), vai lạ vẫn ném lỗi', () => {
+  const md = (name) => `---\nname: ${name}\ndescription: X\n---\n\nLàm việc.\n`
+  assert.ok(!registry.roles['qa-tester'].models.codex && registry.roles['plan-reviewer'].agent === false)
+  assert.equal(codexAgentToml(md('qa-tester'), registry, resolved), null, 'chain chỉ có claude')
+  assert.equal(codexAgentToml(md('plan-reviewer'), registry, resolved), null, 'agent:false')
+  assert.ok(registry.roles.health.models.codex && registry.roles.health.agent === false)
+  assert.equal(codexAgentToml(md('health'), registry, resolved), null, 'có model Codex nhưng agent:false')
+  assert.ok(codexAgentToml(md('coder'), registry, resolved))
+  assert.throws(() => codexAgentToml(md('khong-co-vai-nay'), registry), /vai/i)
+})
+
+const trickyBody ='Tiếng Việt 🧭; """; C:\\work\\file; \t tab\nmodel = "inject"\n\b\f\u0000\u001b\u007f'
 const trickyMd = '\uFEFF---\r\nname: "coder"\r\ndescription: \'Có "quote": và \'\'nháy\'\'\'\r\n---\r\n\r\n' + trickyBody
 
 test('TOML: quote, backslash, newline, Unicode và control không chèn thêm khoá', () => {
@@ -169,14 +186,14 @@ test('TOML: parser độc lập Python stdlib tomllib đọc toàn bộ bản xu
   const candidates = [['python3', []], ['python', []], ['py', ['-3']]]
   const python = candidates.find(([cmd, args]) => spawnSync(cmd, [...args, '-c', 'import tomllib'], { timeout: 5000 }).status === 0)
   if (!python) return t.skip('Không có Python 3.11+ tomllib; không cài ngầm. Test giá trị TOML vẫn chạy.')
-  const docs = [...agentFiles.map((f) => codexAgentToml(read(`agents/${f}`), registry, resolved)),
+  const docs = [...codexFiles.map((f) => codexAgentToml(read(`agents/${f}`), registry, resolved)),
     codexAgentToml(trickyMd, registry, resolved), codexAgentToml(agent('coder'), registry, { model: null, effort: null })]
   const result = spawnSync(python[0], [...python[1], '-c',
     'import sys,json,tomllib; docs=json.loads(sys.stdin.buffer.read().decode("utf-8")); print(json.dumps([tomllib.loads(s) for s in docs],ensure_ascii=True))'],
   { input: JSON.stringify(docs), encoding: 'utf8', timeout: 10000 })
   assert.equal(result.status, 0, result.stderr)
   const parsed = JSON.parse(result.stdout)
-  assert.equal(parsed.length, agentFiles.length + 2)
+  assert.equal(parsed.length, codexFiles.length + 2)
   assert.equal(parsed.at(-2).developer_instructions, trickyBody)
   assert.ok(!Object.hasOwn(parsed.at(-1), 'model'))
 })
