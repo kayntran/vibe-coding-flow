@@ -651,6 +651,7 @@ describe('run: chặn trước khi gọi', () => {
     assert.equal(cyberFlagged({ stdout: '', stderr: FLAG }), true)
     assert.equal(cyberFlagged({ stdout: 'ERROR: rate limit', stderr: '' }), false)
     assert.equal(cyberFlagged({ stdout: JSON.stringify(R), stderr: FLAG }), false)
+    assert.equal(cyberFlagged({ stdout: 'Model viết: "ERROR: This content was flagged for possible cybersecurity risk"', stderr: '' }), false, 'câu trích giữa dòng không tính')
   })
 
   test('--model droid (bậc dự phòng của vai soát bảo mật): gọi thẳng Factory, vai mặc định security-reviewer, check droid, `droid exec` chỉ đọc, không xoay tài khoản Codex', async () => {

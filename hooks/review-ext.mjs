@@ -279,8 +279,7 @@ export function runReviewer(file, args, { cwd, env = process.env, input, timeout
 }
 
 // Lỗi bộ lọc an ninh mạng của OpenAI (Codex in ở stdout/stderr): "This content was flagged for possible cybersecurity risk…" (gặp thật 2026-11-28, phiên medock).
-export const cyberFlagged = (r) => !extractReview(r?.stdout ?? "") && /flagged for possible cybersecurity risk/i.test(`${r?.stdout ?? ""}
-${r?.stderr ?? ""}`);
+export const cyberFlagged = (r) => !extractReview(r?.stdout ?? "") && /^ERROR: This content was flagged for possible cybersecurity risk/m.test(`${r?.stdout ?? ""}\n${r?.stderr ?? ""}`) // chỉ dòng lỗi CLI in ở đầu dòng, không phải câu trích trong lời model;
 
 const defaultRole = (model, brief) =>
   model === "codex" ? (/security/i.test(brief) ? "security-reviewer" : "reviewer") : model === "droid" ? "security-reviewer" : model === "opus" ? "plan-reviewer" : "sensitive-reviewer";
