@@ -1,5 +1,5 @@
 // Review code / soát plan bằng model ngoài, chỉ đọc: Grok mới nhất high (Cursor CLI) · Gemini Flash (agy) · Codex (Sol, vai security/code) · Opus (agy).
-// Dùng: node ~/.claude/hooks/review-ext.mjs --model grok|flash|codex|opus --wt <worktree> --out <file.json>
+// Dùng: node ~/.claude/hooks/review-ext.mjs --model grok|flash|codex|opus|droid --wt <worktree> --out <file.json>
 //         [--brief review-brief.md|review-brief-security.md] [--role <vai>] [--base main] [--note "<nhánh làm gì>"] [--timeout <giây>]
 // Ghi <out> đúng schema review-schema.json (+ "reviewer"). Wrapper chỉ chạy MỘT model; thứ tự model do skill quyết.
 // Exit: 0 xong · 1 lỗi/chưa sẵn sàng/hết giờ/không ra JSON ⇒ dùng dự phòng · 3 KHÔNG GỬI vì còn secret/dữ liệu riêng (model ngoài chưa nhận gì), hoặc kết quả trả về chứa khoá (không ghi gì).
@@ -35,9 +35,9 @@ export { GROK_ENV };
 const KIT = resolve(dirname(fileURLToPath(import.meta.url)), ".."); // ~/.claude khi đã cài; brief/schema nằm ở KIT/workers
 const INLINE_LIMIT = 24000; // prompt dài hơn ⇒ diff ra file riêng (giới hạn dòng lệnh Windows ~32K ký tự)
 const LOCKFILES = ["*.lock", "package-lock.json", "pnpm-lock.yaml", "go.sum"].map((p) => `:(exclude,glob)**/${p}`);
-const MODELS = ["grok", "flash", "codex", "opus"];
-const CLI_OF = { grok: "cursor-agent", flash: "agy", opus: "agy", codex: "codex" };
-const HOST_OF = { flash: "agy", opus: "agy", codex: "codex" }; // host trong kit/roles.json (grok qua Cursor: không có)
+const MODELS = ["grok", "flash", "codex", "opus", "droid"];
+const CLI_OF = { grok: "cursor-agent", flash: "agy", opus: "agy", codex: "codex", droid: "droid" };
+const HOST_OF = { flash: "agy", opus: "agy", codex: "codex", droid: "droid" }; // host trong kit/roles.json (grok qua Cursor: không có)
 const IN_DIR = "flow-review-input"; // trong workspace tạm: prompt (grok), diff lớn, schema
 const EXTRA_PRIVATE = [".mcp.json", "Note/**"]; // luật kit: reviewer không được đọc (xem review-brief.md); thêm vào glob `private` của dự án
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // = mức scanDir chịu quét; file lớn hơn không quét được ⇒ không đưa vào workspace
@@ -279,7 +279,7 @@ export function runReviewer(file, args, { cwd, env = process.env, input, timeout
 }
 
 const defaultRole = (model, brief) =>
-  model === "codex" ? (/security/i.test(brief) ? "security-reviewer" : "reviewer") : model === "opus" ? "plan-reviewer" : "sensitive-reviewer";
+  model === "codex" ? (/security/i.test(brief) ? "security-reviewer" : "reviewer") : model === "droid" ? "security-reviewer" : model === "opus" ? "plan-reviewer" : "sensitive-reviewer";
 
 // Lệnh chạy cursor-agent. Windows: gọi thẳng cursor-agent.ps1 — đi qua .cmd thì prompt nhiều dòng vỡ ở hai lớp dòng lệnh.
 function cursorCmd(args) {
@@ -325,8 +325,8 @@ export const WIN_SANDBOX = process.platform === "win32" ? ["-c", "windows.sandbo
 // Lệnh gọi từng model. Mọi đường dẫn đưa cho reviewer đều tương đối với workspace (cwd) — không lộ đường dẫn máy, không dẫn ra ngoài workspace.
 function buildCall(model, { ws, prompt, resolved, timeout, cursorModel }) {
   const m = resolved?.model ?? null; // null = không chọn được ⇒ để CLI dùng mặc định (không đoán id)
-  if (model === "codex" && resolved?.host === "droid") {
-    // Factory thay Codex: `droid exec` mặc định chỉ đọc (không --auto), thư mục chạy = workspace (cwd của tiến trình, không --cwd), chỉ truyền -r khi mức đã biết.
+  if (model === "droid" || (model === "codex" && resolved?.host === "droid")) {
+    // Factory (gọi thẳng `--model droid` — bậc dự phòng của vai soát bảo mật — hoặc thay Codex khi thiếu hạng): `droid exec` mặc định chỉ đọc (không --auto), thư mục chạy = workspace (cwd của tiến trình, không --cwd), chỉ truyền -r khi mức đã biết.
     writeDroidSettings(join(ws, IN_DIR));
     return {
       cmd: resolveBin("droid") ?? "droid",
@@ -401,7 +401,7 @@ export async function run(argv, deps = {}) {
     try { return await review(o, io, deps); } catch (e) { io.err(`${o.model}: lỗi không mong đợi: ${e.message}`); return 1; }
   }
   if (!MODELS.includes(o.model) || !o.wt || !o.out) {
-    io.err("Thiếu/sai: --model grok|flash|codex|opus --wt <worktree> --out <file.json> [--role <vai>]");
+    io.err("Thiếu/sai: --model grok|flash|codex|opus|droid --wt <worktree> --out <file.json> [--role <vai>]");
     return 1;
   }
   try {
@@ -451,7 +451,7 @@ async function review(o, io, deps) {
     const resolveFor = deps.resolve ?? resolveModel;
     const codex = o.model === "codex";
     let r = resolveFor(HOST_OF[o.model], role, {}, { allowFallbackHost: codex, allAccounts: codex });
-    if (r.host === "droid" && !prep) {
+    if (r.host === "droid" && codex && !prep) {
       const dst = await check("droid");
       if (!dst.ready) {
         io.err(`! ${dst.message}${dst.loginCmd ? `. Đăng nhập: ${dst.loginCmd}` : ""}${dst.installHint ? `. Cài: ${dst.installHint}` : ""} ⇒ Codex dùng hạng thấp hơn.`);
@@ -464,7 +464,7 @@ async function review(o, io, deps) {
     try { resolved = await resolveNow(); } catch (e) { io.err(`${o.model}: ${e.message}`); return 1; }
     for (const w of resolved.warnings ?? []) io.err(`! ${w}`);
   }
-  let viaDroid = o.model === "codex" && resolved?.host === "droid"; // đường Factory: không xoay tài khoản Codex, lỗi phân loại theo droid
+  let viaDroid = o.model === "droid" || (o.model === "codex" && resolved?.host === "droid"); // đường Factory: không xoay tài khoản Codex, lỗi phân loại theo droid
   let failCli = viaDroid ? "droid" : cli;
   let cursorModel = null;
   if (o.model === "grok") {

@@ -624,6 +624,20 @@ describe('run: chặn trước khi gọi', () => {
       : { host, role, model: 'gpt-6-luna', effort: 'high', source: 'fallback', warnings: ['Máy này không có model hạng mạnh cho codex, dùng hạng nhanh (gpt-6-luna).'] }
   }
 
+  test('--model droid (bậc dự phòng của vai soát bảo mật): gọi thẳng Factory, vai mặc định security-reviewer, check droid, `droid exec` chỉ đọc, không xoay tài khoản Codex', async () => {
+    const resolves = []
+    const h = harness({ resolve: (host, role, opts, flags) => { resolves.push([host, role]); return { host, role, model: 'gpt-6-sol', effort: 'medium', source: 'catalog', warnings: [] } } })
+    h.deps.withAccounts = async () => { throw new Error('Factory không được đi qua xoay tài khoản Codex') }
+    assert.equal(await run(h.args(makeRepo(), 'droid'), h.deps), 0, errText(h))
+    assert.deepEqual(h.checks, ['droid'])
+    assert.deepEqual(resolves, [['droid', 'security-reviewer']])
+    const c = h.calls[0]
+    assert.match(path.basename(c.file), /^droid/)
+    assert.deepEqual(c.args.slice(0, 5), ['exec', '-m', 'gpt-6-sol', '-r', 'medium'])
+    assert.ok(!c.args.includes('--auto'), 'chỉ đọc')
+    assert.match(JSON.parse(fs.readFileSync(h.out, 'utf8')).reviewer, /gpt-6-sol medium \(Factory\)/)
+  })
+
   test('codex thiếu hạng ⇒ Factory: check codex rồi droid, `droid exec -m gpt-6-sol -r high` qua stdin, không --output-schema/--sandbox, không xoay tài khoản, env giữ FACTORY_API_KEY, MỘT dòng báo', async () => {
     const resolves = []
     const h = harness({ resolve: droidResolve(resolves) })
