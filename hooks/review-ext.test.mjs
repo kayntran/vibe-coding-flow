@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { extractReview, buildPrompt, parseArgs, GROK_ENV, sanitizeDiff, parseNameStatusZ, buildWorkspace, runReviewer, run, reviewerEnv, pickCursorModel, listCursorModels } from './review-ext.mjs'
+import { extractReview, buildPrompt, parseArgs, GROK_ENV, sanitizeDiff, parseNameStatusZ, buildWorkspace, runReviewer, run, reviewerEnv, pickCursorModel, listCursorModels, cyberFlagged } from './review-ext.mjs'
 import { scanText } from './lib/secrets.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -623,6 +623,35 @@ describe('run: chặn trước khi gọi', () => {
       ? { host: 'droid', fallbackFrom: 'codex', role, model: 'gpt-6-sol', effort: 'high', source: 'fallback', warnings: ['Codex thiếu hạng mạnh, dùng Factory gpt-6-sol.'] }
       : { host, role, model: 'gpt-6-luna', effort: 'high', source: 'fallback', warnings: ['Máy này không có model hạng mạnh cho codex, dùng hạng nhanh (gpt-6-luna).'] }
   }
+
+  const FLAG = "ERROR: This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request."
+
+  test('OpenAI gắn cờ an ninh mạng ở lượt bảo mật Codex ⇒ chạy lại MỘT lần bằng Factory (security-reviewer có droid), báo đúng lý do, exit 0', async () => {
+    const h = harness({ reply: (c) => (path.basename(c.file).startsWith('codex') ? { status: 1, stdout: '', stderr: FLAG } : {}) })
+    h.deps.withAccounts = async (f, o) => f(o.env)
+    assert.equal(await run(h.args(makeRepo(), 'codex', ['--brief', 'review-brief-security.md']), h.deps), 0, errText(h))
+    assert.deepEqual(h.calls.map((c) => path.basename(c.file).replace(/\..*$/, '')), ['codex', 'droid'])
+    assert.ok(h.checks.includes('droid'))
+    assert.match(errText(h), /chặn lượt này vì cho là "có thể rủi ro an ninh mạng".*Factory m-droid-security-reviewer/)
+    assert.match(JSON.parse(fs.readFileSync(h.out, 'utf8')).reviewer, /\(Factory\)/)
+  })
+
+  test('gắn cờ an ninh mạng mà vai không có Factory (reviewer) ⇒ không chạy lại, báo đúng lý do, exit 1', async () => {
+    const h = harness({
+      reply: () => ({ status: 1, stdout: '', stderr: FLAG }),
+      resolve: (host, role) => { if (host === 'droid') throw new Error('Vai reviewer không chạy trên droid'); return { host, role, model: 'm-codex', effort: 'medium', source: 'catalog', warnings: [] } },
+    })
+    h.deps.withAccounts = async (f, o) => f(o.env)
+    assert.equal(await run(h.args(makeRepo(), 'codex'), h.deps), 1)
+    assert.equal(h.calls.length, 1)
+    assert.match(errText(h), /rủi ro an ninh mạng.*không phải lỗi kit/)
+  })
+
+  test('cyberFlagged: chỉ đúng khi không có JSON review và có câu gắn cờ', () => {
+    assert.equal(cyberFlagged({ stdout: '', stderr: FLAG }), true)
+    assert.equal(cyberFlagged({ stdout: 'ERROR: rate limit', stderr: '' }), false)
+    assert.equal(cyberFlagged({ stdout: JSON.stringify(R), stderr: FLAG }), false)
+  })
 
   test('--model droid (bậc dự phòng của vai soát bảo mật): gọi thẳng Factory, vai mặc định security-reviewer, check droid, `droid exec` chỉ đọc, không xoay tài khoản Codex', async () => {
     const resolves = []

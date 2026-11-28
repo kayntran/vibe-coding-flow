@@ -65,7 +65,7 @@ gọi lần hai; `flow-review` cũng dùng lại lượt của skill này theo c
 
 ## 5. Kiểm rồi mới xếp mức
 
-Mỗi lỗi phải có: vị trí `path:line`, kịch bản tấn công cụ thể, tác động, điều kiện đi kèm. Không dựng được đường đi ⇒ ghi vào
+Mỗi lỗi phải có: vị trí `path:line`, tình huống hỏng cụ thể (đầu vào nào → người dùng hoặc dữ liệu bị gì), tác động, điều kiện đi kèm. Không dựng được đường đi ⇒ ghi vào
 mục "đã xét, không phải lỗi" kèm chứng cứ. Trùng gốc ⇒ gộp một.
 
 | Mức | Nghĩa |

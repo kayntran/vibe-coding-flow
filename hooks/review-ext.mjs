@@ -278,6 +278,10 @@ export function runReviewer(file, args, { cwd, env = process.env, input, timeout
   });
 }
 
+// Lỗi bộ lọc an ninh mạng của OpenAI (Codex in ở stdout/stderr): "This content was flagged for possible cybersecurity risk…" (gặp thật 2026-11-28, phiên medock).
+export const cyberFlagged = (r) => !extractReview(r?.stdout ?? "") && /flagged for possible cybersecurity risk/i.test(`${r?.stdout ?? ""}
+${r?.stderr ?? ""}`);
+
 const defaultRole = (model, brief) =>
   model === "codex" ? (/security/i.test(brief) ? "security-reviewer" : "reviewer") : model === "droid" ? "security-reviewer" : model === "opus" ? "plan-reviewer" : "sensitive-reviewer";
 
@@ -567,6 +571,26 @@ async function review(o, io, deps) {
         call = buildCall(o.model, { ws, prompt, resolved, timeout: o.timeout, cursorModel });
         env = { ...reviewerEnv(process.env, viaDroid ? "droid" : o.model), GIT_PAGER: "cat", PAGER: "cat" };
         r = viaDroid ? await exec(call.cmd, call.args, { cwd: ws, env, input: call.input, timeoutMs: Math.max(1000, o.timeout * 1000 - (Date.now() - t0)) }) : await runCodex();
+      }
+    }
+    // OpenAI chặn lượt vì "flagged for possible cybersecurity risk" (bộ lọc an ninh mạng phía máy chủ, hay gặp ở lượt soát bảo mật, gặp hay không tuỳ lượt)
+    // ⇒ vai có Factory trong chain (security-reviewer) và droid sẵn sàng: chạy lại MỘT lần bằng Factory, báo một dòng rõ lý do. Không thì báo đúng lý do rồi exit 1 như cũ.
+    if (o.model === "codex" && !viaDroid && cyberFlagged(r)) {
+      let alt = null;
+      if (!prep) {
+        try { alt = (deps.resolve ?? resolveModel)("droid", role, {}, {}); } catch { /* vai không chạy trên Factory */ }
+      }
+      const dst = alt?.model ? await check("droid") : null;
+      if (alt?.model && dst?.ready) {
+        io.err(`Codex: OpenAI chặn lượt này vì cho là "có thể rủi ro an ninh mạng" (bộ lọc phía máy chủ) ⇒ chuyển sang Factory ${alt.model}.`);
+        resolved = alt;
+        viaDroid = true;
+        failCli = "droid";
+        call = buildCall(o.model, { ws, prompt, resolved, timeout: o.timeout, cursorModel });
+        env = { ...reviewerEnv(process.env, "droid"), GIT_PAGER: "cat", PAGER: "cat" };
+        r = await exec(call.cmd, call.args, { cwd: ws, env, input: call.input, timeoutMs: Math.max(1000, o.timeout * 1000 - (Date.now() - t0)) });
+      } else {
+        io.err(`Codex: OpenAI chặn lượt này vì cho là "có thể rủi ro an ninh mạng" (bộ lọc phía máy chủ, không phải lỗi kit)${alt?.model ? `; Factory chưa sẵn sàng (${dst?.message ?? "không kiểm được"})` : ""} ⇒ dùng model dự phòng.`);
       }
     }
     // Cursor đổi tên model phía server (dính 2026-10-13) ⇒ lỗi "Cannot use this model … Available models: …": chọn lại từ danh sách đó, chạy lại một lần.
