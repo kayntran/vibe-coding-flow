@@ -55,7 +55,9 @@ Lấy cổng riêng: `node ~/.claude/hooks/wt-env.mjs alloc <worktree>`. Mở t�
 Chạy app, mở cho user xem. Trong chat nêu một dòng cho mỗi bản, rồi hỏi bằng AskUserQuestion: chọn bản nào, cần sửa gì. Mỗi lựa
 chọn kèm phần đánh đổi. Được phép ghép ("bố cục bản 2, danh sách bản 4"). Sửa theo lời tới khi user gật.
 
-Không mở được trên máy (máy ảo, app desktop): gửi ảnh chụp từng bản ở từng cỡ.
+Đang trong Paseo ⇒ gửi kèm link xem từ xa theo `flow-paseo` mục "Link xem từ xa" (thanh chuyển bản vẫn bấm được qua link; trên
+điện thoại không có phím ←/→ nên thanh chuyển phải có nút bấm). Tắt link khi user đã chọn xong.
+Không mở được trên máy (máy ảo, app desktop không phải Wails): gửi ảnh chụp từng bản ở từng cỡ.
 User vắng (`flow-away`) ⇒ không hỏi: tự chọn theo tiêu chí user đã cho, lưu ảnh mọi bản trước khi gỡ, ghi sổ chốt dạng chờ xem.
 
 ## Chọn xong
