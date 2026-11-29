@@ -1661,3 +1661,42 @@ describe('bản business và công nghệ của app (flow-business, flow-stack)'
     assert.ok(ctx.slice(ctx.indexOf(PREFIX), ctx.indexOf(mark) + mark.length).length <= PROGRESS_CAP)
   })
 })
+
+// Tự kéo bản kit mới: mỗi giờ tối đa một lần hook kích kit-pull.mjs chạy nền. Ở đây là script GIẢ (FLOW_KIT_PULL_SCRIPT).
+describe('tự kéo bản kit mới mỗi giờ một lần', () => {
+  const mark = (fx) => path.join(fx.home, '.claude', 'logs', 'kit-pull.json')
+  function fakePull(fx) {
+    const script = path.join(fx.root, 'fake-kit-pull.mjs')
+    const log = path.join(fx.root, 'kit-pull-spawned.log')
+    fs.writeFileSync(script, `import fs from 'node:fs'\nfs.appendFileSync(${JSON.stringify(log)}, 'x\\n')\n`)
+    return { env: { FLOW_KIT_PULL_SCRIPT: script }, spawned: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []) }
+  }
+  const waitFor = async (fn, ms = 8000) => {
+    const t0 = Date.now()
+    while (Date.now() - t0 < ms) { if (fn()) return true; await new Promise((r) => setTimeout(r, 50)) }
+    return fn()
+  }
+
+  test('lần đầu ⇒ kích một lần; mở lại trong giờ ⇒ không; dấu quá một giờ ⇒ kích lại', async () => {
+    const fx = fixture()
+    const bg = fakePull(fx)
+    run(fx, { env: bg.env })
+    assert.ok(await waitFor(() => bg.spawned().length === 1), 'phải kích kéo bản kit')
+    run(fx, { env: bg.env })
+    await new Promise((r) => setTimeout(r, 400))
+    assert.equal(bg.spawned().length, 1, 'trong giờ không kích lại')
+    fs.writeFileSync(mark(fx), JSON.stringify({ ts: Date.now() - 61 * 60000 }))
+    run(fx, { env: bg.env })
+    assert.ok(await waitFor(() => bg.spawned().length === 2), 'quá một giờ ⇒ kích lại')
+  })
+
+  test('FLOW_KIT_PULL=off, hoặc HOME giả không chỉ script ⇒ không kích, không ghi dấu', async () => {
+    const fx = fixture()
+    const bg = fakePull(fx)
+    run(fx, { env: { ...bg.env, FLOW_KIT_PULL: 'off' } })
+    run(fx)
+    await new Promise((r) => setTimeout(r, 400))
+    assert.deepEqual(bg.spawned(), [])
+    assert.equal(fs.existsSync(mark(fx)), false)
+  })
+})

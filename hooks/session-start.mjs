@@ -342,6 +342,28 @@ function launchSweep() {
   return ''
 }
 
+// ---------- tự kéo bản kit mới (máy phụ không phải nhớ git pull) ----------
+// Kích kit-pull.mjs chạy nền tách rời, tối đa mỗi giờ một lần; script chỉ fast-forward main khi không sửa dở, không có commit chưa đẩy.
+// Chỉ khi hook là bản đã cài thật (như launchSweep) ⇒ test với HOME giả không bao giờ kéo repo thật. FLOW_KIT_PULL=off tắt hẳn.
+const KIT_PULL_SCRIPT = process.env.FLOW_KIT_PULL_SCRIPT || path.join(HOOK_DIR, 'kit-pull.mjs')
+const KIT_PULL_MARK = path.join(LOGS_DIR, 'kit-pull.json')
+function launchKitPull() {
+  if (process.env.FLOW_KIT_PULL === 'off') return ''
+  if (!process.env.FLOW_KIT_PULL_SCRIPT && !isInstalledHook()) return ''
+  let last = 0
+  try { last = Number(JSON.parse(fs.readFileSync(KIT_PULL_MARK, 'utf8')).ts) || 0 } catch { /* chưa có dấu */ }
+  const now = Date.now()
+  if (now - last < 60 * 60 * 1000 && last <= now) return ''
+  fs.mkdirSync(LOGS_DIR, { recursive: true })
+  fs.writeFileSync(KIT_PULL_MARK, JSON.stringify({ ts: now }) + '\n')
+  const log = fs.openSync(path.join(LOGS_DIR, 'kit-pull.log'), 'a')
+  const child = spawn(process.execPath, [KIT_PULL_SCRIPT], { cwd: HOOK_DIR, detached: true, stdio: ['ignore', log, log], windowsHide: true })
+  child.on('error', (e) => logErr(`kích kéo bản kit lỗi (${errTag(e)})`))
+  child.unref()
+  fs.closeSync(log)
+  return ''
+}
+
 // ---------- nhắc sau phát hành / khám sức khoẻ / sao lưu (v7 đợt 4) ----------
 
 const DUE_PREFIX = 'Báo user một lần, một dòng, không chặn việc đang làm. '
@@ -616,6 +638,7 @@ try {
   const mdl = safe('dòng model mới', modelsSection)
   const due = safe('nhắc sau phát hành', () => dueSection(cwd, repo?.top))
   safe('quét đồ tạm', launchSweep)
+  safe('kéo bản kit', launchKitPull)
   // Sổ chốt lấy phần trần còn lại sau nhắc ngôn ngữ + lời nhắc an toàn + tiến độ + bản business/công nghệ + nhắc MCP + nhắc sau phát hành + nhắc cập nhật + dòng model mới (và các dòng trống ngăn cách giữa các phần) ⇒ tổng luôn ≤ TOTAL_CAP.
   const room = TOTAL_CAP - lang.length - notices.length - progress.length - biz.length - mcp.length - due.length - upd.length - mdl.length - (lang ? 2 : 0) - (notices ? 2 : 0) - (progress ? 2 : 0) - (biz ? 2 : 0) - (mcp ? 2 : 0) - (due ? 2 : 0) - (upd ? 2 : 0) - (mdl ? 2 : 0)
   const chot = repo ? safe('so-chot', () => excerpt(repo.top, { branch: repo.branch, budget: room })) : ''
