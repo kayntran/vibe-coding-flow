@@ -154,3 +154,19 @@ test('tachHook: máy khác (serverId) ⇒ không chạy lệnh, nhắc tách tay
   assert.match(tachHook({ stdin: JSON.stringify(hookIn()), env: {}, run }), /Chưa tách được.*mất kết nối/)
   assert.equal(tachHook({ stdin: '{hỏng', env: {}, run }), '')
 })
+
+test('tachMinh: phiên con (có parent-agent-id) tự tách; phiên thường, giữ con, ngoài Paseo, lệnh lỗi ⇒ im', async () => {
+  const { tachMinh } = await import('./paseo.mjs')
+  const fake = (labels, lsStatus = 0) => {
+    const calls = []
+    const run = (c, a) => { calls.push(a.join(' ')); return a[1] === 'ls' ? { status: lsStatus, stdout: JSON.stringify([{ id: 'me', labels }, { id: 'khac', labels: {} }]) } : { status: 0 } }
+    return { calls, run }
+  }
+  let f = fake({ 'paseo.parent-agent-id': 'cha' })
+  assert.match(JSON.parse(tachMinh({ env: { PASEO_AGENT_ID: 'me' }, run: f.run })).hookSpecificOutput.additionalContext, /tự tách/)
+  assert.deepEqual(f.calls, ['agent ls --json', 'agent detach me'])
+  f = fake({}); assert.equal(tachMinh({ env: { PASEO_AGENT_ID: 'me' }, run: f.run }), ''); assert.deepEqual(f.calls, ['agent ls --json'])
+  f = fake({ 'paseo.parent-agent-id': 'cha', 'flow.giu-con': '1' }); assert.equal(tachMinh({ env: { PASEO_AGENT_ID: 'me' }, run: f.run }), '')
+  f = fake({ 'paseo.parent-agent-id': 'cha' }); assert.equal(tachMinh({ env: {}, run: f.run }), ''); assert.equal(f.calls.length, 0)
+  f = fake({ 'paseo.parent-agent-id': 'cha' }, 1); assert.equal(tachMinh({ env: { PASEO_AGENT_ID: 'me' }, run: f.run }), '')
+})

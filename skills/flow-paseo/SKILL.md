@@ -32,7 +32,7 @@ Windows: lệnh ở `%LOCALAPPDATA%\Programs\Paseo\resources\bin\paseo.cmd`).
   gộp ⇒ `archive_workspace` rồi `node ~/.claude/hooks/don.mjs "<worktree>"`.
 - **Tách khỏi phiên cũ [goky]:** `create_agent` mặc định tạo phiên CON — hộp hỏi, lúc xong, lúc lỗi của nó chạy về phiên cũ, đánh
   thức phiên cũ (tốn token) và user không thấy hộp hỏi. Hook `paseo.mjs tach` tự chạy `paseo agent detach <id>` ngay sau
-  `create_agent`; hook báo chưa tách được, hoặc tạo trên máy khác (`serverId`) ⇒ tự chạy lệnh đó (máy khác: qua ssh). Bàn giao xong
+  `create_agent`, và hook mở phiên `paseo.mjs tach-minh` cho phiên con tự tách lần nữa (phủ phiên cha còn chạy kit cũ); hook báo chưa tách được, hoặc tạo trên máy khác (`serverId`) ⇒ tự chạy lệnh đó (máy khác: qua ssh). Bàn giao xong
   là thôi: không nhắn tiếp, không trả lời hộ hộp hỏi của phiên mới, trừ khi user bảo. Chỉ giữ làm con khi phiên cũ phải CHỜ kết quả
   mới làm tiếp được ⇒ tạo kèm `labels: {"flow.giu-con": "1"}`.
 

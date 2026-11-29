@@ -163,6 +163,7 @@ function entries(kitRoot, codex) {
     ['Stop', undefined, cmd('flow-gate.mjs', 'stop', 15)],
     ['SubagentStop', undefined, cmd('flow-gate.mjs', 'subagent-stop', 15)],
     ['SessionStart', undefined, cmd('session-start.mjs', '', 10)],
+    ['SessionStart', undefined, cmd('paseo.mjs', 'tach-minh', 20)], // phiên Paseo mở ra là phiên con ⇒ tự tách (chốt goky)
     ['PostToolUse', '^mcp__.*', cmd('mcp-usage.mjs', 'log', 5)],
     ['PostToolUse', '^mcp__paseo__create_agent$', cmd('paseo.mjs', 'tach', 25)], // phiên Paseo mới ⇒ tách khỏi phiên cha (chốt goky)
     ['PreToolUse', codex ? '^(Agent|spawn_agent|collaborationspawn_agent)$' : '^(Agent|Task|run_subagent)$', cmd('flow-dispatch.mjs', 'agent', 30)],

@@ -120,11 +120,32 @@ export function tachHook({ stdin = fs.readFileSync(0, 'utf8'), env = process.env
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: msg } })
 }
 
+// tach-minh (hook SessionStart): phiên con tự tách mình ra lúc vừa mở — phủ cả khi phiên cha còn chạy hook/luật cũ (hook chỉ nạp
+// lúc mở phiên). Phiên ẩn (AI phụ, background) không có trong `agent ls` mặc định ⇒ không bị tách.
+export function tachMinh({ env = process.env, run = spawnSync } = {}) {
+  const me = env.PASEO_AGENT_ID?.trim()
+  if (!me) return ''
+  const cli = env.PASEO_CLI || 'paseo'
+  const opt = { encoding: 'utf8', shell: process.platform === 'win32', windowsHide: true, timeout: 8_000 }
+  const ls = run(cli, ['agent', 'ls', '--json'], opt)
+  if (ls.status !== 0) return ''
+  let list
+  try { list = JSON.parse(ls.stdout) } catch { return '' }
+  const self = (Array.isArray(list) ? list : list?.agents ?? []).find((a) => a?.id === me)
+  const labels = self?.labels ?? {}
+  if (!labels['paseo.parent-agent-id'] || labels['flow.giu-con']) return ''
+  if (run(cli, ['agent', 'detach', me], opt).status !== 0) return ''
+  const msg = 'Phiên này vừa được tự tách khỏi phiên đã mở nó (chốt goky): hộp hỏi hiện cho user ngay tại đây; không báo cáo, không nhắn về phiên cũ trừ khi user bảo.'
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: msg } })
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [cmd, a, ...rest] = process.argv.slice(2)
   try {
     if (cmd === 'tach') {
       try { const out = tachHook(); if (out) console.log(out) } catch {} // hook: lỗi thì cho qua, không chặn
+    } else if (cmd === 'tach-minh') {
+      try { const out = tachMinh(); if (out) console.log(out) } catch {}
     } else if (cmd === 'on') {
       const yes = inPaseo()
       console.log(yes ? 'có' : 'không')
@@ -141,7 +162,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       const until = markSpent(p.home, rest.join(' '))
       const next = codexProvider()
       console.log(`Codex: tài khoản ${label(p.home)} hết lượt tới ${new Date(until).toLocaleString('vi-VN')} ⇒ dùng ${next.id} (tài khoản ${next.account}).`)
-    } else throw new Error('dùng: paseo.mjs tach (hook) | on | pick <vai> [--host claude|codex] | codex-provider | het-luot <provider> "<chữ lỗi>"')
+    } else throw new Error('dùng: paseo.mjs tach | tach-minh (hook) | on | pick <vai> [--host claude|codex] | codex-provider | het-luot <provider> "<chữ lỗi>"')
   } catch (e) {
     process.stderr.write(`lỗi: ${e.message}\n`)
     process.exitCode = 2
