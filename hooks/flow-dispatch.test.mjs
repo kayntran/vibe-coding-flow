@@ -14,6 +14,7 @@ const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'flow-dis
 const ENV = {
   ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))),
   GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'maintenance.auto', GIT_CONFIG_VALUE_0: 'false', GIT_CONFIG_KEY_1: 'gc.auto', GIT_CONFIG_VALUE_1: '0',
+  FLOW_BE_LAI: 'tat', // bài cũ không dính lớp bẻ lái [6xjz]; bài riêng ở be-lai.test.mjs bật lại
 }
 const roots = []
 

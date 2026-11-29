@@ -523,6 +523,8 @@ async function tryStep(step, k) {
   if (step.runner === 'claude') {
     say(`${tag}: chuyển cho người điều phối.`)
     io.out(claudeLine(step, o.vai))
+    // dấu để hook bẻ lái [6xjz] cho Agent của vai này qua êm (không tính là một việc); ghi hỏng ⇒ chỉ cách qua bằng lý do
+    if (!cost('chuyen-claude')) say(`${tag}: không ghi được dấu chuyển Claude vào sổ chi phí — khi gọi Agent thêm dòng \`dùng-claude: worker-run exit 4\` vào brief.`)
     return 4
   }
   if (step.runner === 'review-ext') {

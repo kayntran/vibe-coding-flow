@@ -53,7 +53,7 @@ export function markDone(id, dat, opts = {}) {
   } catch { return null }
 }
 
-const NOT_RUN = new Set(['app-chan', 'bo-qua', 'het-luot'])
+const NOT_RUN = new Set(['app-chan', 'bo-qua', 'het-luot', 'chuyen-claude']) // chuyen-claude: worker-run trả exit 4, lượt Claude ghi riêng
 
 // Lọc theo ngày ghi lượt, rồi dùng kết quả đánh dấu cuối cùng của lượt đó.
 export function summary(opts = {}) {
@@ -63,7 +63,7 @@ export function summary(opts = {}) {
     if (row.event === 'dat') {
       const entry = entries.get(row.id)
       if (entry && typeof row.dat === 'boolean') entry.dat = row.dat
-    } else {
+    } else if (!row.event) { // dòng event khác (vd dung-claude của hook bẻ lái) không phải một lượt
       entries.set(row.id, row)
     }
   }

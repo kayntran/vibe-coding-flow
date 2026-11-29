@@ -463,7 +463,7 @@ test('hết lượt ở MỌI tài khoản, chưa sửa gì ⇒ ghi het-luot r�
   assert.equal(r.code, 4)
   assert.equal(r.calls.length, 2, 'thử cả hai tài khoản rồi thôi')
   assert.match(r.out, /^CLAUDE subagent_type=coder-mini model=haiku effort=high$/m)
-  assert.deepEqual(r.cost.map((x) => x.result), ['het-luot'])
+  assert.deepEqual(r.cost.map((x) => x.result), ['het-luot', 'chuyen-claude'])
 })
 
 test('mọi tài khoản đã bị ghi hết lượt từ trước ⇒ bỏ qua bậc (không gọi app), ghi het-luot', async () => {
@@ -629,8 +629,8 @@ test('app chưa sẵn sàng ⇒ app-chan + sang bậc kế; bậc skip có lý d
   assert.match(r.err, /bậc 0 .*codex chưa đăng nhập\. Đăng nhập: codex login/)
   assert.match(r.err, /bậc 1 .*Cursor chưa nối/)
   assert.match(r.out, /^CLAUDE subagent_type=coder-mini model=haiku effort=high$/m)
-  assert.deepEqual(r.cost.map((x) => [x.bac, x.result]), [[0, 'app-chan'], [1, 'bo-qua']])
-  assert.equal(r.cost.filter((x) => x.host === 'claude').length, 0, 'bậc Claude do hook SubagentStop ghi, worker-run không ghi')
+  assert.deepEqual(r.cost.map((x) => [x.bac, x.result]), [[0, 'app-chan'], [1, 'bo-qua'], [2, 'chuyen-claude']])
+  assert.deepEqual(r.cost.filter((x) => x.host === 'claude').map((x) => x.result), ['chuyen-claude'], 'lượt Claude do hook SubagentStop ghi; worker-run chỉ ghi dấu chuyen-claude cho hook bẻ lái [6xjz]')
 })
 
 test('bậc Claude của vai không có agent riêng (agent:false) ⇒ "người điều phối tự làm" kèm model/mức; --bac nhảy thẳng tới bậc đó', async () => {
@@ -639,7 +639,7 @@ test('bậc Claude của vai không có agent riêng (agent:false) ⇒ "người
   assert.equal(r.code, 4)
   assert.match(r.out, /^CLAUDE tu-lam model=opus effort=low \(vai planner không có agent Claude riêng: người điều phối tự làm/m)
   assert.equal(r.calls.length, 0)
-  assert.equal(r.cost.length, 0)
+  assert.deepEqual(r.cost.map((x) => [x.role, x.result]), [['planner', 'chuyen-claude']])
 })
 
 test('bậc Grok của reviewer ⇒ exit 4 kèm đúng lệnh review-ext.mjs --model grok (có --wt, --role, --base theo brief)', async () => {

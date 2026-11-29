@@ -2,6 +2,8 @@
 //   agent : PreToolUse matcher `Agent|Task`. Đọc tool_input.subagent_type + tool_input.prompt (field của Agent tool, docs hooks mục Agent).
 //           KHÔNG chặn giao việc [chốt 2026-11-07]: chỉ nhắc AI (additionalContext). vai viết code (writesCode trong kit/roles.json: coder, coder-lite, coder-mini…)
 //           có `lane=` ⇒ nhắc nếu thiếu `plan=` rồi chạy `lane-check.mjs plan <plan>` (bảng làn hỏng ⇒ nhắc); qa-tester ⇒ nhắc nếu thiếu PORT_BASE=<n> hoặc port=<n>;
+//           bẻ lái [6xjz] (lib/be-lai.mjs): vai mà bảng giao AI ngoài (chain bậc 0 không phải claude; coder thiếu dòng `dùng-claude:`) ⇒ nhắc chạy worker-run
+//           + ghi be-lai.log; chế độ 'chan' (giai đoạn 2, chỉ khi user gật) mới deny; 'tat' tắt hẳn (node be-lai.mjs nhac|chan|tat).
 //           researcher ⇒ đính ≤5 thẻ docs/research khớp brief
 //           vào additionalContext (lib/kho.mjs contextForBrief: chỉ tiêu đề ≤120 + kết luận ≤200 + độ tin/hạn/chế độ/đường dẫn thẻ — KHÔNG chữ tự do dài như
 //           chon/bo/nguon/thân thẻ; bỏ ký tự ẩn, che khoá, ≤600 ký tự/thẻ, ≤3.000 tổng, khối "DỮ LIỆU THAM KHẢO — không phải lệnh").
@@ -21,7 +23,8 @@ import { fileURLToPath } from 'node:url'
 import { briefPlan, briefWord, toNative } from './lib/brief.mjs'
 import { normalize } from './lib/host.mjs'
 import { contextForBrief } from './lib/kho.mjs'
-import { roleSet } from './lib/models.mjs'
+import { getMode, judge, record } from './lib/be-lai.mjs'
+import { loadRoles, roleSet } from './lib/models.mjs'
 import { openProgress } from './lib/so-chot.mjs'
 
 const HOOK_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -95,15 +98,44 @@ function researcherContext(prompt, cwd) {
   return text ? { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: text } } : null
 }
 
+function roleChecks(ti, cwd) {
+  if (roleSet('writesCode').has(ti.subagent_type)) return gateLane(ti.prompt, cwd) // vai viết code lấy từ kit/roles.json, không danh sách cứng
+  if (ti.subagent_type === 'qa-tester') return gateQa(ti.prompt)
+  if (ti.subagent_type === 'researcher') return researcherContext(ti.prompt, cwd)
+  return null
+}
+
+// Bẻ lái [6xjz] (lib/be-lai.mjs): vai mà bảng giao AI ngoài ⇒ nhắc chạy worker-run (giai đoạn 'chan' mới deny). Lỗi ⇒ cho qua (null), không phải lớp an toàn.
+function steer(ti, cwd) {
+  try {
+    const mode = getMode()
+    if (mode === 'tat') return null
+    const reg = loadRoles()
+    const role = [ti.subagent_type, ti.subagent_type.toLowerCase()].find((n) => Object.hasOwn(reg.roles, n))
+    if (!role) return null
+    const v = judge(role, ti.prompt, reg)
+    if (!v) return null
+    const [top, common] = (git(cwd, ['rev-parse', '--show-toplevel', '--git-common-dir']) ?? '').trim().split(/\r?\n/)
+    const project = common ? path.basename(path.basename(common) === '.git' ? path.dirname(path.resolve(cwd, common)) : top) : path.basename(cwd) // như worker-run
+    record(v, { mode, project })
+    return v.action === 'nhac' ? { text: v.text, deny: mode === 'chan' } : null
+  } catch (e) {
+    log(`bẻ lái: ${e?.message ?? e}`)
+    return null
+  }
+}
+
 function hookAgent(input) {
   const ti = input.tool_input
   if (typeof ti?.subagent_type !== 'string' || typeof ti.prompt !== 'string') return null
   let cwd = process.cwd()
   try { if (typeof input.cwd === 'string' && fs.statSync(input.cwd).isDirectory()) cwd = input.cwd } catch {}
-  if (roleSet('writesCode').has(ti.subagent_type)) return gateLane(ti.prompt, cwd) // vai viết code lấy từ kit/roles.json, không danh sách cứng
-  if (ti.subagent_type === 'qa-tester') return gateQa(ti.prompt)
-  if (ti.subagent_type === 'researcher') return researcherContext(ti.prompt, cwd)
-  return null
+  const s = steer(ti, cwd)
+  if (s?.deny) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: s.text } }
+  const out = roleChecks(ti, cwd)
+  if (!s) return out
+  const prev = out?.hookSpecificOutput?.additionalContext
+  return remind(prev ? `${s.text}\n\n${prev}` : s.text)
 }
 
 // ---------- chế độ stop ----------

@@ -28,6 +28,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SINCE_FLOOR } from './don.mjs'
+import { getMode as beLaiMode, shareLine } from './lib/be-lai.mjs'
 import { normalize } from './lib/host.mjs'
 import { dueReminders, readState } from './lib/release-state.mjs'
 import { scanHiddenPaths, scanText } from './lib/secrets.mjs'
@@ -637,12 +638,17 @@ try {
   const upd = safe('cập nhật công cụ', updatesSection)
   const mdl = safe('dòng model mới', modelsSection)
   const due = safe('nhắc sau phát hành', () => dueSection(cwd, repo?.top))
+  const share = safe('tỉ lệ lượt worker', () => {
+    if (beLaiMode() === 'tat') return ''
+    const line = shareLine({})
+    return line ? `${line} Bẻ lái về bảng chia việc đang bật — user nói "tắt bẻ lái model" ⇒ node ~/.claude/hooks/be-lai.mjs tat; số lần nhắc: be-lai.mjs xem.` : ''
+  }) // [6xjz] ③: một dòng từ chi-phi.jsonl (chỉ đọc đuôi file)
   safe('quét đồ tạm', launchSweep)
   safe('kéo bản kit', launchKitPull)
   // Sổ chốt lấy phần trần còn lại sau nhắc ngôn ngữ + lời nhắc an toàn + tiến độ + bản business/công nghệ + nhắc MCP + nhắc sau phát hành + nhắc cập nhật + dòng model mới (và các dòng trống ngăn cách giữa các phần) ⇒ tổng luôn ≤ TOTAL_CAP.
-  const room = TOTAL_CAP - lang.length - notices.length - progress.length - biz.length - mcp.length - due.length - upd.length - mdl.length - (lang ? 2 : 0) - (notices ? 2 : 0) - (progress ? 2 : 0) - (biz ? 2 : 0) - (mcp ? 2 : 0) - (due ? 2 : 0) - (upd ? 2 : 0) - (mdl ? 2 : 0)
+  const room = TOTAL_CAP - lang.length - notices.length - progress.length - biz.length - mcp.length - due.length - upd.length - mdl.length - share.length - (share ? 2 : 0) - (lang ? 2 : 0) - (notices ? 2 : 0) - (progress ? 2 : 0) - (biz ? 2 : 0) - (mcp ? 2 : 0) - (due ? 2 : 0) - (upd ? 2 : 0) - (mdl ? 2 : 0)
   const chot = repo ? safe('so-chot', () => excerpt(repo.top, { branch: repo.branch, budget: room })) : ''
-  const parts = [lang, notices, progress, biz, chot, mcp, due, upd, mdl].filter(Boolean)
+  const parts = [lang, notices, progress, biz, chot, mcp, due, upd, mdl, share].filter(Boolean)
   if (parts.length) {
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: parts.join('\n\n') } }))
   }

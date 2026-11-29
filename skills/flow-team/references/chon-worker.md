@@ -29,6 +29,10 @@ Việc nhỏ hoặc các bước phụ thuộc nhau ⇒ người điều phối 
 `coder-lite` và `coder-mini` giữ việc có mẫu, logic mới khó giao `coder`, UI giao `ui`. `test-runner` chỉ báo phần đỏ, `qa-tester` thử app
 theo QA charter. Soát code một lượt cho cả tính năng, theo `flow-review`. Ưu tiên khác họ model giữa người viết và người soát.
 
+Gọi Agent cho vai mà cột Chính không phải Claude ⇒ hook nhắc chạy `worker-run` [6xjz]; `coder` cũng bị nhắc chuyển `coder-lite` nếu brief
+không ghi lý do. Thật cần Claude ⇒ thêm dòng `dùng-claude: <lý do>` vào brief (lý do vào sổ chi phí); worker-run đã trả exit 4 cho vai đó
+trong 3 giờ thì qua êm. Xem số lần nhắc: `node ~/.claude/hooks/be-lai.mjs xem`; công tắc `be-lai.mjs nhac|chan|tat` (`chan` chỉ khi user gật).
+
 Không dùng DeepSeek V4.1 Flash, Grok 4.7 qua Cursor, Fable 5.2, Carbon/Argon, Qoder (chưa đo được).
 
 ## Thang suy nghĩ
