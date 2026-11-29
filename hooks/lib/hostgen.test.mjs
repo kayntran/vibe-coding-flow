@@ -198,7 +198,7 @@ test('TOML: parser độc lập Python stdlib tomllib đọc toàn bộ bản xu
   assert.ok(!Object.hasOwn(parsed.at(-1), 'model'))
 })
 
-test('Claude hooks: đủ 10 command/event/timeout (không còn hook chặn sửa thẳng thư mục chính, chốt 2026-11-08)', () => {
+test('Claude hooks: đủ 11 command/event/timeout (không còn hook chặn sửa thẳng thư mục chính, chốt 2026-11-08)', () => {
   // Bộ hook của install.mjs bản v6 (đã chạy thật) trừ hook edit đã gỡ + nhắc sổ lúc commit. Installer v7 lấy hook từ chính claudeHooks
   // (một nguồn, ADR-0003), nên mốc đối chiếu ghi thẳng ở đây; đổi hook thì sửa cả hai có chủ đích.
   const baseline = [
@@ -208,6 +208,7 @@ test('Claude hooks: đủ 10 command/event/timeout (không còn hook chặn sử
     ['SubagentStop', 'undefined', 'flow-gate.mjs subagent-stop', 15],
     ['SessionStart', 'undefined', 'session-start.mjs', 10],
     ['PostToolUse', '"mcp__.*"', 'mcp-usage.mjs log', 5],
+    ['PostToolUse', '"mcp__paseo__create_agent"', 'paseo.mjs tach', 25], // tách phiên Paseo mới khỏi phiên cha (chốt goky)
     ['PreToolUse', '"Agent|Task"', 'flow-dispatch.mjs agent', 30],
     ['PreToolUse', '"Bash"', 'flow-dispatch.mjs commit', 15], // sau audit 2026-10-13: nhắc sổ tiến độ lúc git commit
     ['Stop', 'undefined', 'flow-dispatch.mjs stop', 15],
@@ -245,7 +246,7 @@ test('Codex hooks: hooks.json đúng nhóm event/handler và giữ các hook dù
   const out = codexHooksJson('/tmp/kit')
   assert.ok(out.description.includes(banner))
   assert.deepEqual(Object.keys(out.hooks).sort(), ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop', 'SubagentStop', 'SessionStart'].sort())
-  assert.equal(Object.values(out.hooks).flat().length, 10) // + khoa.mjs prompt (chỉ Codex)
+  assert.equal(Object.values(out.hooks).flat().length, 11) // + khoa.mjs prompt, + paseo.mjs tach (chốt goky)
   for (const [event, groups] of Object.entries(out.hooks)) for (const group of groups) {
     assert.equal(group.hooks.length, 1)
     if (['Stop', 'SubagentStop', 'SessionStart', 'UserPromptSubmit'].includes(event)) assert.ok(!Object.hasOwn(group, 'matcher'))

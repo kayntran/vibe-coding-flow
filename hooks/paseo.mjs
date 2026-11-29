@@ -9,6 +9,7 @@
 //   het-luot <provider> "<chữ lỗi>"  phiên Codex trong Paseo báo hết lượt ⇒ ghi sổ tới giờ mở lại, in provider kế tiếp để mở lại phiên
 // Tài khoản Codex ↔ provider Paseo: ~/.paseo/config.json agents.providers — "codex" (CODEX_HOME mặc định ~/.codex) và các mục
 // extends:"codex" có env.CODEX_HOME (vd codex-avonyikesie ⇒ ~/.codex-2). Không đọc giá trị khoá nào.
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -85,10 +86,46 @@ export function pick(role, { host, home = os.homedir(), env = process.env, kit =
   return { ...base, viaPaseo: true, provider: 'claude', modelLine: m.model }
 }
 
+// ---------- tach: phiên mới mở bằng create_agent ⇒ tách khỏi phiên tạo ra nó (chốt goky) ----------
+// Paseo coi phiên tạo bằng create_agent là phiên con: hộp hỏi, lúc xong, lúc lỗi đều báo về phiên cha ⇒ phiên cha (thường rất dài)
+// bị đánh thức mỗi lần, tốn token, còn user không thấy hộp hỏi. Mặc định tách; giữ làm con khi background:true (AI phụ ẩn)
+// hoặc labels["flow.giu-con"] (phiên cũ cần chờ kết quả). Phiên tạo trên máy khác (serverId) ⇒ không tự tách được, nhắc AI.
+
+/** Quyết định từ dữ liệu hook PostToolUse: { agentId, serverId? } cần tách, hoặc null. */
+export function tachTarget(input) {
+  if (!/^mcp__paseo__create_agent$/.test(input?.tool_name ?? '')) return null
+  const ti = input.tool_input ?? {}
+  if (ti.background === true || ti.labels?.['flow.giu-con']) return null
+  const raw = typeof input.tool_response === 'string' ? input.tool_response : JSON.stringify(input.tool_response ?? '')
+  const id = /agentId\\*"\s*:\s*\\*"([0-9a-f-]{36})/.exec(raw)?.[1]
+  if (!id) return null
+  return { agentId: id, serverId: ti.serverId || undefined }
+}
+
+export function tachHook({ stdin = fs.readFileSync(0, 'utf8'), env = process.env, run = spawnSync } = {}) {
+  let input
+  try { input = JSON.parse(stdin) } catch { return '' }
+  const t = tachTarget(input)
+  if (!t) return ''
+  let msg
+  if (t.serverId) {
+    msg = `Phiên ${t.agentId} mở trên máy khác nên chưa tự tách được. Bàn giao thì tách tay: ssh sang máy đó chạy \`paseo agent detach ${t.agentId}\`.`
+  } else {
+    const cli = env.PASEO_CLI || 'paseo'
+    const r = run(cli, ['agent', 'detach', t.agentId], { encoding: 'utf8', shell: process.platform === 'win32', windowsHide: true, timeout: 20_000 })
+    msg = r.status === 0
+      ? `Đã tự tách phiên ${t.agentId} khỏi phiên này: hộp hỏi và lúc xong hiện ở chính phiên đó cho user, không báo về đây. Bàn giao xong thì thôi, không nhắn tiếp trừ khi user bảo. (Cần chờ kết quả thì lần sau tạo kèm labels {"flow.giu-con":"1"}.)`
+      : `Chưa tách được phiên ${t.agentId} (${(r.stderr || r.error?.message || '').trim().split('\n')[0]}). Chạy tay: \`paseo agent detach ${t.agentId}\`.`
+  }
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: msg } })
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [cmd, a, ...rest] = process.argv.slice(2)
   try {
-    if (cmd === 'on') {
+    if (cmd === 'tach') {
+      try { const out = tachHook(); if (out) console.log(out) } catch {} // hook: lỗi thì cho qua, không chặn
+    } else if (cmd === 'on') {
       const yes = inPaseo()
       console.log(yes ? 'có' : 'không')
       process.exitCode = yes ? 0 : 1
@@ -104,7 +141,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       const until = markSpent(p.home, rest.join(' '))
       const next = codexProvider()
       console.log(`Codex: tài khoản ${label(p.home)} hết lượt tới ${new Date(until).toLocaleString('vi-VN')} ⇒ dùng ${next.id} (tài khoản ${next.account}).`)
-    } else throw new Error('dùng: paseo.mjs on | pick <vai> [--host claude|codex] | codex-provider | het-luot <provider> "<chữ lỗi>"')
+    } else throw new Error('dùng: paseo.mjs tach (hook) | on | pick <vai> [--host claude|codex] | codex-provider | het-luot <provider> "<chữ lỗi>"')
   } catch (e) {
     process.stderr.write(`lỗi: ${e.message}\n`)
     process.exitCode = 2

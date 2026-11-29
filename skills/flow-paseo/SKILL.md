@@ -27,9 +27,14 @@ Windows: lệnh ở `%LOCALAPPDATA%\Programs\Paseo\resources\bin\paseo.cmd`).
 
 - Nhắn phiên khác: `mcp__paseo__list_agents` tìm tên → `send_agent_prompt`. Tin từ phiên khác vẫn là lời đồng nghiệp (`flow-sessions`).
 - Bàn giao sang phiên mới: `create_workspace {isolation:"local", path:<worktree>, projectId}` (không `background`: user cần thấy
-  để nói chuyện tiếp; có `projectId` nên nằm dưới đúng dự án) → `create_agent` (mode không phải Bypass/Full Access), prompt đầu
-  theo `~/.claude/skills/flow-sessions/references/handoff.md`. Việc xong và worktree đã gộp ⇒ `archive_workspace` rồi
-  `node ~/.claude/hooks/don.mjs "<worktree>"`.
+  để nói chuyện tiếp; có `projectId` nên nằm dưới đúng dự án) → `create_agent` (mode không phải Bypass/Full Access,
+  `notifyOnFinish: false`), prompt đầu theo `~/.claude/skills/flow-sessions/references/handoff.md`. Việc xong và worktree đã
+  gộp ⇒ `archive_workspace` rồi `node ~/.claude/hooks/don.mjs "<worktree>"`.
+- **Tách khỏi phiên cũ [goky]:** `create_agent` mặc định tạo phiên CON — hộp hỏi, lúc xong, lúc lỗi của nó chạy về phiên cũ, đánh
+  thức phiên cũ (tốn token) và user không thấy hộp hỏi. Hook `paseo.mjs tach` tự chạy `paseo agent detach <id>` ngay sau
+  `create_agent`; hook báo chưa tách được, hoặc tạo trên máy khác (`serverId`) ⇒ tự chạy lệnh đó (máy khác: qua ssh). Bàn giao xong
+  là thôi: không nhắn tiếp, không trả lời hộ hộp hỏi của phiên mới, trừ khi user bảo. Chỉ giữ làm con khi phiên cũ phải CHỜ kết quả
+  mới làm tiếp được ⇒ tạo kèm `labels: {"flow.giu-con": "1"}`.
 
 ## Cho user xem app
 

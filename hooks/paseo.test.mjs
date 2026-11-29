@@ -119,3 +119,38 @@ test('pick: vai soát mặc định Codex (provider đủ dạng id/model), vai 
   assert.ok(coder.agentFile.endsWith(path.join('agents', 'coder.md')))
   assert.throws(() => pick('khong-co', { home: w.home, env: {} }), /không có vai/)
 })
+
+// ---------- tach (chốt goky) ----------
+import { tachTarget, tachHook } from './paseo.mjs'
+
+const ID = '034eeaeb-6680-4d8f-9aff-b349942d5dc0'
+const resp = [{ type: 'text', text: JSON.stringify({ agentId: ID, status: 'running' }) }]
+const hookIn = (tool_input = {}, tool_response = resp, tool_name = 'mcp__paseo__create_agent') => ({ tool_name, tool_input, tool_response })
+
+test('tachTarget: create_agent thường ⇒ tách; lấy agentId cả khi response là chuỗi JSON lồng', () => {
+  assert.deepEqual(tachTarget(hookIn({ title: 'x' })), { agentId: ID, serverId: undefined })
+  assert.equal(tachTarget(hookIn({}, JSON.stringify(resp))).agentId, ID)
+})
+
+test('tachTarget: giữ làm con khi background, nhãn flow.giu-con, tool khác, hoặc không có agentId', () => {
+  assert.equal(tachTarget(hookIn({ background: true })), null)
+  assert.equal(tachTarget(hookIn({ labels: { 'flow.giu-con': '1' } })), null)
+  assert.equal(tachTarget(hookIn({}, resp, 'mcp__paseo__send_agent_prompt')), null)
+  assert.equal(tachTarget(hookIn({}, [{ type: 'text', text: 'lỗi' }])), null)
+})
+
+test('tachHook: gọi đúng `agent detach <id>` bằng PASEO_CLI, báo lại cho AI', () => {
+  const calls = []
+  const out = tachHook({ stdin: JSON.stringify(hookIn()), env: { PASEO_CLI: 'pc' }, run: (c, a) => { calls.push([c, ...a]); return { status: 0 } } })
+  assert.deepEqual(calls, [['pc', 'agent', 'detach', ID]])
+  assert.match(JSON.parse(out).hookSpecificOutput.additionalContext, /Đã tự tách/)
+})
+
+test('tachHook: máy khác (serverId) ⇒ không chạy lệnh, nhắc tách tay; lệnh lỗi ⇒ nhắc chạy tay; stdin hỏng ⇒ im', () => {
+  const calls = []
+  const run = (c, a) => { calls.push(a); return { status: 1, stderr: 'mất kết nối' } }
+  assert.match(tachHook({ stdin: JSON.stringify(hookIn({ serverId: 'srv_x' })), env: {}, run }), /máy khác/)
+  assert.equal(calls.length, 0)
+  assert.match(tachHook({ stdin: JSON.stringify(hookIn()), env: {}, run }), /Chưa tách được.*mất kết nối/)
+  assert.equal(tachHook({ stdin: '{hỏng', env: {}, run }), '')
+})
