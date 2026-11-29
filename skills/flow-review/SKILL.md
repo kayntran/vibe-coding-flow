@@ -1,11 +1,11 @@
 ---
 name: flow-review
-description: Soát cuối chất lượng code của cả nhánh bằng model khác, một lần trước khi hỏi gộp — đối chiếu yêu cầu, kiểm từng lỗi rồi mới nhận, đóng dấu review. Dùng khi nhánh đã qua test và QA, hoặc user nói "review", "soát code", "code này ổn chưa". KHÔNG dùng cho riêng bảo mật hay lỗ hổng (flow-security), soát plan (flow-plan), soát giao diện (flow-ui-design), hay soát mốc trong lúc làm (flow-build).
+description: Soát cuối chất lượng code của cả nhánh bằng model khác, một lần trước khi gộp — đối chiếu yêu cầu, kiểm từng lỗi rồi mới nhận, đóng dấu review. Dùng khi nhánh đã qua test và QA, hoặc user nói "review", "soát code", "code này ổn chưa". KHÔNG dùng cho riêng bảo mật hay lỗ hổng (flow-security), soát plan (flow-plan), soát giao diện (flow-ui-design), hay soát mốc trong lúc làm (flow-build).
 ---
 
 # Flow — soát code
 
-**Soát cuối, một lần cho cả tính năng** [lcly]: chạy trên nhánh tính năng hoặc nhánh tích hợp, ngay trước khi hỏi gộp, bằng lượt AI
+**Soát cuối, một lần cho cả tính năng** [lcly]: chạy trên nhánh tính năng hoặc nhánh tích hợp, ngay trước khi gộp, bằng lượt AI
 mới không mang ngữ cảnh lúc làm. Việc M/L đã có soát theo mốc trong `flow-build`; lượt này nhìn thứ soát mốc không thấy: các phần ghép
 có khớp không, có đúng yêu cầu đã duyệt không, bảo mật tổng thể. Lỗi đã nhận hoặc bác ở `## Soát mốc` của `progress.md` không báo lại.
 
@@ -71,7 +71,10 @@ Sửa xong ⇒ test lại (QA lại nếu đụng UI); diff đổi nên dấu c�
 - Chỉ sửa MINOR ⇒ không gọi lại model: captain đọc `git diff <commit đã review>..HEAD` và ghi delta vào JSON cũ
   (trường: `references/dong-dau.md`).
 
-**Vẫn còn lỗi nặng thật sau lượt kiểm lại:** không vá thêm vòng nữa và không tự hạ mức. Kể bằng lời đời thường cho user: người
+**Lỗi nặng AI tự sửa, không hỏi** [p126]: còn lỗi nặng sau lượt kiểm lại ⇒ sửa và kiểm lại thêm một vòng (tối đa 2 vòng sửa). Cách sửa
+duy nhất là đổi hành vi app ngoài yêu cầu (chặn người dùng, bỏ tính năng…) ⇒ không tự sửa, hỏi ngay như dưới.
+
+**Vẫn còn lỗi nặng thật sau 2 vòng:** không vá thêm vòng nữa và không tự hạ mức. Kể bằng lời đời thường cho user: người
 dùng sẽ gặp gì, khi nào, sửa thêm tốn gì. Hỏi bằng AskUserQuestion, hai lựa chọn "Sửa tiếp" hoặc "Vẫn gộp". Chọn "Vẫn gộp" ⇒
 finding giữ nguyên mức, trạng thái `"user-chap-nhan"`, nhắc lại một dòng lúc gộp.
 
@@ -80,7 +83,7 @@ Gộp các file JSON thành một (trường: `references/dong-dau.md`) rồi: `
 
 ## 6. Báo user
 
-Tóm tắt theo `assets/bao-user.md`, rồi hỏi gộp ⇒ skill `flow-merge`. Không tự nâng nhãn, không nói "code đúng" ngoài phần đã đọc.
+Tóm tắt theo `assets/bao-user.md`, rồi tự gộp ⇒ skill `flow-merge` [p126] (gộp chung một lần báo). Không tự nâng nhãn, không nói "code đúng" ngoài phần đã đọc.
 
 ## Đọc khi cần
 

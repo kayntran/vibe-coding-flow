@@ -1,12 +1,12 @@
 ---
 name: flow-feature
-description: Chạy trọn một tính năng từ ý tưởng tới lúc hỏi gộp, theo đúng thứ tự các skill lẻ. Dùng khi user muốn app có thêm chức năng, làm tính năng hoặc module từ đầu tới cuối (cỡ M/L). KHÔNG dùng cho sửa nhỏ một câu, sửa lỗi (flow-bugfix), app chưa có thư mục (flow-new-app), hay khi user chỉ cần một bước như viết SPEC (gọi thẳng skill lẻ).
+description: Chạy trọn một tính năng từ ý tưởng tới lúc gộp xong, theo đúng thứ tự các skill lẻ. Dùng khi user muốn app có thêm chức năng, làm tính năng hoặc module từ đầu tới cuối (cỡ M/L). KHÔNG dùng cho sửa nhỏ một câu, sửa lỗi (flow-bugfix), app chưa có thư mục (flow-new-app), hay khi user chỉ cần một bước như viết SPEC (gọi thẳng skill lẻ).
 ---
 
 # Luồng làm tính năng
 
 File này chỉ ghi thứ tự. Cách làm từng bước nằm ở skill lẻ. **Giao trọn là mặc định** [vyt1]: user duyệt SPEC xong thì tự đi tới lúc
-hỏi gộp, không báo giữa chừng, không chờ gật plan. Chỉ dừng hỏi khi: chọn bản giao diện · việc không đảo ngược mà SPEC chưa nêu · đổi điều
+gộp xong [p126], không báo giữa chừng, không chờ gật plan. Chỉ dừng hỏi khi: chọn bản giao diện · việc không đảo ngược mà SPEC chưa nêu · đổi điều
 đã chốt trong "Thế nào là đạt" · tiêu tiền hoặc gửi gì ra ngoài chưa được duyệt · lỗi vẫn không rõ sau `flow-fix` · khoá/đăng nhập hết hạn
 giữa chừng. Dừng thì báo: đã xong gì · kẹt gì · khuyên chọn gì; user trả lời xong làm tiếp. User đi ngủ, đi vắng ⇒ `flow-away` [f3qw].
 
@@ -23,8 +23,8 @@ giữa chừng. Dừng thì báo: đã xong gì · kẹt gì · khuyên chọn g
 | 8 | `flow-qa` | Luôn; bước 8–10 chạy cùng lúc | Hết lỗi, hoặc user chấp nhận phần còn lại | `flow-fix` rồi quay lại bước này |
 | 9 | `flow-ui-design` | Đổi bố cục hoặc kiểu dáng | Hết lỗi nặng; lời gật giao diện lấy ở bước 8, không hỏi lại | Tự sửa lỗi nặng rõ ràng, lỗi về gu chỉ báo |
 | 10 | `flow-security` | Đụng tiền, quyền, đăng nhập, dữ liệu | Không còn lỗi cao chưa quyết | Báo và hỏi "Sửa" |
-| 11 | `flow-review` | Luôn — soát cuối, phiên mới [lcly] | Hết lỗi nặng, hoặc user chọn vẫn gộp | Sửa rồi soát lại; AI ngoài hết lượt thì soát nội bộ và báo |
-| 12 | `flow-merge` | User gật | Đã gộp và dọn | Theo skill |
+| 11 | `flow-review` | Luôn — soát cuối, phiên mới [lcly] | Hết lỗi nặng, hoặc user chọn vẫn gộp | Tự sửa rồi soát lại, tối đa 2 vòng, còn thì hỏi; AI ngoài hết lượt thì soát nội bộ và báo |
+| 12 | `flow-merge` | Bước 8–11 xanh: tự gộp, không hỏi [p126] | Đã gộp, đẩy lên và dọn | Theo skill |
 
 **Gom chuẩn bị (bước 4)** [qh5c]: soát một lượt mọi thứ việc này cần mà chưa có — công cụ đã cài và đăng nhập (`cli-check.mjs`), khoá
 trong kho khoá (`khoa.mjs`, chỉ kiểm có/không, không đọc giá trị), skill/MCP thư viện (`skills-check.mjs`), quyền repo, dịch vụ ngoài,

@@ -9,7 +9,7 @@ File này chỉ ghi thứ tự. Cách làm từng bước nằm ở skill lẻ. 
 
 | Bước | Skill | Khi nào | Qua bước khi | Hỏng thì |
 |---|---|---|---|---|
-| 1 | `flow-merge` | Còn thay đổi chưa gộp, user gật | Bản phát hành nằm trên nhánh chính | Theo skill |
+| 1 | `flow-merge` | Còn thay đổi chưa gộp (tự gộp nếu xanh [p126]) | Bản phát hành nằm trên nhánh chính | Theo skill |
 | 2 | `flow-security` | Đụng tiền, quyền, dữ liệu, hoặc lần đầu phát hành | Hết lỗi cao đã xác minh | Báo và hỏi "Sửa"; chưa sửa thì dừng phát hành |
 | 3 | `flow-backup` | Có dữ liệu thật, chưa từng chọn | User đã chọn bật hay không | Không tự bật |
 | 4 | `flow-publish` | Luôn | Bài thử nhanh trên địa chỉ thật đạt | Thiếu test, soát, QA: cảnh báo, user gật mới chạy. Khoá trong bản build: dừng, sang `flow-key-leak` |

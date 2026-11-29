@@ -1,11 +1,12 @@
 ---
 name: flow-merge
-description: Gộp nhánh worktree hoặc nhiều làn song song vào nhánh chính — thử xung đột, gom một commit, test đủ bộ, đóng sổ, đẩy lên, dọn. Dùng khi user đã gật trong chat, hoặc nói "gộp đi", "merge", "push lên", "xong rồi đẩy lên". KHÔNG tự gộp khi user chưa đồng ý; KHÔNG dùng để phát hành cho người dùng thật (flow-release, flow-publish).
+description: Gộp nhánh worktree hoặc nhiều làn song song vào nhánh chính — thử xung đột, gom một commit, test đủ bộ, đóng sổ, đẩy lên, dọn. Dùng khi việc vừa xong đã xanh (test, QA, soát cuối đạt), hoặc khi user nói "gộp đi", "merge", "push lên", "xong rồi đẩy lên". KHÔNG tự gộp khi còn ca phải hỏi (lỗi nặng sửa 2 vòng vẫn còn, phải đổi hành vi ngoài yêu cầu, đụng dữ liệu thật hoặc tiền, màn mới chưa duyệt giao diện); KHÔNG dùng để phát hành cho người dùng thật (flow-release, flow-publish).
 ---
 
 # Flow — gộp
 
-Chỉ chạy khi user đã gật trong chat. Nhánh chính tên `master`/khác ⇒ thay `main` tương ứng.
+**Tự gộp khi xanh, không hỏi** [p126]: test, QA (đụng UI), soát cuối đạt (lỗi nặng tự sửa ≤ 2 vòng theo `flow-review`) ⇒ gộp, đẩy
+lên, báo một dòng. Chỉ hỏi ở cột trái bảng dưới; user đã dặn "khoan gộp" ⇒ chờ. Nhánh chính tên `master`/khác ⇒ thay `main` tương ứng.
 
 **Luật gộp riêng của repo thắng.** Đọc `CLAUDE.md`, `AGENTS.md`, tài liệu đóng góp của dự án trước. Repo ghi rõ phải đi qua PR, nhánh
 trung gian hoặc bot gộp ⇒ làm theo và dừng đúng ở phần repo giao; không suy đoán điều này từ tên nhánh hay việc thiếu CI.
@@ -17,11 +18,12 @@ trung gian hoặc bot gộp ⇒ làm theo và dừng đúng ở phần repo giao
 | Xung đột mà phải chọn hành vi nào đúng | Xung đột cơ học (thứ tự import, hai bên cùng thêm dòng) |
 | Có file lạ không thuộc việc của mình trong commit | Viết nội dung commit |
 | Đỏ do việc của mình, đã sửa 2 lần không qua | Đỏ do việc của mình, sửa được trên nhánh |
-| Còn lỗi nặng thật chưa được user quyết | File sửa dở của phiên khác ở thư mục chính: không đụng, gộp phần mình |
+| Còn lỗi nặng thật sau 2 vòng tự sửa, hoặc muốn sửa phải đổi hành vi app ngoài yêu cầu | File sửa dở của phiên khác ở thư mục chính: không đụng, gộp phần mình |
 | Commit lạ sẽ bị đẩy kèm (bước 8) | File trùng tên ở thư mục chính: cất sao lưu rồi gộp tiếp (bước 4) |
-| Dữ liệu thật sẽ đổi hoặc mất khi gộp | Đỏ không liên quan, thiếu review/QA/test: báo một dòng, user vẫn muốn gộp thì gộp |
+| Dữ liệu thật sẽ đổi hoặc mất khi gộp, hoặc việc đụng tiền thật | Đỏ không liên quan đã có sẵn trước việc này: báo một dòng, gộp |
+| Màn mới chưa duyệt giao diện; test/QA/soát không chạy được | Viết lời báo sau gộp |
 
-Thiếu bước kiểm không phải lý do đứng lại: test, review, QA là việc AI tự làm; AI ngoài hết lượt thì dùng `code-reviewer` trước, vẫn không làm được thì báo. Không đưa lệnh cho user chép.
+Thiếu bước kiểm không phải lý do đứng lại: test, review, QA là việc AI tự làm; AI ngoài hết lượt thì dùng `code-reviewer` trước, vẫn không làm được thì hỏi một câu. Không đưa lệnh cho user chép.
 
 ## Một nhánh
 
@@ -35,8 +37,8 @@ Thiếu bước kiểm không phải lý do đứng lại: test, review, QA là 
 3. **Test ĐỦ BỘ ngay trong worktree sau rebase** — trừ khi đã có [1osp]: `node ~/.claude/hooks/flow-gate.mjs status` báo
    `test: có (đúng bản code này…)` (main không nhích từ lần kiểm, gom commit không đổi nội dung) ⇒ dùng lại, không chạy lại. Báo khác đi
    ⇒ Agent `test-runner`, chạy qua `node ~/.claude/hooks/flow-gate.mjs stamp test -- <lệnh test đủ bộ>`. Gộp là fast-forward nên đây
-   chính là test trên `main` sau gộp. Đỏ do việc của mình ⇒ sửa trên nhánh. Đỏ không liên quan, hoặc không chạy được test/review/QA (hết lượt, thiếu công
-   cụ) ⇒ báo user một dòng phần chưa kiểm; user vẫn muốn gộp thì gộp, ghi lại để kiểm bù.
+   chính là test trên `main` sau gộp. Đỏ do việc của mình ⇒ sửa trên nhánh. Đỏ không liên quan có sẵn từ trước ⇒ báo một dòng, gộp. Không chạy được test/review/QA (hết
+   lượt, thiếu công cụ) ⇒ hỏi user một câu, kể phần chưa kiểm; user vẫn muốn gộp thì gộp, ghi lại để kiểm bù.
    User từng bảo bỏ test hoặc `flow-review` đã ghi lỗi được chấp nhận ⇒ nhắc lại đúng một dòng ở đây.
    Repo là kit (`~/.claude`) và diff đụng `hooks/`, `install.*` hoặc `kit/` ⇒ chạy thêm `node ~/.claude/hooks/mac-check.mjs` (cùng bộ
    test trên máy macOS Devin — skill `flow-devin`, bản đã commit; exit 3 = Devin không dùng được ⇒ báo user một dòng, không chặn gộp).
@@ -70,7 +72,7 @@ Thiếu bước kiểm không phải lý do đứng lại: test, review, QA là 
 ## Sau push
 
 CI đỏ ⇒ Agent `debugger`, sửa trên nhánh mới theo skill `flow-fix`.
-Báo user theo khuôn: đã gộp gì · người dùng thấy gì khác · phần chưa kiểm. Gộp chưa phải phát hành: không trình bày như app đã lên mạng,
+Báo user theo khuôn: đã gộp gì · người dùng thấy gì khác · phần chưa kiểm · muốn bỏ thì nói "quay về lúc trước <việc>" (điểm lưu bước 7). Gộp chưa phải phát hành: không trình bày như app đã lên mạng,
 và không tự phát hành; muốn lên mạng là việc riêng, phải hỏi.
 
 ## Không được

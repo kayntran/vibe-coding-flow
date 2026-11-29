@@ -32,7 +32,7 @@ Sửa file dùng chung thì thêm vào cuối, không format lại phần ngư�
 
 ## 4. Gộp
 
-Chỉ khi user gật, theo skill `flow-merge`.
+Theo skill `flow-merge`: tự gộp khi việc đã xanh, chỉ hỏi ở các ca skill đó nêu [p126].
 
 ## 5. Dọn
 

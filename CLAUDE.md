@@ -46,7 +46,7 @@ tự chọn pha, skill, worker theo yêu cầu — không đợi user gõ slash 
 AGENTS.md, `.claude/rules/`) thắng phần này.
 
 **Phân cỡ** — nói một dòng trước khi làm:
-- **S** (tả diff bằng một câu, 1–2 file, không đổi schema/API): worktree → làm → kiểm → QA nếu đụng UI → review (đổi chữ, màu thì bỏ) → hỏi gộp.
+- **S** (tả diff bằng một câu, 1–2 file, không đổi schema/API): worktree → làm → kiểm → QA nếu đụng UI → review (đổi chữ, màu thì bỏ) → tự gộp.
 - **Giao diện:** sửa rất nhỏ (nhãn, màu) ⇒ gửi ảnh trước/sau, không dừng chờ. Màn mới / làm lại ⇒ `flow-ux` rồi `flow-ui-demo`
   (mặc định 5 bản), làm xong mở app hoặc ảnh, hỏi "giao diện đã ổn chưa?"; gật rồi mới review/gộp.
 - **M** (nhiều file một module) / **L** (tính năng mới, schema, nhiều module, bảo mật): đi theo `flow-feature`.
@@ -65,7 +65,7 @@ AGENTS.md, `.claude/rules/`) thắng phần này.
 | lỗi người dùng gặp, crash · test/CI đỏ, đọc log · lỗi này nghĩa là gì · đang tới đâu, kit làm được gì | skill `flow-bugfix` · `flow-fix` · `flow-explain` · `flow-status` |
 | chạy thử, test thử, kiểm tra như người dùng | skill `flow-qa` (mở app trên máy ảo: skill `flow-devin`) |
 | review, soát code · bảo mật | skill `flow-review` (cũng tự chạy trước mỗi lần gộp) · `flow-security` |
-| gộp, merge, push, "xong rồi đẩy lên" | skill `flow-merge` — chỉ khi user đã gật |
+| gộp, merge, push, "xong rồi đẩy lên" | skill `flow-merge` — tự chạy khi xanh [p126] |
 | "phát hành", "đưa lên mạng" · xem lỗi bản thật · quay lại bản trước · sao lưu · khoá lộ, đổi khoá | skill `flow-release` · `flow-publish` · `flow-rollback` · `flow-backup` · `flow-key-leak` |
 | khám tổng thể · "khám sức khoẻ app", nhắc khám định kỳ · "app chậm", "chịu được bao nhiêu người" | skill `flow-health` · `flow-maintain` · `flow-scale` |
 | X ở đâu, chỗ nào dùng Y | tự tìm bằng công cụ Grep có sẵn hoặc `rg` một lệnh nhiều `-e` (không `grep -r`/`find` quét thư mục); thư mục bị git bỏ qua (worktree, thư mục nội bộ) ⇒ thêm `-uu` kẻo tìm sót |
@@ -95,7 +95,7 @@ AGENTS.md, `.claude/rules/`) thắng phần này.
   xem file không mở được file trong worktree); chỉ đưa link khi mở được thật.
 - Gọi CLI/model ngoài (codex, agy, cursor-agent, grok, devin) ⇒ `node ~/.claude/hooks/cli-check.mjs <tên>` trước; chưa
   sẵn sàng ⇒ dùng worker native, chỉ đưa user đúng lệnh đăng nhập khi lý do là chưa đăng nhập (không khi hết lượt/mất mạng).
-- Không gộp, push, xoá, gửi gì ra ngoài khi user chưa gật.
+- Không xoá, phát hành, gửi gì ra ngoài khi user chưa gật.
 
 **Nhắn giữa các phiên** (chốt 2026-10-15) — sắp sửa file phiên khác đang sửa · vừa đổi thứ dùng chung phiên kia gọi tới ·
 cần kết quả của phiên kia ⇒ nhắn thẳng, kèm một dòng cho phiên 🧭 điều phối của dự án; cách gửi, tin bị "held" ⇒ skill
