@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { main } from '../cli-check.mjs'
+import { codexAccounts, main } from '../cli-check.mjs'
 import { CACHE_TTL_MS, CLI_NAMES, MAX_TIMEOUT_MS, cachePath, check, checkAll, classifyFailure, resolveBin, runCommand } from './clis.mjs'
 
 const CLI_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'cli-check.mjs')
@@ -586,6 +586,67 @@ test('cli-check main: có CLI chưa sẵn sàng ⇒ exit 1; bản người đọ
   assert.match(lines[0], /^codex\s+0\.159\.3\s+sẵn sàng$/)
   assert.match(lines[1], /^claude\s+2\.1\.285\s+claude chưa đăng nhập -> claude auth login$/)
   assert.match(lines[2], /^grok\s+-\s+grok chưa cài -> curl -fsSL https:\/\/x\.ai\/cli\/install\.sh \| bash$/)
+})
+
+// [f232] Máy có 2 tài khoản Codex, tài khoản free (~/.codex) hết lượt: lệnh kiểm phải cho thấy tài khoản kia còn dùng được,
+// và chỉ khi MỌI tài khoản hết lượt mới báo codex không sẵn sàng (để người gọi sang AI kế tiếp thay vì bỏ qua cả AI ngoài).
+test('cli-check codexAccounts: đọc sổ hết lượt, tài khoản còn lượt xếp trước, không gọi Codex', () => {
+  const h = path.resolve('/h')
+  const free = path.join(h, '.codex'), paid = path.join(h, '.codex-2')
+  const acc = codexAccounts({ homes: [free, paid], state: { [free]: { until: 5000 } }, now: 1000 })
+  assert.deepEqual(acc, [{ dir: paid, label: '2', live: true, until: null }, { dir: free, label: '1', live: false, until: 5000 }])
+  assert.deepEqual(codexAccounts({ homes: [free], state: { [free]: { until: 500 } }, now: 1000 }), [{ dir: free, label: '1', live: true, until: null }], 'quá giờ mở lại ⇒ còn lượt')
+  if (process.platform === 'win32') {
+    assert.equal(codexAccounts({ homes: [free], state: { [free.toUpperCase()]: { until: 5000 } }, now: 1000 })[0].until, 5000, 'Windows: sổ ghi chữ hoa vẫn nhận')
+  }
+})
+
+test('cli-check main: tài khoản mặc định chưa đăng nhập nhưng tài khoản 2 đăng nhập và còn lượt ⇒ codex sẵn sàng, không gợi ý đăng nhập', async () => {
+  const h = cliHarness({ codex: { ...READY, auth: 'none', reason: 'not-logged-in', message: 'codex chưa đăng nhập', ready: false, loginCmd: 'codex login' } })
+  h.deps.accounts = () => [{ dir: '/h/.codex', label: '1', live: true, until: null }, { dir: '/h/.codex-2', label: '2', live: true, until: null }]
+  const asked = []
+  h.deps.checkHome = async (dir) => { asked.push(dir); return { auth: dir.endsWith('-2') ? 'ok' : 'none' } }
+  assert.equal(await main(['codex'], h.deps), 0)
+  assert.deepEqual(asked.sort(), ['/h/.codex', '/h/.codex-2'])
+  const lines = h.io.out.trim().split('\n')
+  assert.match(lines[0], /^codex\s+0\.159\.3\s+sẵn sàng$/)
+  assert.match(lines[1], /^ {2}tài khoản 1\s+chưa đăng nhập$/)
+  assert.match(lines[2], /^ {2}tài khoản 2\s+còn lượt$/)
+  const none = cliHarness({ codex: { ...READY, auth: 'none', reason: 'not-logged-in', message: 'codex chưa đăng nhập', ready: false, loginCmd: 'codex login' } })
+  none.deps.accounts = () => [{ dir: '/h/.codex', label: '1', live: true, until: null }]
+  none.deps.checkHome = async () => ({ auth: 'none' })
+  assert.equal(await main(['codex'], none.deps), 1)
+  assert.match(none.io.out, /codex chưa đăng nhập -> codex login/)
+})
+
+test('cli-check main: tài khoản free hết lượt, tài khoản kia còn ⇒ codex vẫn sẵn sàng, in từng tài khoản', async () => {
+  const h = cliHarness({ codex: READY })
+  h.deps.accounts = () => [{ label: '2', live: true, until: null }, { label: '1', live: false, until: new Date(2026, 11, 5, 13, 53).getTime() }]
+  assert.equal(await main(['codex'], h.deps), 0)
+  const lines = h.io.out.trim().split('\n')
+  assert.match(lines[0], /^codex\s+0\.159\.3\s+sẵn sàng$/)
+  assert.match(lines[1], /^ {2}tài khoản 2\s+còn lượt$/)
+  assert.match(lines[2], /^ {2}tài khoản 1\s+hết lượt tới 05\/12 13:53$/)
+})
+
+test('cli-check main: mọi tài khoản Codex hết lượt ⇒ codex không sẵn sàng (quota), exit 1, không gợi ý đăng nhập', async () => {
+  const h = cliHarness({ codex: READY })
+  h.deps.accounts = () => [{ label: '1', live: false, until: new Date(2026, 11, 5, 13, 53).getTime() }, { label: '2', live: false, until: new Date(2026, 11, 1, 8, 0).getTime() }]
+  assert.equal(await main(['codex', '--json'], h.deps), 1)
+  const j = JSON.parse(h.io.out).codex
+  assert.deepEqual([j.ready, j.reason, j.loginCmd], [false, 'quota', null])
+  assert.match(j.message, /mở lại sớm nhất 01\/12 08:00/)
+})
+
+test('cli-check main: một tài khoản còn lượt ⇒ không in thêm dòng; codex chưa cài ⇒ không gắn tài khoản', async () => {
+  const one = cliHarness({ codex: READY })
+  one.deps.accounts = () => [{ label: '1', live: true, until: null }]
+  await main(['codex'], one.deps)
+  assert.equal(one.io.out.trim().split('\n').length, 1)
+  const miss = cliHarness({ codex: { ...MISSING, name: 'codex' } })
+  miss.deps.accounts = () => [{ label: '1', live: false, until: 9e12 }]
+  await main(['codex', '--json'], miss.deps)
+  assert.equal(JSON.parse(miss.io.out).codex.accounts, undefined)
 })
 
 test('cli-check main: không nêu tên ⇒ kiểm cả 6 (names undefined); --fresh, --timeout <giây> đi vào tuỳ chọn', async () => {

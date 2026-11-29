@@ -26,6 +26,16 @@ test('CLAUDE.md có đủ cụm bắt buộc', () => {
   ]) assert.ok(text.includes(must), `thiếu "${must}"`)
 })
 
+// [f232] Một AI ngoài hỏng không được làm phiên bỏ hết AI ngoài: luật phải bảo sang AI kế tiếp còn dùng được trước worker native.
+test('luật gọi AI ngoài: hỏng ⇒ sang AI kế tiếp, hết sạch mới worker native (cả researcher)', () => {
+  const flat = text.replace(/\s+/g, ' ')
+  assert.match(flat, /cli-check\.mjs[^.]*chưa sẵn sàng[^.]*sang AI ngoài kế còn dùng được[^.]*hết sạch mới worker native/)
+  assert.doesNotMatch(flat, /chưa sẵn sàng ⇒ dùng worker native/)
+  const researcher = fs.readFileSync(path.join(ROOT, 'agents', 'researcher.md'), 'utf8').replace(/\s+/g, ' ')
+  assert.doesNotMatch(researcher, /chưa sẵn sàng \([^)]*\) thì bỏ/)
+  assert.match(researcher, /dùng CLI còn lại/)
+})
+
 test('luật phong cách UI tách ra rules/ui-style.md, nạp theo file giao diện, CLAUDE.md trỏ tới', () => {
   const rule = fs.readFileSync(path.join(ROOT, 'rules', 'ui-style.md'), 'utf8').replaceAll('\r\n', '\n')
   assert.match(rule, /^---\npaths:\n(?: {2}- ".+"\n)+---\n/)

@@ -93,8 +93,8 @@ AGENTS.md, `.claude/rules/`) thắng phần này.
   worktree ⇒ `node ~/.claude/hooks/don.mjs "<đường dẫn>"` (tự từ chối khi còn thứ chưa gộp). Đồ tạm của một việc để trong MỘT thư mục, xong việc là dọn.
 - Viết/sửa SPEC, plan, báo cáo xong ⇒ tóm tắt ngắn ngay trong chat + chép bản xem vào thư mục mở phiên và mở sẵn (khung
   xem file không mở được file trong worktree); chỉ đưa link khi mở được thật.
-- Gọi CLI/model ngoài (codex, agy, cursor-agent, grok, devin) ⇒ `node ~/.claude/hooks/cli-check.mjs <tên>` trước; chưa
-  sẵn sàng ⇒ dùng worker native, chỉ đưa user đúng lệnh đăng nhập khi lý do là chưa đăng nhập (không khi hết lượt/mất mạng).
+- Gọi CLI/model ngoài (codex, agy, cursor-agent, grok, devin) ⇒ `node ~/.claude/hooks/cli-check.mjs <tên>` trước; chưa sẵn
+  sàng/hỏng ⇒ sang AI ngoài kế còn dùng được, báo 1 dòng, hết sạch mới worker native [f232]; lệnh đăng nhập chỉ khi chưa đăng nhập.
 - Không xoá, phát hành, gửi gì ra ngoài khi user chưa gật.
 
 **Nhắn giữa các phiên** (chốt 2026-10-15) — sắp sửa file phiên khác đang sửa · vừa đổi thứ dùng chung phiên kia gọi tới ·

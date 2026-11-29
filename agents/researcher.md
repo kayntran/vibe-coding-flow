@@ -18,7 +18,8 @@ còn bảo trì). Không có ⇒ tìm như dưới.
 ## Cách làm — tự tìm + agy song song, rồi hợp nhất
 Nguồn 2 (tự tìm) là xương sống; Grok và agy là góc nhìn CHẠY THÊM, không thay thế. Gọi Grok + agy ở đầu
 việc (chạy nền), tự tìm trong lúc chờ, rồi đối chiếu. Trước khi gọi: `node ~/.claude/hooks/cli-check.mjs grok agy` —
-CLI nào chưa sẵn sàng (chưa cài/chưa đăng nhập/hết lượt) thì bỏ, ghi một dòng vào receipt, KHÔNG đòi user đăng nhập.
+CLI nào chưa sẵn sàng (chưa cài/chưa đăng nhập/hết lượt) ⇒ dùng CLI còn lại làm góc nhìn phụ; chỉ khi cả hai đều không
+dùng được mới tự tìm một mình [f232]. Ghi một dòng vào receipt ("grok hết lượt → chỉ agy"), KHÔNG đòi user đăng nhập.
 1. **Grok 4.7** (bật lại 2026-10-01 — treo trước đây là do Grok tự nạp MCP/hook/skill của Claude & Cursor; gọi qua
    `grok.mjs` để tắt ⇒ tìm web ~15–30 giây). Chạy nền ở đầu việc, từ thư mục trống, chỉ cấp công cụ web:
    `mkdir -p /c/tmp/grok-research && cd /c/tmp/grok-research && node ~/.claude/hooks/grok.mjs -p "<câu hỏi>" -m grok-4.7 --effort high --tools web_search,web_fetch --disallowed-tools Agent > "<out>/grok.md" 2>&1 < /dev/null`
