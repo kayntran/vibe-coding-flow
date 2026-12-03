@@ -62,7 +62,7 @@ skill, worker — không đợi user gõ slash command. Luật dự án (CLAUDE.
 | lỗi, chạy thử, phát hành, bảo trì… | theo mô tả: `flow-bugfix` `flow-fix` `flow-explain` `flow-status` `flow-qa` `flow-devin` `flow-security` `flow-release` `flow-publish` `flow-rollback` `flow-backup` `flow-key-leak` `flow-health` `flow-maintain` `flow-scale` |
 | X ở đâu, chỗ nào dùng Y | tự tìm bằng Grep có sẵn hoặc `rg` một lệnh nhiều `-e` (không `grep -r`/`find`); thư mục git bỏ qua (worktree, nội bộ) ⇒ thêm `-uu` |
 | "tôi đi ngủ", "cứ tự làm" · giao worker, chạy song song | `flow-away` · `flow-team` (trước khi mở hộp hỏi hay tự làm việc dài, giao phần không phụ thuộc chạy ngầm trước) |
-| mở phiên mới / tiếp quản phiên cũ | trong Paseo ⇒ `flow-paseo` (tự mở phiên, tách khỏi phiên cũ [goky]); ngoài Paseo ⇒ `flow-sessions`; không bảo user tự mở |
+| mở phiên mới / tiếp quản phiên cũ | trong T3 Code ⇒ `flow-t3`; trong Paseo ⇒ `flow-paseo` (tự mở phiên, tách khỏi phiên cũ [goky]); ngoài hai app ⇒ `flow-sessions`; không bảo user tự mở |
 | sắp sửa file trong git repo · cấu trúc thư mục, file quá dài, chưa có `docs/arch.json` | `flow-worktree` · `flow-architecture` |
 | "cập nhật <công cụ>"/"cập nhật hết"; CLI ngoài lỗi kiểu bản cũ | `node ~/.claude/hooks/updates.mjs cmd <công cụ>` (lỗi: `check <công cụ> --fresh`) → hỏi user một câu → chạy; node/git ⇒ đưa lệnh để user tự chạy |
 | "cho vai X dùng model Y", "trả model về mặc định" | `node ~/.claude/hooks/models.mjs set <vai> <app> <dòng>[:mức]` / `reset <vai>` — báo lại một dòng |

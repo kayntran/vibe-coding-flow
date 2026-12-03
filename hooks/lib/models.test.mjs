@@ -241,15 +241,14 @@ const DROID_WITH_HYDROGEN = REAL.droid
 const chainCtx = (over = {}) => ctx({ catalog: { codex: WIN, agy: REAL.agy, droid: DROID_WITH_HYDROGEN, ...EXTRA_CATS }, now: NOW_REAL, ...over })
 const sig = (s) => [s.bac, s.host, `${s.line}:${s.effort}`, s.model, s.runner].join('|')
 const FLAGS = { writesCode: false, receipt: false, audit: false }
-const CODER_STEPS = ['0|codex|sol:medium|gpt-6.1-sol|codex', '1|codex|sol:xhigh|gpt-6.1-sol|codex', '2|droid|hydrogen:medium|gemini-4-hydrogen|skip', '3|claude|sonnet:medium|sonnet|claude']
+const CODER_STEPS = ['0|codex|sol:medium|gpt-6.1-sol|codex', '1|codex|sol:xhigh|gpt-6.1-sol|codex', '2|droid|hydrogen:medium|gemini-4-hydrogen|droid', '3|claude|sonnet:medium|sonnet|claude']
 
-test('chainSteps/coder và coder-lite: Codex sol ở bậc 0–1, Factory hydrogen bị bỏ qua ở bậc 2, Claude sonnet ở bậc 3 kèm claudeAgent', () => {
+test('chainSteps/coder và coder-lite: Codex sol ở bậc 0–1, Factory hydrogen ở bậc 2, Claude sonnet ở bậc 3 kèm claudeAgent', () => {
   for (const role of ['coder', 'coder-lite']) {
     const s = chainSteps(role, chainCtx())
     assert.deepEqual(s.map(sig), CODER_STEPS)
-    assert.deepEqual(s.map((x) => x.ready), [true, true, false, true])
-    assert.ok([s[0], s[1], s[3]].every((x) => x.warnings.length === 0 && !x.skipReason), JSON.stringify(s))
-    assert.match(s[2].skipReason, /Factory.*không cho viết code/)
+    assert.deepEqual(s.map((x) => x.ready), [true, true, true, true])
+    assert.ok(s.every((x) => x.warnings.length === 0 && !x.skipReason), JSON.stringify(s))
     assert.deepEqual(s.map((x) => x.claudeAgent), [undefined, undefined, undefined, role])
     assert.deepEqual(s.map((x) => x.source), ['catalog', 'catalog', 'catalog', 'alias'])
   }
@@ -267,7 +266,7 @@ test('chainSteps: vai chain 1 phần tử có 2 bậc, 2 phần tử có 3 bậc
   assert.deepEqual(chainSteps('g', chainCtx({ roles: grokFirst })).map((s) => [s.bac, s.host, s.effort]), [[0, 'grok', null], [2, 'claude', 'high']], 'dòng đầu không có nhóm ⇒ bỏ bậc 1 (số bậc giữ nguyên chỗ)')
 })
 
-test('chainSteps/runner: agy và Factory chỉ đọc; Grok riêng và Cursor chưa nối ⇒ skip kèm lý do và ready:false', () => {
+test('chainSteps/runner: agy chỉ đọc, Factory đọc và viết; Grok riêng và Cursor chưa nối ⇒ skip kèm lý do và ready:false', () => {
   const reg = loadRoles()
   const roles = { ...reg, roles: { ...reg.roles, w: { ...FLAGS, writesCode: true, chain: ['agy:hydrogen', 'grok:grok', 'cursor-agent:composer'] }, r: { ...FLAGS, chain: ['agy:hydrogen', 'grok:grok', 'cursor-agent:composer'] } } }
   const w = chainSteps('w', chainCtx({ roles }))
@@ -275,10 +274,8 @@ test('chainSteps/runner: agy và Factory chỉ đọc; Grok riêng và Cursor ch
   assert.match(w[0].skipReason, /agy chỉ đọc/); assert.match(w[2].skipReason, /Grok riêng chưa nối/)
   assert.equal(sig(w[3]), '3|cursor-agent|composer:null|composer-2.5|skip')
   assert.match(w[3].skipReason, /Cursor.*chưa nối/)
-  // Factory: vai chỉ đọc chạy được, vai viết code bị bỏ qua (hook kit tắt ở droid)
   const roles2 = { ...reg, roles: { ...reg.roles, w2: { ...FLAGS, writesCode: true, chain: ['droid:sol'] }, r2: { ...FLAGS, chain: ['droid:sol'] } } }
-  assert.equal(chainSteps('w2', chainCtx({ roles: roles2 }))[0].runner, 'skip')
-  assert.match(chainSteps('w2', chainCtx({ roles: roles2 }))[0].skipReason, /Factory/)
+  assert.equal(chainSteps('w2', chainCtx({ roles: roles2 }))[0].runner, 'droid')
   assert.equal(chainSteps('r2', chainCtx({ roles: roles2 }))[0].runner, 'droid')
   assert.deepEqual(chainSteps('r', chainCtx({ roles })).map((x) => [x.bac, x.runner, x.ready]), [[0, 'agy', true], [1, 'agy', true], [2, 'skip', false], [3, 'skip', false]])
 })
@@ -345,7 +342,7 @@ test('CLI chain <vai>: bảng bậc/app/dòng:mức/model/chạy bằng/ghi chú
   assert.equal(lines.length, 5, 'tiêu đề + 4 bậc')
   for (const col of ['bậc', 'app', 'dòng:mức', 'model', 'chạy bằng', 'ghi chú']) assert.ok(lines[0].includes(col), col)
   assert.match(lines[1], /^0\s+codex\s+sol:medium\s+gpt-6\.1-sol\s+codex$/)
-  assert.match(lines[3], /^2\s+droid\s+hydrogen:medium\s+gemini-4-hydrogen\s+skip\s+bỏ qua: Factory/)
+  assert.match(lines[3], /^2\s+droid\s+hydrogen:medium\s+gemini-4-hydrogen\s+droid$/)
   assert.match(lines[4], /^3\s+claude\s+sonnet:medium\s+sonnet\s+claude\s+agent coder$/)
   assert.match(cli(['chain', 'plan-reviewer'], o).out, /claude\s+opus:low\s+opus\s+claude\s+điều phối tự làm/)
   const reg = loadRoles()
@@ -356,7 +353,7 @@ test('CLI chain <vai>: bảng bậc/app/dòng:mức/model/chạy bằng/ghi chú
   assert.doesNotMatch(cli(['chain', 'coder'], o).out, /cố vấn/)
   const j = JSON.parse(cli(['chain', 'coder', '--json'], o).out)
   assert.deepEqual(j.map((x) => x.bac), [0, 1, 2, 3])
-  assert.deepEqual(j.map((x) => x.runner), ['codex', 'codex', 'skip', 'claude'])
+  assert.deepEqual(j.map((x) => x.runner), ['codex', 'codex', 'droid', 'claude'])
   for (const argv of [['chain'], ['chain', 'coder', 'reviewer'], ['chain', 'khong-co']]) {
     const r = cli(argv, o)
     assert.equal(r.code, 2, JSON.stringify(argv)); assert.equal(r.out, '')

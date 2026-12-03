@@ -38,7 +38,7 @@ và lượt bổ sung theo rủi ro. Định nghĩa, bảng lượt và câu bá
 
 ## 3. Gọi model: gửi sạch và hỏi trung lập
 
-MỌI model ngoài đi qua MỘT wrapper `review-ext.mjs`. Chỉ gửi code, không gửi dữ liệu thật và khoá. Lệnh gọi, mã thoát, Paseo:
+MỌI model ngoài đi qua MỘT wrapper `review-ext.mjs`. Chỉ gửi code, không gửi dữ liệu thật và khoá. Lệnh gọi, mã thoát, Paseo, T3:
 đọc `references/goi-ai-ngoai.md` ở bước này.
 
 Mã thoát **3 = có khoá/dữ liệu riêng, KHÔNG gửi** ⇒ dừng, gỡ khoá khỏi code rồi chạy lại (đã commit ⇒ skill `flow-key-leak`);

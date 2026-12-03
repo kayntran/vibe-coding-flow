@@ -42,8 +42,8 @@ function fixture() {
 }
 
 // Môi trường chạy hook: bỏ DEVIN_PROJECT_DIR (nếu máy test đang chạy trong Devin) để kết quả không phụ thuộc máy.
-// Bỏ biến của máy đang chạy test: Devin, Paseo (test chạy trong phiên Paseo không được làm lệch kết quả).
-const RUN_ENV = Object.fromEntries(Object.entries(BASE_ENV).filter(([k]) => k !== 'DEVIN_PROJECT_DIR' && k !== 'PASEO_AGENT_ID'))
+// Bỏ biến của máy đang chạy test: Devin, Paseo, T3 Code (test chạy trong phiên Paseo/T3 không được làm lệch kết quả).
+const RUN_ENV = Object.fromEntries(Object.entries(BASE_ENV).filter(([k]) => k !== 'DEVIN_PROJECT_DIR' && k !== 'PASEO_AGENT_ID' && k !== 'T3CODE_THREAD_ID'))
 
 function run(fx, { cwd = fx.repo, input, env = {} } = {}) {
   const r = spawnSync(process.execPath, [SCRIPT], {
@@ -1449,6 +1449,23 @@ describe('chạy trong Paseo', () => {
     const fx = fixture()
     assert.match(run(fx, { env: { PASEO_AGENT_ID: 'a1' } }) ?? '', /Đang chạy trong Paseo[\s\S]*flow-paseo/)
     assert.doesNotMatch(run(fx) ?? '', /Paseo/)
+  })
+})
+
+describe('chạy trong T3 Code [445w]', () => {
+  test('phiên chính ⇒ dặn skill flow-t3 và lệnh t3.mjs giao; luồng con delegate_task ⇒ dặn đó là việc được giao, vẫn không gộp/push; ngoài T3 ⇒ không nhắc', () => {
+    const fx = fixture()
+    const main = run(fx, { env: { T3CODE_THREAD_ID: 'mcp:abc' } }) ?? ''
+    assert.match(main, /Đang chạy trong T3 Code[\s\S]*flow-t3[\s\S]*t3\.mjs giao/)
+    const child = run(fx, { env: { T3CODE_THREAD_ID: 'thread:delegated-task:command%3Ax' } }) ?? ''
+    assert.match(child, /luồng con trong T3 Code[\s\S]*việc người điều phối giao[\s\S]*KHÔNG gộp, push/)
+    assert.doesNotMatch(child, /flow-t3/)
+    assert.doesNotMatch(run(fx) ?? '', /T3 Code/)
+  })
+  test('Paseo thắng T3: có cả hai biến ⇒ chỉ dặn Paseo', () => {
+    const out = run(fixture(), { env: { T3CODE_THREAD_ID: 'mcp:abc', PASEO_AGENT_ID: 'a1' } }) ?? ''
+    assert.match(out, /Đang chạy trong Paseo/)
+    assert.doesNotMatch(out, /T3 Code/)
   })
 })
 

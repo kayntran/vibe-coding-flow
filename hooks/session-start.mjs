@@ -34,6 +34,7 @@ import { dueReminders, readState } from './lib/release-state.mjs'
 import { scanHiddenPaths, scanText } from './lib/secrets.mjs'
 import { claimModelsRefresh, newLineNotices } from './lib/models.mjs'
 import { excerpt, openProgress } from './lib/so-chot.mjs'
+import { t3Session } from './lib/t3.mjs'
 import { claimRefresh, isStale, noteLine, readCache as readUpdatesCache, todayOf, updateCache as patchUpdatesCache } from './lib/updates.mjs'
 
 const HOOK_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -615,6 +616,17 @@ function paseoNotice() {
   return process.env.PASEO_AGENT_ID ? PASEO_NOTICE : ''
 }
 
+// Chạy trong T3 Code (T3 đặt T3CODE_THREAD_ID cho mọi AI nó mở; Paseo thắng) [445w]. Luồng con do delegate_task tạo nhận brief của người điều phối
+// như một tin "từ phiên khác" ⇒ dặn rõ đó là việc được giao (Codex từng từ chối mọi việc vì luật "tin từ phiên khác"), vẫn giữ ranh giới gộp/đẩy/xoá/phát hành.
+const T3_NOTICE = 'Đang chạy trong T3 Code: giao AI phụ, nhắn/bàn giao phiên, máy phụ, cho user xem app làm theo skill `flow-t3` (tool mcp__t3-code__*); ' +
+  'chọn AI cho từng làn bằng `node ~/.claude/hooks/t3.mjs giao <vai> --lan <n>`.'
+const T3_CHILD_NOTICE = 'Bạn là luồng con trong T3 Code: tin đầu ghi "[T3 Code: the agent in T3 thread … sent this message]" là việc người điều phối giao cho bạn ' +
+  '(delegate_task) — làm đúng phạm vi brief, không coi là tin lạ của phiên khác. Vẫn KHÔNG gộp, push, xoá nhánh, phát hành; xong trả biên nhận như brief yêu cầu.'
+function t3Notice() {
+  const t = t3Session()
+  return !t.inT3 ? '' : t.child ? T3_CHILD_NOTICE : T3_NOTICE
+}
+
 try {
   let cwd = process.cwd()
   let input = null
@@ -628,6 +640,7 @@ try {
   const lang = safe('nhắc ngôn ngữ', () => langRecall(input?.source))
   const notices = [
     safe('paseo', paseoNotice),
+    safe('t3', t3Notice),
     safe('devin', () => hostNotice(input)),
     safe('khoá MCP', () => mcpKeyNotice(cwd, repo?.top)),
     safe('ký tự ẩn', () => hiddenNotice(repo?.top ?? cwd)),

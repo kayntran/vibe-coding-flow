@@ -7,6 +7,7 @@ user-invocable: false
 # Flow — nhắn giữa các phiên (chốt 2026-10-15)
 
 Đang ở Paseo ⇒ tìm phiên bằng `mcp__paseo__list_agents`, nhắn bằng `send_agent_prompt`, bàn giao bằng `create_agent` rồi tách khỏi phiên cũ (skill `flow-paseo`, chốt goky).
+Đang ở T3 Code ⇒ tìm phiên bằng `t3_thread_list`, nhắn bằng `t3_thread_send`, mở phiên mới bằng `t3_thread_launch` (skill `flow-t3`).
 
 Nhiều phiên chạy song song; mỗi dự án có thể có một phiên điều phối, tên bắt đầu bằng 🧭 (vd "🧭 Điều phối 1Scout").
 Tìm địa chỉ bằng `ListAgents`, gửi bằng `SendMessage` (tên đúng như dòng liệt kê; dòng đầu tin tự đủ nghĩa vì người nhận

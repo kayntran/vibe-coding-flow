@@ -683,6 +683,7 @@ describe('session-start', () => {
     fs.writeFileSync(path.join(repo, 'docs', 'specs', 'viec-dang-do', 'progress.md'), '# viec-dang-do\nTrạng thái: đang làm\n\n## Bước tiếp theo\nviết test cho cổng chặn agy\n')
     const env = { ...ENV, HOME, USERPROFILE: HOME, FLOW_UPDATES: 'off', FLOW_MODELS: 'off', MCP_USAGE_LOG: path.join(TMP, 'usage.jsonl'), GIT_CEILING_DIRECTORIES: TMP }
     delete env.PASEO_AGENT_ID
+    delete env.T3CODE_THREAD_ID
     delete env.DEVIN_PROJECT_DIR
     const out = buildSessionStart({ hookEventName: 'SessionStart', cwd: repo, conversationId: 'c1' }, { env })
     const ctx = out.injectSteps?.[0]?.systemMessage?.systemMessage
@@ -701,6 +702,7 @@ describe('session-start', () => {
     fs.mkdirSync(plain)
     const env = { ...ENV, HOME, USERPROFILE: HOME, FLOW_UPDATES: 'off', FLOW_MODELS: 'off', MCP_USAGE_LOG: path.join(TMP, 'usage.jsonl'), GIT_CEILING_DIRECTORIES: TMP }
     delete env.PASEO_AGENT_ID
+    delete env.T3CODE_THREAD_ID
     delete env.DEVIN_PROJECT_DIR
     assert.deepEqual(buildSessionStart({ cwd: plain }, { env }), {})
   })

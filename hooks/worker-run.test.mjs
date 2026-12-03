@@ -650,17 +650,26 @@ test('bậc Grok của reviewer ⇒ exit 4 kèm đúng lệnh review-ext.mjs --m
   assert.equal(r.calls.length, 0)
 })
 
-test('Factory không được viết: bậc droid của vai viết bị bỏ qua (không gọi droid), chạy tiếp bậc Codex kế', async () => {
+test('Factory viết code: droid chạy với --auto low, tắt hook và commit file trong phạm vi', async () => {
   const droid = { bac: 0, host: 'droid', line: 'sol', effort: 'medium', model: 'gpt-6-sol', runner: 'droid', ready: true, warnings: [] }
-  const r = await scenario({ role: 'coder', steps: [droid, codexStep({ bac: 1, line: 'sol', model: 'gpt-6.1-sol', effort: 'medium' })] })
+  const r = await scenario({
+    role: 'coder', steps: [droid],
+    plan: [{
+      stdout: GOOD, edit: { 'note.txt': 'xin chao the gioi\n' },
+      inspect: (args, { cwd }) => assert.deepEqual(JSON.parse(fs.readFileSync(path.resolve(cwd, args.at(-1)), 'utf8')), { hooks: { hooksDisabled: true } }),
+    }],
+  })
   assert.equal(r.code, 0, r.err)
   assert.equal(r.calls.length, 1)
-  assert.equal(r.calls[0].file, 'codex')
-  assert.match(r.err, /bậc 0 droid.*chỉ Codex viết/)
-  assert.equal(r.cost[0].result, 'bo-qua')
+  const c = r.calls[0]
+  assert.equal(c.file, 'droid')
+  assert.equal(realp(c.cwd), realp(r.wt))
+  assert.deepEqual(c.args.slice(0, -1), ['exec', '-m', 'gpt-6-sol', '-r', 'medium', '--auto', 'low', '--settings'])
+  assert.notEqual(headOf(r.wt), r.pre)
+  assert.equal(sh(r.wt, 'show', '--name-only', '--format=', 'HEAD'), 'note.txt')
 })
 
-test('agy/grok bậc viết (nếu lọt tới) bị bỏ qua: vai viết chỉ chạy được trên Codex', async () => {
+test('agy bậc viết (nếu lọt tới) bị bỏ qua', async () => {
   const agy = { bac: 0, host: 'agy', line: 'hydrogen', effort: 'medium', model: 'gemini-4-hydrogen-medium', runner: 'agy', ready: true, warnings: [] }
   const r = await scenario({ steps: [agy] })
   assert.equal(r.code, 1)

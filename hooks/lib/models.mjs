@@ -855,8 +855,7 @@ export function resolve(host, role, opts = {}, { escalate = false, allowFallback
 // Cách worker-run chạy một bậc. codex/droid/claude có đường riêng; agy và grok (qua review-ext) chỉ đọc ⇒ vai viết code thì bỏ qua; cursor-agent, qodercli chưa nối.
 function runnerOf(app, writes) {
   if (app === 'claude' || app === 'codex') return { runner: app }
-  // Factory chạy với hook kit tắt (droid nạp hook của thư mục chạy không hỏi tin cậy) ⇒ không được viết code (soát plan, mục 1).
-  if (app === 'droid') return writes ? { runner: 'skip', skipReason: 'Factory chạy không có hook chặn của kit, không cho viết code' } : { runner: 'droid' }
+  if (app === 'droid') return { runner: 'droid' }
   // Grok riêng (CLI grok) chưa nối: review-ext chỉ có Grok qua Cursor, mà bảng chia việc không dùng đường đó ⇒ bỏ qua, sang soát nội bộ.
   if (app === 'grok') return { runner: 'skip', skipReason: 'Grok riêng chưa nối vào review-ext (Grok qua Cursor không dùng)' }
   if (app === 'agy') return writes ? { runner: 'skip', skipReason: `${hostName(app)} chỉ đọc, chưa chạy được vai viết code` } : { runner: 'agy' }

@@ -10,6 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scanLine } from './secrets.mjs'
+import { t3Session } from './t3.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const MODES = ['tat', 'nhac', 'chan']
@@ -84,14 +85,20 @@ export function judge(role, prompt, reg, o = {}) {
   const chain = Array.isArray(r?.chain) ? r.chain : []
   if (!chain.length) return null
   if (appOf(chain[0]) === 'claude') return null // bảng giao chính Claude: ui, qa-tester, code-reviewer, explore
+  const t3 = o.t3 ?? t3Session()
+  if (t3.child) return null // luồng con T3 tự làm việc được giao, không giao tiếp cho ai
   const reason = briefReason(prompt)
   if (reason.length >= 3) return { action: 'qua-ly-do', role, reason }
   const now = o.now ?? Date.now()
   const hit = tailRows(costFile(o)).some((x) => x.role === role && x.result === 'chuyen-claude' && now - Date.parse(x.t) <= EXIT4_WINDOW && Date.parse(x.t) <= now + 60000)
   if (hit) return { action: 'qua-exit4', role }
   const run = (vai) => `node ~/.claude/hooks/worker-run.mjs --vai ${vai} --wt <worktree> --brief <file>`
-  const text = `Bảng chia việc [41pq] giao vai \`${role}\` cho ${label(chain[0])}, không phải Claude — để dành lượt Claude. Lệnh: ${run(role)} ` +
-    '(AI ngoài hỏng thì worker-run tự leo bậc và trả exit 4 khi tới lượt Claude). Cần Claude vì lý do khác ⇒ thêm dòng `dùng-claude: <lý do>` vào brief.'
+  // Trong T3 Code [445w]: giao bằng delegate_task (luồng con xem được), target lấy từ t3.mjs giao; ngoài T3 giữ worker-run.
+  const how = t3.inT3
+    ? `Trong T3: \`node ~/.claude/hooks/t3.mjs giao ${role} --lan <n>\` rồi gọi mcp__t3-code__delegate_task với buoc[0].target, isolation "worktree" (bước đó hỏng ⇒ bước kế; Claude luôn cuối). `
+    : `Lệnh: ${run(role)} (AI ngoài hỏng thì worker-run tự leo bậc và trả exit 4 khi tới lượt Claude). `
+  const text = `Bảng chia việc [41pq] giao vai \`${role}\` cho ${label(chain[0])}, không phải Claude — để dành lượt Claude. ${how}` +
+    'Cần Claude vì lý do khác ⇒ thêm dòng `dùng-claude: <lý do>` vào brief.'
   return { action: 'nhac', role, goiY: role, text }
 }
 

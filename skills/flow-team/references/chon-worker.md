@@ -12,8 +12,8 @@
 | Viết kế hoạch | `planner` | Gemini 4 Neon (agy) | Opus 5.5 (người điều phối tự viết) |
 | Soát kế hoạch cỡ L | `plan-reviewer` | GPT-6.2 Astra (Codex TK2) | Gemini 4 Hydrogen (agy) → Opus 5.5 (Claude) |
 | Luồng màn, demo, làm và soát giao diện | `ui` | Opus 5.5 (Claude) | — |
-| Database, bảo mật, logic mới | `coder` | GPT-6.2 Sol (Codex TK2) | Gemini 4 Hydrogen (Factory, khi Factory được viết code [pji4]) → Sonnet 5.5 (Claude) |
-| Code có mẫu, tạo app từ mẫu, đo tải | `coder-lite` | GPT-6.2 Sol (Codex TK2) | Gemini 4 Hydrogen (Factory, khi Factory được viết code [pji4]) → Sonnet 5.5 (Claude) |
+| Database, bảo mật, logic mới | `coder` | GPT-6.2 Sol (Codex TK2) | Gemini 4 Hydrogen (Factory) → Sonnet 5.5 (Claude) |
+| Code có mẫu, tạo app từ mẫu, đo tải | `coder-lite` | GPT-6.2 Sol (Codex TK2) | Gemini 4 Hydrogen (Factory) → Sonnet 5.5 (Claude) |
 | Mini project độc lập, sửa vài dòng | `coder-mini` | GPT-6 Luna (Codex TK2) | Haiku 5.5 (Claude) |
 | Chạy lint, typecheck, test, build | `test-runner` | GPT-6 Luna (Codex TK2) | Haiku 5.5 (Claude) |
 | Chạy thử app như người dùng | `qa-tester` | Sonnet 5.5 (Claude) | — |
@@ -62,8 +62,8 @@ Exit 5–8 in sẵn lệnh dọn về mốc trước lượt.
 Vai viết code: `--wt` là worktree phụ sạch của đúng repo (không có `.env`… chưa theo dõi hoặc bị ignore), brief có `scope=` và `accept=`; Codex không commit, không chạy test (sandbox Windows chặn) —
 worker-run tự chạy `accept=`, kiểm phạm vi lại sau đó rồi chỉ commit path đã duyệt. Rủi ro đã chấp nhận: `accept=` chạy code worker vừa viết với quyền của người điều phối,
 như worker Claude tự chạy test; giảm bằng env đã lọc khoá và kiểm phạm vi trước/sau. Vai chỉ đọc gửi app ngoài chạy trong bản sao đã lọc của HEAD (file chưa commit không có
-trong đó ⇒ commit trước hoặc dán nội dung vào brief). Chỉ Codex được viết code: bậc viết của Factory (chạy không có hook chặn của kit), agy (chưa mở quyền),
-Cursor (chưa nối) bị bỏ qua kèm một dòng lý do. Grok riêng chưa nối vào `review-ext` ⇒ bậc Grok của `reviewer` cũng bỏ qua, sang `code-reviewer`.
+trong đó ⇒ commit trước hoặc dán nội dung vào brief). Codex và Factory được viết code. Factory dùng `--auto low` khi viết và tắt hook của repo qua `--settings`.
+Bậc viết của agy (chưa mở quyền) và Cursor (chưa nối) bị bỏ qua kèm một dòng lý do. Grok riêng chưa nối vào `review-ext` ⇒ bậc Grok của `reviewer` cũng bỏ qua, sang `code-reviewer`.
 
 Xem cấu hình bằng `models.mjs list`. User muốn đổi mặc định ⇒ `models.mjs set <vai> <app> <dòng>[:mức]` (lưu vào
 `~/.claude/flow.local.json`, giữ khi cập nhật kit), hoặc `models.mjs reset <vai>`.

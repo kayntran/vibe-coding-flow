@@ -56,7 +56,8 @@ Chạy app, mở cho user xem. Trong chat nêu một dòng cho mỗi bản, rồ
 chọn kèm phần đánh đổi. Được phép ghép ("bố cục bản 2, danh sách bản 4"). Sửa theo lời tới khi user gật.
 
 Đang trong Paseo ⇒ gửi kèm link xem từ xa theo `flow-paseo` mục "Link xem từ xa" (thanh chuyển bản vẫn bấm được qua link; trên
-điện thoại không có phím ←/→ nên thanh chuyển phải có nút bấm). Tắt link khi user đã chọn xong.
+điện thoại không có phím ←/→ nên thanh chuyển phải có nút bấm). Tắt link khi user đã chọn xong. Đang trong T3 Code ⇒ mở app trong
+khung xem của T3 kèm link xem từ xa như trên (skill `flow-t3`).
 Không mở được trên máy (máy ảo, app desktop không phải Wails): gửi ảnh chụp từng bản ở từng cỡ.
 User vắng (`flow-away`) ⇒ không hỏi: tự chọn theo tiêu chí user đã cho, lưu ảnh mọi bản trước khi gỡ, ghi sổ chốt dạng chờ xem.
 

@@ -70,7 +70,8 @@ Test giả tính là chưa kiểm.
 Đây là lần hỏi "giao diện đã ổn chưa?" DUY NHẤT sau khi làm thật; `flow-ui-design` và bước soát của luồng dùng chung lời gật này. Trước khi
 hỏi: việc không phụ thuộc câu trả lời (`flow-security`, sửa lỗi không đụng giao diện) cho chạy trước [2t4a]. User vắng (`flow-away`) ⇒ không
 hỏi, không ghi dòng duyệt, để thiếu dấu và đưa vào báo cáo sáng.
-Đang ở Paseo ⇒ mở app cho user xem trong trình duyệt của Paseo (skill `flow-paseo`, mục "Cho user xem app").
+Đang ở Paseo ⇒ mở app cho user xem trong trình duyệt của Paseo (skill `flow-paseo`, mục "Cho user xem app"). Đang ở T3 Code ⇒
+mở trong khung xem của T3 (skill `flow-t3`, mục "Cho user xem").
 User gật ⇒ ghi vào báo cáo `User duyệt giao diện: có (<ngày>, <xem gì>)`. Chưa gật thì không ghi dòng này. Sửa rất nhỏ ghi `Sửa giao diện rất nhỏ: đã gửi ảnh`.
 Kiểm luôn: bản demo thừa và thanh chuyển demo đã gỡ hết.
 

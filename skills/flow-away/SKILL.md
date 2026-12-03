@@ -41,7 +41,8 @@ gì ra ngoài · không nới điều kiện xong để báo xong.
 - **Mỗi bước xong ghi một dòng** vào `progress.md` mục `## Nhật ký`: giờ · làm gì · bằng chứng (lệnh, ảnh, commit) · kết quả. Bước bị bỏ
   ghi `Bỏ qua: <bước> vì <lý do>`, không lặng lẽ bỏ.
 - **Không kết thúc lượt khi còn việc làm được.** Chờ AI phụ chạy ngầm thì hệ thống tự gọi lại khi nó xong. Đang ở Paseo: đặt một nhịp
-  đánh thức (`mcp__paseo__create_heartbeat`) để phiên tự dậy nếu bị đứng giữa chừng; xong việc thì xoá nhịp đó.
+  đánh thức (`mcp__paseo__create_heartbeat`) để phiên tự dậy nếu bị đứng giữa chừng; xong việc thì xoá nhịp đó. Đang ở T3: không cần
+  nhịp đánh thức, luồng con xong tự gọi lại phiên; lệnh nền tự chạy thì `t3_background_wait` (skill `flow-t3`).
 
 ## 3. Dừng
 

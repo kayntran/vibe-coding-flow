@@ -6,8 +6,8 @@
 //     --bac n  chạy từ bậc n trở đi (mặc định 0); bậc trước đó coi như đã thử
 //   brief: các dòng outcome= scope= constraints= accept= (+ plan= lane= base=), mẫu ở skills/flow-team/assets/brief-receipt.md
 // Mỗi bậc: kiểm app (lib/clis.mjs check) + hết lượt Codex ⇒ chưa dùng được thì bỏ qua, báo một dòng, sang bậc kế. Codex: `codex exec --json` (viết ⇒ workspace-write,
-// không thì read-only), xoay tài khoản qua lib/codex-accounts.mjs; Factory: `droid exec` chỉ đọc; agy: `agy -p --mode plan` chỉ đọc. Mọi app nhận env đã lọc khoá của máy
-// (review-ext.mjs reviewerEnv). Factory/agy/Cursor/Grok KHÔNG được viết code (hook kit tắt ở droid, agy chưa mở quyền) ⇒ bậc viết của chúng bị bỏ qua.
+// không thì read-only), xoay tài khoản qua lib/codex-accounts.mjs; Factory: `droid exec --auto low` khi viết, `droid exec` khi chỉ đọc; agy: `agy -p --mode plan` chỉ đọc.
+// Mọi app nhận env đã lọc khoá của máy (review-ext.mjs reviewerEnv). Bậc viết của agy/Cursor/Grok bị bỏ qua.
 // Vai viết code — trước lượt: worktree phụ + cùng repo + sạch + không có file nhạy cảm chưa theo dõi/bị .gitignore (.env… — Codex đọc được mọi file trong --wt), brief có scope= (hoặc plan=+lane=;
 // PLAN được chép ra thư mục tạm TRƯỚC lượt và audit bằng bản chép, mọi thay đổi của PLAN gốc trong worktree tính là ngoài phạm vi); sau lượt (kể cả lỗi/hết giờ): worktree đổi mà lượt không xong ⇒ exit 7,
 // KHÔNG tự chạy lại; worker-run không tự xoá việc của worker, chỉ in lệnh dọn đúng mốc (`git reset --hard <mốc trước lượt>`). Xong lượt: biên nhận thiếu mục ⇒ hỏi lại MỘT lần (codex exec resume <thread_id>, cùng tài khoản; app khác: chạy lại ngắn kèm báo cáo trước);
@@ -392,13 +392,14 @@ function droidSettings(wt, tmp) {
   return { dir, arg: safe ? file : `${path.basename(dir)}/droid-settings.json` }
 }
 
-// Factory chỉ đọc: không --auto; --settings tắt hook (droid nạp hook của thư mục chạy mà không hỏi tin cậy).
+// Factory dùng --auto low khi viết để cho sửa file và chặn thay đổi hệ thống. --settings tắt hook ở cả hai chế độ.
 function droidRunner(c) {
   const { step, wt } = c
   const start = async (prompt) => {
     const s = droidSettings(wt, c.deps.tmp ?? os.tmpdir())
     try {
-      const r = await c.exec(c.bin, ['exec', '-m', step.model, ...(step.effort ? ['-r', step.effort] : []), '--settings', s.arg], { cwd: wt, env: c.env, input: prompt, timeoutMs: c.timeoutMs })
+      const args = ['exec', '-m', step.model, ...(step.effort ? ['-r', step.effort] : []), ...(c.writes ? ['--auto', 'low'] : []), '--settings', s.arg]
+      const r = await c.exec(c.bin, args, { cwd: wt, env: c.env, input: prompt, timeoutMs: c.timeoutMs })
       return { r, text: String(r.stdout ?? '').trim(), tokens: null }
     } finally { fs.rmSync(s.dir, { recursive: true, force: true }) }
   }
@@ -537,7 +538,7 @@ async function tryStep(step, k) {
   if (step.runner === 'skip') return skip(step.skipReason ?? 'bậc này chưa nối vào worker-run')
   if (!step.ready) return skip(`không chọn được model cho ${step.host}${step.warnings?.[0] ? ` (${step.warnings[0]})` : ''}`)
   if (!RUNNERS[step.runner]) return skip(`chưa có cách chạy cho "${step.runner}"`)
-  if (writes && step.runner !== 'codex') return skip(`${step.host} chưa được viết code (hook kit chưa gác được ở app này), chỉ Codex viết`)
+  if (writes && step.runner !== 'codex' && step.runner !== 'droid') return skip(`${step.host} chưa được viết code, chỉ Codex và Factory được viết`)
   if (step.runner === 'agy' && k.prompt.length > AGY_PROMPT_MAX) return skip(`brief quá dài (${k.prompt.length} > ${AGY_PROMPT_MAX} ký tự) để gửi agy qua dòng lệnh`)
 
   let st

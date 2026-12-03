@@ -8,6 +8,8 @@ user-invocable: false
 
 **Đang chạy trong Paseo** ⇒ giao y như dưới (Agent tool / CLI chạy `run_in_background`, hiện ở ô "background tasks" dưới khung
 chat); không tạo phiên hay workspace Paseo cho worker [5wud]. Nhắn, bàn giao, cho user xem app ⇒ skill `flow-paseo`.
+**Đang chạy trong T3 Code** ⇒ chọn vai, brief, receipt như dưới, còn giao/nhận theo skill `flow-t3`: luồng con `delegate_task`, chia làn
+bằng `t3.mjs giao`, không dùng `worker-run` [445w].
 
 ## Chọn worker
 

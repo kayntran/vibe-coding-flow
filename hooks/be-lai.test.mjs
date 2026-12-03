@@ -26,6 +26,8 @@ function fixture({ local, cost = [] } = {}) {
   fs.writeFileSync(costFile, cost.map((r) => JSON.stringify(r)).join('\n') + (cost.length ? '\n' : ''))
   const env = { ...process.env, HOME: home, USERPROFILE: home, FLOW_BE_LAI_LOG: path.join(root, 'be-lai.log'), FLOW_DISPATCH_LOG: path.join(root, 'fd.log') }
   delete env.FLOW_BE_LAI
+  delete env.T3CODE_THREAD_ID // test chạy trong T3 không được đổi lời nhắc
+  delete env.PASEO_AGENT_ID
   return { root, home, costFile, env, logFile: env.FLOW_BE_LAI_LOG }
 }
 
@@ -49,6 +51,20 @@ describe('nhắc lúc giao việc (giai đoạn 1)', () => {
       assert.match(out.additionalContext, /dùng-claude: <lý do>/)
       assert.deepEqual(logRows(fx).map((x) => [x.role, x.action]), [[role, 'nhac']])
     }
+  })
+
+  test('trong T3 Code [445w] ⇒ nhắc lệnh t3.mjs giao + delegate_task thay cho worker-run', () => {
+    const fx = fixture()
+    fx.env.T3CODE_THREAD_ID = 'mcp:abc'
+    const out = agent(fx, 'coder-lite', 'làm việc X')
+    assert.match(out.additionalContext, /t3\.mjs giao coder-lite --lan <n>[\s\S]*delegate_task/)
+    assert.doesNotMatch(out.additionalContext, /worker-run\.mjs --vai/)
+  })
+
+  test('luồng con T3 (delegate_task) ⇒ không nhắc giao tiếp', () => {
+    const fx = fixture()
+    fx.env.T3CODE_THREAD_ID = 'thread:delegated-task:command%3Ax'
+    assert.equal(agent(fx, 'coder-lite', 'làm việc X'), null)
   })
 
   test('vai bảng giao chính Claude (ui, qa-tester, code-reviewer, explore) và agent ngoài bảng ⇒ không nhắc, không ghi sổ', () => {

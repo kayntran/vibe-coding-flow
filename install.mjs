@@ -354,6 +354,16 @@ export async function install(opts = {}) {
         problems.push(`${sayTag}: ${e.message}`)
       }
     }
+    // Codex chỉ chạy hook đã được cho phép; hooks.json vừa ghi (hoặc đổi) là "chưa cho phép" ⇒ kit tự cho phép hook của chính nó [06pz].
+    // Không có lệnh codex trên PATH (máy test) ⇒ bỏ qua.
+    try {
+      const trust = opts.codexTrust ?? (await import('./hooks/codex-trust.mjs')).trustAll
+      const lines = []
+      await trust({ env, log: (l) => lines.push(l), homes: codexAccounts.listHomes({ env, home }), kitHooksDir: join(root, 'hooks'), quietMissing: true })
+      for (const l of lines) (l.includes('chưa cho phép được') ? notes : { push: say }).push(l) // lỗi ⇒ nhắc (lớp chặn trong Codex chưa chạy), không làm hỏng lần cài
+    } catch (e) {
+      notes.push(`Codex: chưa cho phép được hook của kit (${e.message}); chạy lại: node ~/.claude/hooks/codex-trust.mjs`)
+    }
   }
 
   async function installCodex() {
