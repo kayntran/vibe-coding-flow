@@ -59,7 +59,8 @@ test('pick Codex trên Windows ⇒ viaPaseo:false (chạy ngầm qua CLI, chốt
   const w = world()
   assert.equal(pick('reviewer', { home: w.home, env: {}, platform: 'win32' }).viaPaseo, false)
   assert.equal(pick('reviewer', { home: w.home, env: {}, platform: 'darwin' }).viaPaseo, true)
-  assert.equal(pick('coder', { home: w.home, env: {}, platform: 'win32' }).viaPaseo, true, 'Claude vẫn chạy thành phiên Paseo')
+  assert.equal(pick('coder', { home: w.home, env: {}, platform: 'win32' }).viaPaseo, false, 'coder cũng dùng Codex')
+  assert.equal(pick('ui', { home: w.home, env: {}, platform: 'win32' }).viaPaseo, true, 'Claude vẫn chạy thành phiên Paseo')
 })
 
 test('pick Codex thiếu hạng mạnh (máy chỉ có gpt-6-luna) ⇒ hạ hạng trong Codex + lời báo; KHÔNG BAO GIỜ nhận id của Factory (provider "codex/<id>" chỉ chạy được Codex)', () => {
@@ -103,17 +104,17 @@ test('pick theo chain (bảng vai v3): app đầu tiên Paseo chạy được th
   const w = world()
   const cr = pick('code-reviewer', { home: w.home, env: {}, platform: 'win32' })
   assert.deepEqual([cr.viaPaseo, cr.provider, cr.modelLine], [true, 'claude', 'opus'])
-  assert.equal(pick('debugger', { home: w.home, env: {}, platform: 'darwin' }).provider.split('/')[0], 'codex', 'chain codex:sol đứng trước claude:sonnet')
-  assert.equal(pick('coder', { home: w.home, env: {}, platform: 'darwin' }).provider, 'claude', 'chain claude:sonnet đứng trước codex:sol')
-  assert.equal(pick('coder', { home: w.home, env: {}, platform: 'darwin', host: 'codex' }).provider.split('/')[0], 'codex')
+  assert.equal(pick('recon', { home: w.home, env: {}, platform: 'darwin' }).provider.split('/')[0], 'codex', 'bỏ qua agy, chọn Codex trước Claude')
+  assert.equal(pick('coder', { home: w.home, env: {}, platform: 'darwin' }).provider.split('/')[0], 'codex', 'chain của coder bắt đầu bằng Codex')
+  assert.equal(pick('coder', { home: w.home, env: {}, platform: 'darwin', host: 'claude' }).provider, 'claude')
 })
 
-test('pick: vai soát mặc định Codex (provider đủ dạng id/model), vai viết code mặc định Claude (tên dòng), vai lạ báo lỗi', () => {
+test('pick: reviewer mặc định Codex, coder chọn Claude bằng --host có tên dòng và tệp agent, vai lạ báo lỗi', () => {
   const w = world()
   const rev = pick('reviewer', { home: w.home, env: {}, platform: 'linux' })
   assert.match(rev.provider, /^codex(\/|$)/)
   assert.equal(rev.modeId, 'auto')
-  const coder = pick('coder', { home: w.home, env: {} })
+  const coder = pick('coder', { home: w.home, env: {}, platform: 'linux', host: 'claude' })
   assert.equal(coder.provider, 'claude')
   assert.equal(coder.modelLine, 'sonnet')
   assert.ok(coder.agentFile.endsWith(path.join('agents', 'coder.md')))

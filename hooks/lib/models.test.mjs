@@ -78,7 +78,7 @@ test.after(() => { for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: tr
 
 const noExec = () => { throw new Error('exec không được gọi trong ca này') }
 const failExec = () => ({ ok: false, stdout: '', error: 'ENOENT' })
-// Danh sách của hai app chỉ có trong chain (Cursor, Grok): bảng vai v3 dùng cả bảy app nên `list`/`chain` cần đủ catalog tiêm, không được gọi CLI thật.
+// Danh sách cho các ca `list`/`chain`, kể cả fixture dùng Cursor, để không gọi CLI thật.
 const EXTRA_CATS = { 'cursor-agent': REAL['cursor-agent'], grok: REAL.grok }
 // opts chuẩn cho resolve(): home giả, giờ cố định, catalog tiêm sẵn, exec bị cấm.
 function ctx(over = {}) {
@@ -202,18 +202,19 @@ test('roles.json: mọi agents/*.md đều có vai; vai có agent đều có dò
   }
 })
 
-test('roles.json: bảng vai đúng mục "Bảng vai" của plan sua-kit-theo-bang: chain từng vai, advisor, mức theo nhóm effort [2pn8]', () => {
-  const R = loadRoles().roles
+test('roles.json: bảng chia việc [41pq], hạng mạnh của Factory, advisor và mức theo nhóm effort [2pn8]', () => {
+  const { roles: R, hosts } = loadRoles()
   const CHAIN = {
-    researcher: 'codex:sol claude:sonnet agy:hydrogen', recon: 'agy:hydrogen codex:sol claude:sonnet', architect: 'agy:neon codex:astra claude:opus',
-    planner: 'agy:neon claude:opus', 'plan-reviewer': 'codex:astra agy:hydrogen claude:opus', ui: 'claude:opus', coder: 'claude:sonnet codex:sol droid:sol',
-    'coder-lite': 'codex:sol cursor-agent:composer claude:sonnet', 'coder-mini': 'codex:luna claude:haiku', 'test-runner': 'codex:luna claude:haiku',
-    'qa-tester': 'claude:sonnet', debugger: 'codex:sol agy:hydrogen claude:sonnet', reviewer: 'codex:sol agy:hydrogen grok:grok',
+    researcher: 'codex:sol agy:hydrogen claude:sonnet', recon: 'agy:hydrogen codex:sol claude:sonnet', architect: 'agy:neon codex:astra claude:opus',
+    planner: 'agy:neon claude:opus', 'plan-reviewer': 'codex:astra agy:hydrogen claude:opus', ui: 'claude:opus', coder: 'codex:sol droid:hydrogen claude:sonnet',
+    'coder-lite': 'codex:sol droid:hydrogen claude:sonnet', 'coder-mini': 'codex:luna claude:haiku', 'test-runner': 'codex:luna claude:haiku',
+    'qa-tester': 'claude:sonnet', debugger: 'codex:sol agy:hydrogen claude:sonnet', reviewer: 'agy:hydrogen codex:sol grok:grok',
     'security-reviewer': 'codex:sol droid:sol claude:opus', 'sensitive-reviewer': 'agy:hydrogen agy:neon', 'code-reviewer': 'claude:opus',
     health: 'codex:sol agy:hydrogen', explore: 'claude:haiku agy:hydrogen',
   }
   assert.deepEqual(Object.keys(R).sort(), Object.keys(CHAIN).sort())
   for (const [role, c] of Object.entries(CHAIN)) assert.deepEqual(R[role].chain, c.split(' '), role)
+  assert.deepEqual(hosts.droid.tiers.manh, ['sol', 'astra', 'opus', 'neon', 'hydrogen'])
   assert.equal(R.researcher.advisor, 'agy:neon')
   assert.ok(Object.entries(R).every(([name, r]) => name === 'researcher' || r.advisor === undefined))
   const eff = (role, host) => `${R[role].models[host].effort}→${R[role].models[host].escalate.effort}`
@@ -222,7 +223,7 @@ test('roles.json: bảng vai đúng mục "Bảng vai" của plan sua-kit-theo-b
   assert.equal(eff('ui', 'claude'), 'low→high')
   assert.equal(eff('coder', 'claude'), 'medium→xhigh', 'nhóm B (sonnet/sol/hydrogen/composer)')
   assert.equal(eff('coder-lite', 'codex'), 'medium→xhigh')
-  assert.equal(eff('coder-lite', 'cursor-agent'), 'medium→xhigh')
+  assert.equal(eff('coder-lite', 'droid'), 'medium→xhigh')
   assert.equal(eff('coder-mini', 'codex'), 'high→xhigh', 'nhóm C (luna/haiku)')
   assert.equal(eff('test-runner', 'claude'), 'high→xhigh')
   assert.deepEqual(R.reviewer.models.grok, { line: 'grok', tier: 'manh' }, 'grok không thuộc nhóm nào ⇒ không có mức')
@@ -233,18 +234,25 @@ test('roles.json: bảng vai đúng mục "Bảng vai" của plan sua-kit-theo-b
 
 // ---------- thang leo chainSteps + CLI chain ----------
 
-// Catalog thật của agy/droid/cursor/grok, Codex của máy Windows giả: đủ để mọi bậc của mọi vai ra model.
-const chainCtx = (over = {}) => ctx({ catalog: { codex: WIN, agy: REAL.agy, droid: REAL.droid, ...EXTRA_CATS }, now: NOW_REAL, ...over })
+// Catalog chụp của Factory chưa có Hydrogen; thêm mẫu để kiểm đúng model của bậc 2 khi máy có dòng này.
+const DROID_WITH_HYDROGEN = REAL.droid
+  .replace('Available Models:', 'Available Models:\n  gemini-4-hydrogen  Gemini 4 Hydrogen')
+  .replace('Model details:', 'Model details:\n  - Gemini 4 Hydrogen: supports reasoning: Yes; supported: [low, medium, high, xhigh]; default: medium')
+const chainCtx = (over = {}) => ctx({ catalog: { codex: WIN, agy: REAL.agy, droid: DROID_WITH_HYDROGEN, ...EXTRA_CATS }, now: NOW_REAL, ...over })
 const sig = (s) => [s.bac, s.host, `${s.line}:${s.effort}`, s.model, s.runner].join('|')
 const FLAGS = { writesCode: false, receipt: false, audit: false }
+const CODER_STEPS = ['0|codex|sol:medium|gpt-6.1-sol|codex', '1|codex|sol:xhigh|gpt-6.1-sol|codex', '2|droid|hydrogen:medium|gemini-4-hydrogen|skip', '3|claude|sonnet:medium|sonnet|claude']
 
-test('chainSteps/coder: 4 bậc = sonnet@medium · sonnet@xhigh · Codex sol@medium · Factory sol@medium (bỏ qua: vai viết); bậc Claude kèm claudeAgent, bậc khác không có trường đó', () => {
-  const s = chainSteps('coder', chainCtx())
-  assert.deepEqual(s.map(sig), ['0|claude|sonnet:medium|sonnet|claude', '1|claude|sonnet:xhigh|sonnet|claude', '2|codex|sol:medium|gpt-6.1-sol|codex', '3|droid|sol:medium|gpt-6-sol|skip'])
-  assert.ok(s.slice(0, 3).every((x) => x.ready && x.warnings.length === 0 && !x.skipReason), JSON.stringify(s))
-  assert.equal(s[3].ready, false) // Factory không được viết code
-  assert.deepEqual(s.map((x) => x.claudeAgent), ['coder', 'coder', undefined, undefined])
-  assert.deepEqual(s.map((x) => x.source), ['alias', 'alias', 'catalog', 'catalog'])
+test('chainSteps/coder và coder-lite: Codex sol ở bậc 0–1, Factory hydrogen bị bỏ qua ở bậc 2, Claude sonnet ở bậc 3 kèm claudeAgent', () => {
+  for (const role of ['coder', 'coder-lite']) {
+    const s = chainSteps(role, chainCtx())
+    assert.deepEqual(s.map(sig), CODER_STEPS)
+    assert.deepEqual(s.map((x) => x.ready), [true, true, false, true])
+    assert.ok([s[0], s[1], s[3]].every((x) => x.warnings.length === 0 && !x.skipReason), JSON.stringify(s))
+    assert.match(s[2].skipReason, /Factory.*không cho viết code/)
+    assert.deepEqual(s.map((x) => x.claudeAgent), [undefined, undefined, undefined, role])
+    assert.deepEqual(s.map((x) => x.source), ['catalog', 'catalog', 'catalog', 'alias'])
+  }
 })
 
 test('chainSteps: vai chain 1 phần tử có 2 bậc, 2 phần tử có 3 bậc; mức theo nhóm: opus low→high, luna high→xhigh; dòng ngoài nhóm (grok) không có mức và không có bậc leo', () => {
@@ -252,23 +260,21 @@ test('chainSteps: vai chain 1 phần tử có 2 bậc, 2 phần tử có 3 bậc
   assert.deepEqual(chainSteps('coder-mini', chainCtx()).map(sig), ['0|codex|luna:high|gpt-6-luna|codex', '1|codex|luna:xhigh|gpt-6-luna|codex', '2|claude|haiku:high|haiku|claude'])
   assert.deepEqual(chainSteps('plan-reviewer', chainCtx()).map(sig).slice(0, 2), ['0|codex|astra:low|gpt-6-astra|codex', '1|codex|astra:high|gpt-6-astra|codex'])
   const rv = chainSteps('reviewer', chainCtx())
-  assert.deepEqual(rv.map(sig), ['0|codex|sol:medium|gpt-6.1-sol|codex', '1|codex|sol:xhigh|gpt-6.1-sol|codex', '2|agy|hydrogen:medium|gemini-4-hydrogen-medium|agy', '3|grok|grok:null|grok-4.7|skip'])
+  assert.deepEqual(rv.map(sig), ['0|agy|hydrogen:medium|gemini-4-hydrogen-medium|agy', '1|agy|hydrogen:xhigh|gemini-4-hydrogen-xhigh|agy', '2|codex|sol:medium|gpt-6.1-sol|codex', '3|grok|grok:null|grok-4.7|skip'])
   assert.ok(rv.slice(0, 3).every((x) => x.ready)); assert.equal(rv[3].ready, false)
   const grokFirst = { ...loadRoles() }
   grokFirst.roles = { ...grokFirst.roles, g: { ...FLAGS, chain: ['grok:grok', 'claude:haiku'] } }
   assert.deepEqual(chainSteps('g', chainCtx({ roles: grokFirst })).map((s) => [s.bac, s.host, s.effort]), [[0, 'grok', null], [2, 'claude', 'high']], 'dòng đầu không có nhóm ⇒ bỏ bậc 1 (số bậc giữ nguyên chỗ)')
 })
 
-test('chainSteps/runner: codex·droid·claude chạy riêng; agy chỉ đọc; Grok riêng chưa nối ⇒ skip; Cursor chưa nối ⇒ skip kèm lý do và ready:false; vai viết code không chạy được trên agy/grok', () => {
-  const lite = chainSteps('coder-lite', chainCtx())
-  assert.deepEqual(lite.map(sig), ['0|codex|sol:medium|gpt-6.1-sol|codex', '1|codex|sol:xhigh|gpt-6.1-sol|codex', '2|cursor-agent|composer:null|composer-2.5|skip', '3|claude|sonnet:medium|sonnet|claude'])
-  assert.deepEqual(lite.map((x) => x.ready), [true, true, false, true])
-  assert.match(lite[2].skipReason, /Cursor.*chưa nối/)
+test('chainSteps/runner: agy và Factory chỉ đọc; Grok riêng và Cursor chưa nối ⇒ skip kèm lý do và ready:false', () => {
   const reg = loadRoles()
   const roles = { ...reg, roles: { ...reg.roles, w: { ...FLAGS, writesCode: true, chain: ['agy:hydrogen', 'grok:grok', 'cursor-agent:composer'] }, r: { ...FLAGS, chain: ['agy:hydrogen', 'grok:grok', 'cursor-agent:composer'] } } }
   const w = chainSteps('w', chainCtx({ roles }))
   assert.deepEqual(w.map((x) => [x.bac, x.runner, x.ready]), [[0, 'skip', false], [1, 'skip', false], [2, 'skip', false], [3, 'skip', false]])
   assert.match(w[0].skipReason, /agy chỉ đọc/); assert.match(w[2].skipReason, /Grok riêng chưa nối/)
+  assert.equal(sig(w[3]), '3|cursor-agent|composer:null|composer-2.5|skip')
+  assert.match(w[3].skipReason, /Cursor.*chưa nối/)
   // Factory: vai chỉ đọc chạy được, vai viết code bị bỏ qua (hook kit tắt ở droid)
   const roles2 = { ...reg, roles: { ...reg.roles, w2: { ...FLAGS, writesCode: true, chain: ['droid:sol'] }, r2: { ...FLAGS, chain: ['droid:sol'] } } }
   assert.equal(chainSteps('w2', chainCtx({ roles: roles2 }))[0].runner, 'skip')
@@ -293,17 +299,17 @@ test('chainSteps/ghi đè của user (flow.local.json) chỉ áp cho bậc 0 và
   const home = tmp()
   setOverride('researcher', 'codex', 'astra', chainCtx({ home }))
   const s = chainSteps('researcher', chainCtx({ home }))
-  assert.deepEqual(s.map(sig), ['0|codex|astra:low|gpt-6-astra|codex', '1|codex|astra:high|gpt-6-astra|codex', '2|claude|sonnet:medium|sonnet|claude', '3|agy|hydrogen:medium|gemini-4-hydrogen-medium|agy'])
-  assert.deepEqual(s.map((x) => x.source), ['user', 'catalog', 'alias', 'catalog'], 'bậc leo không còn là "user": đã bỏ qua ghi đè')
+  assert.deepEqual(s.map(sig), ['0|codex|astra:low|gpt-6-astra|codex', '1|codex|astra:high|gpt-6-astra|codex', '2|agy|hydrogen:medium|gemini-4-hydrogen-medium|agy', '3|claude|sonnet:medium|sonnet|claude'])
+  assert.deepEqual(s.map((x) => x.source), ['user', 'catalog', 'catalog', 'alias'], 'bậc leo không còn là "user": đã bỏ qua ghi đè')
   // ghi đè app của bậc dự phòng không làm đổi bậc dự phòng
   setOverride('researcher', 'agy', 'neon', chainCtx({ home }))
   setOverride('researcher', 'claude', 'opus', chainCtx({ home }))
-  assert.deepEqual(chainSteps('researcher', chainCtx({ home })).map(sig).slice(2), ['2|claude|sonnet:medium|sonnet|claude', '3|agy|hydrogen:medium|gemini-4-hydrogen-medium|agy'])
+  assert.deepEqual(chainSteps('researcher', chainCtx({ home })).map(sig).slice(2), s.map(sig).slice(2))
   // ghi đè kèm mức: bậc 0 theo mức user, bậc 1 vẫn leo lên mức max của nhóm dòng đó
-  setOverride('coder', 'claude', 'opus:medium', chainCtx({ home }))
+  setOverride('coder', 'codex', 'astra:medium', chainCtx({ home }))
   const c = chainSteps('coder', chainCtx({ home }))
-  assert.deepEqual(c.map(sig).slice(0, 2), ['0|claude|opus:medium|opus|claude', '1|claude|opus:high|opus|claude'])
-  assert.deepEqual(c.map(sig).slice(2), ['2|codex|sol:medium|gpt-6.1-sol|codex', '3|droid|sol:medium|gpt-6-sol|skip'])
+  assert.deepEqual(c.map(sig).slice(0, 2), ['0|codex|astra:medium|gpt-6-astra|codex', '1|codex|astra:high|gpt-6-astra|codex'])
+  assert.deepEqual(c.map(sig).slice(2), CODER_STEPS.slice(2))
   // dòng user chọn ngoài mọi nhóm effort (carbon): giữ mức start của dòng trong chain, không có bậc 1
   setOverride('sensitive-reviewer', 'agy', 'carbon', chainCtx({ home }))
   const sr = chainSteps('sensitive-reviewer', chainCtx({ home }))
@@ -324,30 +330,33 @@ test('chainSteps: model không đọc được ⇒ ready:false (model null + l�
   assert.ok(none[0].warnings.length >= 1)
   const w = twoAccounts()
   const m = chainSteps('coder', { ...w.opts })
-  assert.deepEqual([m[2].model, m[2].homes], ['gpt-6.2-sol', [w.tk(2)]])
-  assert.equal(m[0].homes, undefined)
+  assert.deepEqual([m[0].model, m[0].homes], ['gpt-6.2-sol', [w.tk(2)]])
+  assert.equal(m[3].homes, undefined)
   assert.throws(() => chainSteps('khong-co', chainCtx()), (e) => e.code === 'NO_ROLE' && /coder/.test(e.message))
   const old = chainSteps.bind(null, 'coder', chainCtx({ roles: OLD_TABLE }))
   assert.throws(old, (e) => e.code === 'USAGE' && /chain/.test(e.message))
 })
 
 test('CLI chain <vai>: bảng bậc/app/dòng:mức/model/chạy bằng/ghi chú; --json là mảng bậc; vai lạ hoặc thiếu tham số ⇒ exit 2; vai có cố vấn in thêm một dòng', () => {
-  const o = { catalog: { codex: WIN, agy: REAL.agy, droid: REAL.droid, ...EXTRA_CATS }, now: NOW_REAL }
+  const o = chainCtx()
   const t = cli(['chain', 'coder'], o)
   assert.equal(t.code, 0, t.err)
   const lines = t.out.trim().split('\n')
   assert.equal(lines.length, 5, 'tiêu đề + 4 bậc')
   for (const col of ['bậc', 'app', 'dòng:mức', 'model', 'chạy bằng', 'ghi chú']) assert.ok(lines[0].includes(col), col)
-  assert.match(lines[1], /^0\s+claude\s+sonnet:medium\s+sonnet\s+claude\s+agent coder$/)
-  assert.match(lines[3], /^2\s+codex\s+sol:medium\s+gpt-6\.1-sol\s+codex$/)
+  assert.match(lines[1], /^0\s+codex\s+sol:medium\s+gpt-6\.1-sol\s+codex$/)
+  assert.match(lines[3], /^2\s+droid\s+hydrogen:medium\s+gemini-4-hydrogen\s+skip\s+bỏ qua: Factory/)
+  assert.match(lines[4], /^3\s+claude\s+sonnet:medium\s+sonnet\s+claude\s+agent coder$/)
   assert.match(cli(['chain', 'plan-reviewer'], o).out, /claude\s+opus:low\s+opus\s+claude\s+điều phối tự làm/)
-  assert.match(cli(['chain', 'coder-lite'], o).out, /cursor-agent\s+composer:-\s+composer-2\.5\s+skip\s+bỏ qua: Cursor chưa nối/)
+  const reg = loadRoles()
+  const roles = { ...reg, roles: { ...reg.roles, cursor: { ...FLAGS, chain: ['cursor-agent:composer'] } } }
+  assert.match(cli(['chain', 'cursor'], { ...o, roles }).out, /cursor-agent\s+composer:-\s+composer-2\.5\s+skip\s+bỏ qua: Cursor chưa nối/)
   assert.match(cli(['chain', 'reviewer'], o).out, /grok\s+grok:-\s+grok-4\.7\s+skip\s+bỏ qua: Grok riêng/)
   assert.match(cli(['chain', 'researcher'], o).out, /\ncố vấn: agy:neon\n$/)
   assert.doesNotMatch(cli(['chain', 'coder'], o).out, /cố vấn/)
   const j = JSON.parse(cli(['chain', 'coder', '--json'], o).out)
   assert.deepEqual(j.map((x) => x.bac), [0, 1, 2, 3])
-  assert.deepEqual(j.map((x) => x.runner), ['claude', 'claude', 'codex', 'skip'])
+  assert.deepEqual(j.map((x) => x.runner), ['codex', 'codex', 'skip', 'claude'])
   for (const argv of [['chain'], ['chain', 'coder', 'reviewer'], ['chain', 'khong-co']]) {
     const r = cli(argv, o)
     assert.equal(r.code, 2, JSON.stringify(argv)); assert.equal(r.out, '')
@@ -848,12 +857,12 @@ test('droid: danh sách lấy bằng `droid exec --help`, nhớ 10 phút; lỗi 
   let calls = 0
   const exec = (name, args) => { calls++; assert.deepEqual([name, args], ['droid', ['exec', '--help']]); return { ok: true, stdout: REAL.droid } }
   const base = { home, env: {}, exec, now: NOW_REAL, catalog: {} }
-  assert.equal(resolve('droid', 'coder', base).model, 'gpt-6-sol')
-  resolve('droid', 'security-reviewer', { ...base, now: NOW_REAL + 9 * 60000 })
+  assert.equal(resolve('droid', 'security-reviewer', base).model, 'gpt-6-sol')
+  resolve('droid', 'coder', { ...base, now: NOW_REAL + 9 * 60000 })
   assert.equal(calls, 1)
   resolve('droid', 'security-reviewer', { ...base, now: NOW_REAL + 11 * 60000 })
   assert.equal(calls, 2)
-  const dead = resolve('droid', 'coder', { ...base, exec: failExec, now: NOW_REAL + 60 * 60000 })
+  const dead = resolve('droid', 'security-reviewer', { ...base, exec: failExec, now: NOW_REAL + 60 * 60000 })
   assert.equal(dead.model, 'gpt-6-sol'); assert.equal(dead.source, 'fallback')
 })
 
@@ -980,7 +989,7 @@ test('AC-06 + alias droid: hết model cụ thể ở hạng ⇒ alias hạng CH
   const only = 'Available Models:\n  inkling                      Inkling\n\nModel details:\n  - Inkling: supports reasoning: Yes; supported: [low, high]; default: high\n\nPinning the Latest Model:\n    openai-latest-{premium,balanced,fast}\n'
   const r = resolve('droid', 'coder', ctx({ catalog: { droid: only } }))
   assert.deepEqual([r.model, r.effort, r.tier], ['openai-latest-premium', null, 'manh'])
-  assert.equal(r.reason, 'dự phòng (dòng sol không có)', 'vai xin dòng sol, máy không có ⇒ rơi về hạng mạnh = alias')
+  assert.equal(r.reason, 'dự phòng (dòng hydrogen không có)', 'vai xin dòng hydrogen, máy không có ⇒ rơi về hạng mạnh = alias')
   const tierOnly = resolve('droid', 'coder', ctx({ catalog: { droid: only }, roles: OLD_TABLE }))
   assert.deepEqual([tierOnly.model, tierOnly.effort, tierOnly.reason], ['openai-latest-premium', null, 'tự xếp (alias hạng)'], 'vai kiểu cũ chỉ xin hạng')
   const bare = resolve('droid', 'coder', ctx({ catalog: { droid: only.replace(/Pinning[\s\S]*/, '') } }))
@@ -1098,9 +1107,9 @@ test('#6 PATH thưa: droid chỉ nằm ở thư mục cài mặc định (~/bin 
   const empty = tmp('flow-models-empty-')
   const env = { PATH: empty, ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec } : {}) }
   assert.ok(findExe('droid', env, home), 'findExe dùng resolveBin: thấy droid ở thư mục cài mặc định')
-  const r = resolve('droid', 'coder', { home, env, now: NOW_REAL, catalog: {} })
+  const r = resolve('droid', 'security-reviewer', { home, env, now: NOW_REAL, catalog: {} })
   assert.deepEqual([r.model, r.source], ['gpt-6-sol', 'catalog'], r.warnings.join('|'))
-  const strict = resolve('droid', 'coder', { home, env: { ...env, VIBE_FLOW_PATH_ONLY: '1' }, now: NOW_REAL, catalog: {}, cacheDir: tmp() })
+  const strict = resolve('droid', 'security-reviewer', { home, env: { ...env, VIBE_FLOW_PATH_ONLY: '1' }, now: NOW_REAL, catalog: {}, cacheDir: tmp() })
   assert.equal(strict.model, null, 'VIBE_FLOW_PATH_ONLY=1 ⇒ chỉ tìm trên PATH')
 })
 
@@ -1207,16 +1216,16 @@ test('models.mjs tiers <app>: bảng hạng trên máy (không cần vai); app k
   assert.equal(tierTable('grok', { ...ctx(), catalog: { grok: REAL.grok } }).rows[0].model, 'grok-4.7')
 })
 
-test('Cursor và Grok chỉ có ở chain của coder-lite/reviewer, Qoder chưa vai nào dùng: list ghi đúng dòng, pick báo "vai không chạy trên app" cho vai không khai app đó', () => {
+test('Grok chỉ có ở chain của reviewer, Cursor và Qoder chưa vai nào dùng: list ghi đúng dòng, pick báo lỗi cho vai không khai app đó', () => {
   const l = cli(['list'], ctx())
   assert.equal(l.code, 0, l.err)
-  assert.deepEqual(l.out.split('\n').filter((ln) => /\s(cursor-agent|grok)\s/.test(ln)).map((ln) => ln.split(/\s+/)[0]).sort(), ['coder-lite', 'reviewer'])
-  assert.ok(!/qodercli/.test(l.out))
+  assert.deepEqual(l.out.split('\n').filter((ln) => /\sgrok\s/.test(ln)).map((ln) => ln.split(/\s+/)[0]), ['reviewer'])
+  assert.doesNotMatch(l.out, /cursor-agent|qodercli/)
   for (const host of ['cursor-agent', 'grok', 'qodercli']) {
     const r = cli(['pick', host, 'coder'])
     assert.equal(r.code, 2); assert.match(r.err, /không chạy trên/)
   }
-  for (const r of Object.values(loadRoles().roles)) assert.ok(!r.models.qodercli)
+  for (const r of Object.values(loadRoles().roles)) assert.ok(!r.models['cursor-agent'] && !r.models.qodercli)
 })
 
 // ---------- nhiều tài khoản Codex (mỗi tài khoản một models_cache.json KHÁC nhau) ----------

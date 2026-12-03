@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "_doc": "Registry vai: MỘT nguồn cho flow-gate (receipt/audit), flow-dispatch (writesCode), hostgen (TOML Codex), models.mjs (vai -> model) và worker-run (thang leo). Mỗi vai khai chain = danh sách 'app:dòng' xếp từ chính đến dự phòng 1, dự phòng 2 (advisor = một 'app:dòng' góp ý thêm, tuỳ chọn). Vai xin DÒNG, không ghi số phiên bản hay id model: hooks/lib/models.mjs đọc danh sách model trên máy lúc chạy và chọn bản mới nhất [vmdk]. Mức effort không ghi theo vai mà theo NHÓM dòng (effortGroups [2pn8]): start = mức chạy đầu, max = mức khi leo; dòng không thuộc nhóm nào (vd grok) không có mức. loadRoles() suy models[app] cho từng vai từ phần tử ĐẦU của mỗi app trong chain (line, tier theo hosts.<app>.tiers, effort = start, escalate = cùng dòng ở mức max) nên resolve/hostgen/set/reset không đổi; vai không có chain giữ models viết tay. Thang leo chainSteps(vai): bậc 0 chính ở start, bậc 1 chính ở max, bậc 2-3 dự phòng ở start. Claude giữ tên dòng (opus, sonnet, haiku: app tự lên đời). hosts.<host>.tiers = bảng gợi ý dòng đã biết theo hạng, thứ tự = ưu tiên khi hoà; skip = token loại khỏi ứng viên (bộ điều phối, model duyệt tự động, model ẩn, bản cũ; biến thể hậu tố -fast luôn bị loại riêng); tierByEffort = host tách mức effort theo hạng nên được dùng mức xhigh để phong hạng mạnh cho dòng mới (chỉ agy); prefer = họ model ưu tiên khi hai ứng viên cùng hạng khác nhà; fallbackHost = host thay thế khi thiếu hạng (chỉ nơi đổi được lệnh gọi mới dùng: codex-run, review-ext); aliases = mẫu hạng droid tự khai, chỉ dùng khi help liệt kê và không còn model cụ thể; providerPicks = nhà cung cấp tự chọn model (Qoder miễn phí) nên không truyền -m, model rỗng là bình thường; defaultTier = hạng của dòng chưa biết trên host đó. cursor-agent, grok, qodercli đọc được danh sách (xem `models.mjs tiers <app>`). User đổi model cho vai bằng 'node hooks/models.mjs set' (ghi ở ~/.claude/flow.local.json, không đụng file này; chỉ áp cho bậc 0 và 1 của thang). Cờ: agent:false = vai gọi qua wrapper hoặc chỉ là cấu hình model, không có file agents/*.md; receipt3 = biên nhận đòi đủ ba mục shared/decided/unchecked. Bảng theo sổ chốt [bbzh] [50zu] [69u6] [csb8] [2pn8] [si7x] [baxp].",
+  "_doc": "Registry vai: MỘT nguồn cho flow-gate (receipt/audit), flow-dispatch (writesCode), hostgen (TOML Codex), models.mjs (vai -> model) và worker-run (thang leo). Mỗi vai khai chain = danh sách 'app:dòng' xếp từ chính đến dự phòng 1, dự phòng 2 (advisor = một 'app:dòng' góp ý thêm, tuỳ chọn). Vai xin DÒNG, không ghi số phiên bản hay id model: hooks/lib/models.mjs đọc danh sách model trên máy lúc chạy và chọn bản mới nhất [vmdk]. Mức effort không ghi theo vai mà theo NHÓM dòng (effortGroups [2pn8]): start = mức chạy đầu, max = mức khi leo; dòng không thuộc nhóm nào (vd grok) không có mức. loadRoles() suy models[app] cho từng vai từ phần tử ĐẦU của mỗi app trong chain (line, tier theo hosts.<app>.tiers, effort = start, escalate = cùng dòng ở mức max) nên resolve/hostgen/set/reset không đổi; vai không có chain giữ models viết tay. Thang leo chainSteps(vai): bậc 0 chính ở start, bậc 1 chính ở max, bậc 2-3 dự phòng ở start. Claude giữ tên dòng (opus, sonnet, haiku: app tự lên đời). hosts.<host>.tiers = bảng gợi ý dòng đã biết theo hạng, thứ tự = ưu tiên khi hoà; skip = token loại khỏi ứng viên (bộ điều phối, model duyệt tự động, model ẩn, bản cũ; biến thể hậu tố -fast luôn bị loại riêng); tierByEffort = host tách mức effort theo hạng nên được dùng mức xhigh để phong hạng mạnh cho dòng mới (chỉ agy); prefer = họ model ưu tiên khi hai ứng viên cùng hạng khác nhà; fallbackHost = host thay thế khi thiếu hạng (chỉ nơi đổi được lệnh gọi mới dùng: codex-run, review-ext); aliases = mẫu hạng droid tự khai, chỉ dùng khi help liệt kê và không còn model cụ thể; providerPicks = nhà cung cấp tự chọn model (Qoder miễn phí) nên không truyền -m, model rỗng là bình thường; defaultTier = hạng của dòng chưa biết trên host đó. cursor-agent, grok, qodercli đọc được danh sách (xem `models.mjs tiers <app>`). User đổi model cho vai bằng 'node hooks/models.mjs set' (ghi ở ~/.claude/flow.local.json, không đụng file này; chỉ áp cho bậc 0 và 1 của thang). Cờ: agent:false = vai gọi qua wrapper hoặc chỉ là cấu hình model, không có file agents/*.md; receipt3 = biên nhận đòi đủ ba mục shared/decided/unchecked. Bảng theo sổ chốt [41pq] [l6qv] [50zu] [69u6] [csb8] [2pn8] [si7x] [baxp].",
   "effortGroups": {
     "A": { "lines": ["opus", "astra", "neon"], "start": "low", "max": "high" },
     "B": { "lines": ["sonnet", "sol", "hydrogen", "composer"], "start": "medium", "max": "xhigh" },
@@ -36,7 +36,7 @@
     },
     "droid": {
       "tiers": {
-        "manh": ["sol", "astra", "opus"],
+        "manh": ["sol", "astra", "opus", "neon", "hydrogen"],
         "vua": ["terra", "sonnet"],
         "nhanh": ["luna", "haiku"]
       },
@@ -82,7 +82,7 @@
       "receipt": true,
       "receipt3": true,
       "audit": false,
-      "chain": ["codex:sol", "claude:sonnet", "agy:hydrogen"],
+      "chain": ["codex:sol", "agy:hydrogen", "claude:sonnet"],
       "advisor": "agy:neon"
     },
     "recon": {
@@ -131,7 +131,7 @@
       "receipt": true,
       "receipt3": true,
       "audit": true,
-      "chain": ["claude:sonnet", "codex:sol", "droid:sol"]
+      "chain": ["codex:sol", "droid:hydrogen", "claude:sonnet"]
     },
     "coder-lite": {
       "desc": "việc code có mẫu sẵn: i18n, docs, sửa lặp theo mẫu, lỗi lint/type",
@@ -139,7 +139,7 @@
       "receipt": true,
       "receipt3": true,
       "audit": true,
-      "chain": ["codex:sol", "cursor-agent:composer", "claude:sonnet"]
+      "chain": ["codex:sol", "droid:hydrogen", "claude:sonnet"]
     },
     "coder-mini": {
       "desc": "việc nhỏ, mini project, thay đổi một vài dòng",
@@ -178,7 +178,7 @@
       "writesCode": false,
       "receipt": false,
       "audit": false,
-      "chain": ["codex:sol", "agy:hydrogen", "grok:grok"]
+      "chain": ["agy:hydrogen", "codex:sol", "grok:grok"]
     },
     "security-reviewer": {
       "desc": "lượt review bảo mật khi diff nhạy cảm [csb8]",

@@ -6,19 +6,19 @@
 |---|---|---|---|
 | Điều phối, nói chuyện với user, gộp, phát hành | Người điều phối | App user mở (Claude Opus 5.5 / Codex GPT-6.2 Sol / Gemini 4 Neon) | — |
 | Hỏi business, công nghệ, yêu cầu, giải thích | Người điều phối | App user mở | — |
-| Tìm repo, thư viện, cách làm, đối thủ, giá | `researcher` | GPT-6.2 Sol (Codex TK2), góp ý thêm Gemini 4 Neon (agy) | Sonnet 5.5 (Claude) → Gemini 4 Hydrogen (agy) |
+| Tìm repo, thư viện, cách làm, đối thủ, giá | `researcher` | GPT-6.2 Sol (Codex TK2), góp ý thêm Gemini 4 Neon (agy) | Gemini 4 Hydrogen (agy) → Sonnet 5.5 (Claude) |
 | Đọc nhiều file trả lời một câu, dò ảnh hưởng | `recon` | Gemini 4 Hydrogen (agy) | GPT-6.2 Sol (Codex TK2) → Sonnet 5.5 (Claude) |
 | Thiết kế hệ thống, kiến trúc | `architect` | Gemini 4 Neon (agy) | GPT-6.2 Astra (Codex TK2) → Opus 5.5 (Claude) |
 | Viết kế hoạch | `planner` | Gemini 4 Neon (agy) | Opus 5.5 (người điều phối tự viết) |
 | Soát kế hoạch cỡ L | `plan-reviewer` | GPT-6.2 Astra (Codex TK2) | Gemini 4 Hydrogen (agy) → Opus 5.5 (Claude) |
 | Luồng màn, demo, làm và soát giao diện | `ui` | Opus 5.5 (Claude) | — |
-| Database, bảo mật, logic mới | `coder` | Sonnet 5.5 (Claude) | GPT-6.2 Sol (Codex TK2) → GPT-6 Sol (Factory) |
-| Code có mẫu, tạo app từ mẫu, đo tải | `coder-lite` | GPT-6.2 Sol (Codex TK2) | Composer 2.5 (Cursor) → Sonnet 5.5 (Claude) |
+| Database, bảo mật, logic mới | `coder` | GPT-6.2 Sol (Codex TK2) | Gemini 4 Hydrogen (Factory, khi Factory được viết code [pji4]) → Sonnet 5.5 (Claude) |
+| Code có mẫu, tạo app từ mẫu, đo tải | `coder-lite` | GPT-6.2 Sol (Codex TK2) | Gemini 4 Hydrogen (Factory, khi Factory được viết code [pji4]) → Sonnet 5.5 (Claude) |
 | Mini project độc lập, sửa vài dòng | `coder-mini` | GPT-6 Luna (Codex TK2) | Haiku 5.5 (Claude) |
 | Chạy lint, typecheck, test, build | `test-runner` | GPT-6 Luna (Codex TK2) | Haiku 5.5 (Claude) |
 | Chạy thử app như người dùng | `qa-tester` | Sonnet 5.5 (Claude) | — |
 | Tìm nguyên nhân, sửa lỗi đã rõ | `debugger` | GPT-6.2 Sol (Codex TK2) | Gemini 4 Hydrogen (agy) → Sonnet 5.5 (Claude) |
-| Soát code trước khi gộp | `reviewer` | GPT-6.2 Sol (Codex TK2) | Gemini 4 Hydrogen (agy) → Grok 4.7 (Grok riêng) |
+| Soát code trước khi gộp | `reviewer` | Gemini 4 Hydrogen (agy) — khác họ với người viết chính (Codex) | GPT-6.2 Sol (Codex TK2) → Grok 4.7 (Grok riêng) |
 | Soát bảo mật, quét trước phát hành | `security-reviewer` | GPT-6.2 Sol (Codex TK2) | GPT-6 Sol (Factory) → Opus 5.5 (Claude) |
 | Soát thêm khi đụng tiền, đăng nhập, dữ liệu | `sensitive-reviewer` | Gemini 4 Hydrogen (agy) | Gemini 4 Neon (agy) |
 | Soát cuối khi mọi AI ngoài hỏng | `code-reviewer` | Opus 5.5 (Claude) | — |
@@ -29,8 +29,8 @@ Việc nhỏ hoặc các bước phụ thuộc nhau ⇒ người điều phối 
 `coder-lite` và `coder-mini` giữ việc có mẫu, logic mới khó giao `coder`, UI giao `ui`. `test-runner` chỉ báo phần đỏ, `qa-tester` thử app
 theo QA charter. Soát code một lượt cho cả tính năng, theo `flow-review`. Ưu tiên khác họ model giữa người viết và người soát.
 
-Gọi Agent cho vai mà cột Chính không phải Claude ⇒ hook nhắc chạy `worker-run` [6xjz]; `coder` cũng bị nhắc chuyển `coder-lite` nếu brief
-không ghi lý do. Thật cần Claude ⇒ thêm dòng `dùng-claude: <lý do>` vào brief (lý do vào sổ chi phí); worker-run đã trả exit 4 cho vai đó
+Bảng theo [41pq]: việc của AI phụ chia cho Codex GPT-6.2 Sol và Gemini 4 Hydrogen, Claude Sonnet 5.5 chỉ là dự phòng cuối; thiết kế và kế hoạch
+giữ model mạnh [l6qv]. Gọi Agent cho vai mà cột Chính không phải Claude ⇒ hook nhắc chạy `worker-run` [6xjz]. Thật cần Claude ⇒ thêm dòng `dùng-claude: <lý do>` vào brief (lý do vào sổ chi phí); worker-run đã trả exit 4 cho vai đó
 trong 3 giờ thì qua êm. Xem số lần nhắc: `node ~/.claude/hooks/be-lai.mjs xem`; công tắc `be-lai.mjs nhac|chan|tat` (`chan` chỉ khi user gật).
 
 Không dùng DeepSeek V4.1 Flash, Grok 4.7 qua Cursor, Fable 5.2, Carbon/Argon, Qoder (chưa đo được).

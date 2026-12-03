@@ -81,12 +81,17 @@ describe('nhắc lúc giao việc (giai đoạn 1)', () => {
     assert.deepEqual(logRows(fx).map((x) => x.action), ['qua-exit4', 'nhac', 'nhac'])
   })
 
-  test('coder (Sonnet) không ghi lý do ⇒ nhắc chuyển coder-lite (Codex); có lý do ⇒ qua; exit 4 không miễn cho coder', () => {
-    const fx = fixture({ cost: [{ id: 'a', t: ago(5), role: 'coder', host: 'claude', result: 'chuyen-claude' }] })
+  test('coder được giao cho Codex ⇒ nhắc chạy đúng vai; có lý do hoặc vừa nhận exit 4 cho coder ⇒ qua', () => {
+    const fx = fixture()
     const out = agent(fx, 'coder', 'sửa nút')
-    assert.match(out.additionalContext, /--vai coder-lite/)
-    assert.match(out.additionalContext, /database, bảo mật, tiền hoặc logic mới khó/)
+    assert.match(out.additionalContext, /Bảng chia việc \[41pq\] giao vai `coder` cho Codex/)
+    assert.match(out.additionalContext, /--vai coder --wt/)
     assert.equal(agent(fx, 'coder', 'dùng-claude: migration bảng tiền\nscope=db'), null)
+    fs.appendFileSync(fx.costFile, JSON.stringify({ id: 'a', t: ago(5), role: 'coder', host: 'claude', result: 'chuyen-claude' }) + '\n')
+    assert.equal(agent(fx, 'coder', 'sửa nút'), null)
+    assert.deepEqual(logRows(fx).map((x) => [x.action, x.role, x.goiY]), [
+      ['nhac', 'coder', 'coder'], ['qua-ly-do', 'coder', undefined], ['qua-exit4', 'coder', undefined],
+    ])
   })
 
   test('nhắc bẻ lái gộp với nhắc làn cũ (lane= thiếu plan=) trong cùng additionalContext', () => {
@@ -176,13 +181,15 @@ test('report: lượt AI ngoài ở dự án khác không tính là nghe theo; C
   assert.match(r.stderr, /phải là một đối tượng JSON/)
 })
 
-test('report: nhắc coder tính nghe theo khi có lượt coder-lite; lượt AI ngoài không chạy (app-chan, bo-qua) không tính', () => {
+test('report: nhắc coder tính nghe theo khi có lượt coder; lượt AI ngoài không chạy (app-chan, bo-qua) không tính', () => {
   const fx = fixture()
   fs.writeFileSync(fx.logFile, [
-    { t: ago(120), role: 'coder', goiY: 'coder-lite', action: 'nhac' }, { t: ago(110), role: 'researcher', goiY: 'researcher', action: 'nhac' },
+    { t: ago(120), role: 'coder', goiY: 'coder', action: 'nhac' }, { t: ago(110), role: 'researcher', goiY: 'researcher', action: 'nhac' },
   ].map((r) => JSON.stringify(r)).join('\n') + '\n')
   fs.writeFileSync(fx.costFile, [
-    { id: 'x', t: ago(100), role: 'coder-lite', host: 'codex', result: 'xong' }, { id: 'y', t: ago(105), role: 'researcher', host: 'codex', result: 'app-chan' },
+    { id: 'x', t: ago(100), role: 'coder', host: 'codex', result: 'xong' },
+    { id: 'y', t: ago(105), role: 'researcher', host: 'codex', result: 'app-chan' },
+    { id: 'z', t: ago(104), role: 'researcher', host: 'agy', result: 'bo-qua' },
   ].map((r) => JSON.stringify(r)).join('\n') + '\n')
   const by = Object.fromEntries(report({ logFile: fx.logFile, costFile: fx.costFile }).map((g) => [g.role, g.ngheTheo]))
   assert.deepEqual(by, { coder: 1, researcher: 0 })

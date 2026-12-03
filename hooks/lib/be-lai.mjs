@@ -2,7 +2,7 @@
 // Giai đoạn 1 = 'nhac' (mặc định, chỉ additionalContext) · giai đoạn 2 = 'chan' (deny cùng thông điệp, chỉ bật khi user gật) · 'tat' = tắt hẳn.
 // Chế độ lưu ở file riêng ~/.claude/be-lai.local.json khoá "beLai" (giữ khi cập nhật kit, không tranh ghi với flow.local.json của models.mjs); env FLOW_BE_LAI ghi đè (test).
 // Qua êm: brief có dòng `dùng-claude: <lý do>` (lý do ghi vào sổ chi phí) · worker-run vừa trả exit 4 cho vai đó (sổ chi phí có result 'chuyen-claude' ≤ 3 giờ)
-// · vai mà bảng giao chính Claude (ui, qa-tester, code-reviewer, explore). Riêng coder (Sonnet) cần lý do, không có ⇒ nhắc chuyển coder-lite.
+// · vai mà bảng giao chính Claude (ui, qa-tester, code-reviewer, explore). coder đứng sau Codex/Hydrogen như mọi vai khác [41pq] (bỏ luật riêng [vb2x]).
 // Mọi lần nhắc/qua ghi một dòng JSON vào hooks/be-lai.log để đếm nhắc oan (`node ~/.claude/hooks/be-lai.mjs xem`).
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
@@ -83,23 +83,16 @@ export function judge(role, prompt, reg, o = {}) {
   const r = reg.roles?.[role]
   const chain = Array.isArray(r?.chain) ? r.chain : []
   if (!chain.length) return null
-  const isCoder = role === 'coder'
-  if (appOf(chain[0]) === 'claude' && !isCoder) return null // bảng giao chính Claude: ui, qa-tester, code-reviewer, explore
+  if (appOf(chain[0]) === 'claude') return null // bảng giao chính Claude: ui, qa-tester, code-reviewer, explore
   const reason = briefReason(prompt)
   if (reason.length >= 3) return { action: 'qua-ly-do', role, reason }
-  if (!isCoder) {
-    const now = o.now ?? Date.now()
-    const hit = tailRows(costFile(o)).some((x) => x.role === role && x.result === 'chuyen-claude' && now - Date.parse(x.t) <= EXIT4_WINDOW && Date.parse(x.t) <= now + 60000)
-    if (hit) return { action: 'qua-exit4', role }
-  }
+  const now = o.now ?? Date.now()
+  const hit = tailRows(costFile(o)).some((x) => x.role === role && x.result === 'chuyen-claude' && now - Date.parse(x.t) <= EXIT4_WINDOW && Date.parse(x.t) <= now + 60000)
+  if (hit) return { action: 'qua-exit4', role }
   const run = (vai) => `node ~/.claude/hooks/worker-run.mjs --vai ${vai} --wt <worktree> --brief <file>`
-  const text = isCoder
-    ? 'Bảng chia việc [vb2x]: `coder` (Claude Sonnet) chỉ dành cho database, bảo mật, tiền hoặc logic mới khó; việc code thường giao `coder-lite` ' +
-      `(${label(reg.roles['coder-lite']?.chain?.[0] ?? 'codex:sol')}) để dành lượt Claude. Lệnh: ${run('coder-lite')}. ` +
-      'Việc này thật sự khó ⇒ thêm dòng `dùng-claude: <lý do>` vào brief ở lần giao sau.'
-    : `Bảng chia việc [vb2x] giao vai \`${role}\` cho ${label(chain[0])}, không phải Claude — để dành lượt Claude. Lệnh: ${run(role)} ` +
-      '(AI ngoài hỏng thì worker-run tự leo bậc và trả exit 4 khi tới lượt Claude). Cần Claude vì lý do khác ⇒ thêm dòng `dùng-claude: <lý do>` vào brief.'
-  return { action: 'nhac', role, goiY: isCoder ? 'coder-lite' : role, text }
+  const text = `Bảng chia việc [41pq] giao vai \`${role}\` cho ${label(chain[0])}, không phải Claude — để dành lượt Claude. Lệnh: ${run(role)} ` +
+    '(AI ngoài hỏng thì worker-run tự leo bậc và trả exit 4 khi tới lượt Claude). Cần Claude vì lý do khác ⇒ thêm dòng `dùng-claude: <lý do>` vào brief.'
+  return { action: 'nhac', role, goiY: role, text }
 }
 
 // Ghi sổ: mọi quyết định vào be-lai.log; lý do dùng Claude thêm vào sổ chi phí (dòng event, summary bỏ qua). Lỗi ghi ⇒ bỏ qua.
@@ -143,7 +136,7 @@ export function report(o = {}) {
     if (x.action === 'nhac' || x.action === 'chan') {
       g.nhac++
       const t = Date.parse(x.t)
-      const want = x.goiY ?? x.role // coder bị nhắc chuyển coder-lite ⇒ "nghe theo" = có lượt coder-lite
+      const want = x.goiY ?? x.role // sổ cũ (trước [41pq]): coder bị nhắc chuyển coder-lite ⇒ "nghe theo" = có lượt coder-lite
       if (cost.some((c) => c.role === want && (!x.project || !c.project || c.project === x.project) && Date.parse(c.t) >= t && Date.parse(c.t) - t <= HOUR)) g.ngheTheo++
     } else if (x.action === 'qua-ly-do') { g.lyDo++; g.lyDoGan = [...g.lyDoGan, x.lyDo].slice(-3) }
     else if (x.action === 'qua-exit4') g.exit4++

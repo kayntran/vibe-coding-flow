@@ -11,7 +11,7 @@ node ~/.claude/hooks/review-ext.mjs --model <nhãn> --role <vai> --wt "<WT>" --b
 ```
 (Bash `run_in_background`; `<S>` scratchpad, `<WT>` gốc worktree, `<BRIEF>` = `review-brief.md` hoặc `review-brief-security.md`.)
 
-Lượt `reviewer`: `--model codex --role reviewer` ⇒ Sol, rồi `--model flash --role reviewer` ⇒ Hydrogen.
+Lượt `reviewer`: `--model flash --role reviewer` ⇒ Hydrogen, rồi `--model codex --role reviewer` ⇒ Sol [41pq].
 Bậc kế là Grok riêng (`--model grok --role reviewer` khi wrapper hỗ trợ Grok riêng). Wrapper hiện gọi Cursor ở nhãn `grok`
 ⇒ bỏ bậc này, sang Agent nội bộ. Lượt bảo mật `security-reviewer`: `--model codex` ⇒ Sol, lỗi/từ chối ⇒ `--model droid` (Factory GPT-6 Sol),
 rồi mới Agent `code-reviewer` Opus. OpenAI chặn vì "rủi ro an ninh mạng" ⇒ `--model codex` đã tự chạy lại bằng Factory
