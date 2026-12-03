@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { laneTargets, t3Providers, t3Session } from './t3.mjs'
 import { giao } from '../t3.mjs'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 
 test('t3Session: T3CODE_THREAD_ID ⇒ trong T3; id luồng con delegate_task ⇒ child; Paseo thắng', () => {
   assert.deepEqual(t3Session({}), { inT3: false, child: false, threadId: '' })
@@ -73,4 +75,19 @@ test('soát [Gemini]: Codex chưa có model ⇒ bỏ; agy bậc skip (giới h�
   ]
   assert.deepEqual(ids(laneTargets(explore, P, 1)), ['cl1:claude-haiku', 'ag1:gemini-4-hydrogen'])
   assert.deepEqual(ids(laneTargets(explore, P, 2)), ['cl1:claude-haiku', 'ag2:gemini-4-hydrogen'])
+})
+
+test('reply-vietnamese: luồng con T3 nhận brief "[T3 Code: the agent…" ⇒ thêm lời dặn việc được giao; phiên chính hoặc tin thường ⇒ không', () => {
+  const hook = fileURLToPath(new URL('../reply-vietnamese.mjs', import.meta.url))
+  const run = (id, prompt) => {
+    const env = { ...process.env, T3CODE_THREAD_ID: id }
+    delete env.PASEO_AGENT_ID
+    const r = spawnSync(process.execPath, [hook], { input: JSON.stringify({ prompt }), encoding: 'utf8', env })
+    return JSON.parse(r.stdout).hookSpecificOutput.additionalContext
+  }
+  const brief = '[T3 Code: the agent in T3 thread "mcp:x" sent this message, not the user.]\n\nlàm việc X'
+  assert.match(run('thread:delegated-task:a', brief), /Bạn là luồng con trong T3 Code[\s\S]*KHÔNG gộp, push/)
+  assert.doesNotMatch(run('thread:delegated-task:a', 'tin thường'), /luồng con/)
+  assert.doesNotMatch(run('mcp:x', brief), /luồng con/)
+  assert.match(run('mcp:x', brief), /tiếng Việt/)
 })

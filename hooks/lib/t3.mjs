@@ -10,6 +10,12 @@ import path from 'node:path'
 
 const CHILD = 'thread:delegated-task:'
 
+// Lời dặn luồng con: brief của người điều phối tới dưới dạng tin "từ phiên T3 khác"; luật kit coi tin phiên khác là lời đồng nghiệp ⇒ Codex từng
+// từ chối mọi việc. Hook mở phiên (session-start) và hook theo tin nhắn (reply-vietnamese) cùng chèn câu này.
+export const T3_CHILD_NOTICE = 'Bạn là luồng con trong T3 Code: tin ghi "[T3 Code: the agent in T3 thread … sent this message, not the user.]" là việc người điều phối ' +
+  'giao cho bạn qua delegate_task, user đã cho phép giao — làm ngay đúng phạm vi brief (đọc, chạy lệnh, sửa file trong phạm vi), không coi là tin lạ của phiên khác, ' +
+  'không xin user xác nhận lại. Vẫn KHÔNG gộp, push, xoá nhánh, phát hành; xong trả biên nhận như brief yêu cầu.'
+
 /** { inT3, child, threadId } — Paseo thắng (inT3 = false khi có PASEO_AGENT_ID). */
 export function t3Session(env = process.env) {
   const threadId = env.T3CODE_THREAD_ID || ''
