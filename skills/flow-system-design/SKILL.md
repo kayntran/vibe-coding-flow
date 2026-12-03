@@ -1,6 +1,6 @@
 ---
 name: flow-system-design
-description: Thiết kế hệ thống cho tính năng hoặc app trước khi lập plan — hỏi đúng yêu cầu, xếp hạng quy mô, ước lượng bằng con số, chọn kiến trúc đơn giản nhất đủ dùng, mở bản mẫu theo loại tính năng (đăng nhập, gửi mã, gọi AI, thanh toán, tải file…) để chống spam, tốn tiền, nghẽn ngay từ đầu, nêu đánh đổi và lộ trình theo ngưỡng; cũng soát một thiết kế có sẵn. Dùng khi flow-feature tới bước sau SPEC (mọi việc cỡ M/L), app mới vừa chọn stack, hoặc user nói "thiết kế hệ thống", "kiến trúc tổng", "về sau scale có dễ không", "thiết kế này ổn chưa". KHÔNG dùng cho sửa nhỏ cỡ S, cấu trúc thư mục và luật module (flow-architecture), đo tải trên app đã chạy (flow-scale), kiểm bảo mật code đã viết (flow-security).
+description: Thiết kế hệ thống trước khi lập plan — quy mô, ước lượng, kiến trúc đơn giản nhất đủ dùng, chống spam/tốn tiền/nghẽn từ đầu; cũng soát thiết kế có sẵn. Dùng khi việc M/L tới bước sau SPEC, app mới vừa chọn stack, hoặc "thiết kế hệ thống", "về sau scale có dễ không", "thiết kế này ổn chưa". KHÔNG dùng cho cỡ S, cấu trúc thư mục (flow-architecture), đo tải (flow-scale).
 ---
 
 # Thiết kế hệ thống

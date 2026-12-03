@@ -1,6 +1,6 @@
 ---
 name: flow-release
-description: Chạy trọn việc đưa một bản lên mạng từ lúc kiểm trước phát hành tới khi có bằng chứng bản thật chạy. Dùng khi user nói "phát hành", "deploy", "đưa lên mạng", "đưa bản này cho khách dùng". KHÔNG dùng khi chỉ chạy lại bước tải lên hoặc xem lỗi bản thật (flow-publish), quay bản cũ (flow-rollback), hay chạy thử trên máy (flow-qa).
+description: Chạy trọn việc đưa một bản lên mạng tới khi có bằng chứng bản thật chạy. Dùng khi "phát hành", "deploy", "đưa lên mạng", "đưa cho khách dùng". KHÔNG dùng khi chỉ tải lại hay xem lỗi bản thật (flow-publish), quay bản cũ (flow-rollback), chạy thử trên máy (flow-qa).
 ---
 
 # Luồng phát hành

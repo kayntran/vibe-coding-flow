@@ -1,6 +1,6 @@
 ---
 name: flow-review
-description: Soát cuối chất lượng code của cả nhánh bằng model khác, một lần trước khi gộp — đối chiếu yêu cầu, kiểm từng lỗi rồi mới nhận, đóng dấu review. Dùng khi nhánh đã qua test và QA, hoặc user nói "review", "soát code", "code này ổn chưa". KHÔNG dùng cho riêng bảo mật hay lỗ hổng (flow-security), soát plan (flow-plan), soát giao diện (flow-ui-design), hay soát mốc trong lúc làm (flow-build).
+description: Soát cuối code cả nhánh bằng model khác, một lần trước khi gộp. Dùng khi nhánh đã qua test và QA, hoặc "review", "soát code", "code này ổn chưa". KHÔNG dùng cho riêng bảo mật (flow-security), soát plan (flow-plan), soát giao diện (flow-ui-design).
 ---
 
 # Flow — soát code

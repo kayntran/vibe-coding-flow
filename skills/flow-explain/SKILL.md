@@ -1,6 +1,6 @@
 ---
 name: flow-explain
-description: Giải thích lỗi, đoạn code, tính năng hay khái niệm bằng lời đời thường, chỉ đọc không sửa, tách rõ điều đã thấy và điều suy ra. Dùng khi "lỗi này nghĩa là gì", "đoạn này chạy thế nào", "giải thích cho tôi". KHÔNG dùng khi user muốn sửa (flow-fix), hỏi dự án đang tới đâu (flow-status), hỏi cách dùng kit (flow-status).
+description: Giải thích lỗi, code, tính năng, khái niệm bằng lời đời thường, chỉ đọc. Dùng khi "lỗi này nghĩa là gì", "đoạn này chạy thế nào", "giải thích cho tôi". KHÔNG dùng khi muốn sửa (flow-fix), hỏi tiến độ hay kit làm được gì (flow-status).
 ---
 
 # Giải thích

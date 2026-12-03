@@ -1,6 +1,6 @@
 ---
 name: flow-business
-description: Buổi hỏi business đầu dự án cho người không code — user kể ý tưởng, AI hỏi theo tầm cỡ app (dùng riêng, nội bộ, mở miễn phí, có thu tiền, ngành nhạy cảm), tra đối thủ và giá chạy ngầm, bắt chỗ mâu thuẫn, đọc lại cho user gật rồi lưu docs/BUSINESS.md; sau đó mọi skill khác không hỏi lại business. Dùng khi tạo app mới (flow-new-app gọi), làm tính năng ở app chưa có docs/BUSINESS.md, hoặc user nói "hỏi tôi về business", "đổi giá", "đổi khách". KHÔNG dùng cho hỏi yêu cầu một tính năng (flow-spec), chọn công nghệ (flow-stack), luồng màn (flow-ux), sửa chữ hay màu.
+description: Buổi hỏi business đầu dự án, lưu docs/BUSINESS.md. Dùng khi app mới, app chưa có docs/BUSINESS.md, hoặc "hỏi tôi về business", "đổi giá", "đổi khách". KHÔNG dùng cho yêu cầu một tính năng (flow-spec), chọn công nghệ (flow-stack), luồng màn (flow-ux).
 ---
 
 # Buổi hỏi business đầu dự án

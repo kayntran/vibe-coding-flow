@@ -1,6 +1,6 @@
 ---
 name: flow-team
-description: Đội hình worker và cách giao việc — chọn worker và model, viết brief, đọc receipt, chạy song song, thang leo khi worker hỏng, ghi nhật ký. Dùng khi sắp gọi Agent tool hoặc CLI model ngoài, khi chia làn thi công song song, khi worker trả blocked/sai. KHÔNG cần cho việc captain tự làm (tìm kiếm rg, phỏng vấn, việc nhỏ, các bước phụ thuộc nhau).
+description: Chọn worker và model, viết brief, đọc receipt, chạy song song, thang leo khi worker hỏng. Dùng khi sắp gọi Agent tool hoặc CLI model ngoài, chia làn song song, worker trả blocked/sai. KHÔNG cần cho việc captain tự làm.
 user-invocable: false
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: flow-ui-demo
-description: Dựng các bản giao diện xem thử ngay trong app chạy trên máy, có thanh chuyển để user chọn, rồi gỡ bản thừa. Dùng khi có màn mới hoặc làm lại giao diện, hoặc user nói "cho xem vài bản", "dựng mấy hướng cho tôi chọn". KHÔNG dùng cho sửa rất nhỏ (chỉ gửi ảnh trước/sau), thiết kế luồng (flow-ux), soát giao diện đã có (flow-ui-design).
+description: Dựng vài bản giao diện xem thử trong app chạy trên máy, có thanh chuyển để user chọn. Dùng khi màn mới, làm lại giao diện, hoặc "cho xem vài bản". KHÔNG dùng cho sửa rất nhỏ (ảnh trước/sau), thiết kế luồng (flow-ux), soát giao diện có sẵn (flow-ui-design).
 ---
 
 # Dựng bản xem thử cho user chọn

@@ -1,6 +1,6 @@
 ---
 name: flow-ui-design
-description: Làm và soát giao diện theo luật tối giản của kit — chọn token, bố cục, trạng thái; kiểm 3 cỡ màn hình, tràn chữ, nút bị che, tương phản rồi tự sửa lỗi nặng. Dùng khi làm giao diện thật hoặc user nói "soát giao diện", "nhìn rối", "bị tràn trên điện thoại". KHÔNG dùng cho thiết kế luồng (flow-ux), dựng bản để chọn (flow-ui-demo), kiểm chức năng (flow-qa).
+description: Làm và soát giao diện theo luật tối giản — token, bố cục, trạng thái, 3 cỡ màn, tràn chữ, nút bị che. Dùng khi làm giao diện thật hoặc "soát giao diện", "nhìn rối", "bị tràn trên điện thoại". KHÔNG dùng cho luồng (flow-ux), dựng bản để chọn (flow-ui-demo), kiểm chức năng (flow-qa).
 ---
 
 # Làm và soát giao diện

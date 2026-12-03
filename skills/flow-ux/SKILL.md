@@ -1,6 +1,6 @@
 ---
 name: flow-ux
-description: Hiểu người dùng ở đúng lúc họ dùng app — ai, lúc nào, ở đâu, đang vội hay rảnh, muốn xong việc gì — rồi ra luồng các màn và việc chính mỗi màn. Dùng khi có app mới, màn mới, đổi luồng, hoặc hỏi "luồng nên thế nào", "màn nào trước". KHÔNG dùng cho sửa nhãn, màu, thêm một ô; dựng bản xem (flow-ui-demo); soát giao diện (flow-ui-design).
+description: Hiểu người dùng lúc dùng app rồi ra luồng các màn và việc chính mỗi màn. Dùng khi app mới, màn mới, đổi luồng, "luồng nên thế nào", "màn nào trước". KHÔNG dùng cho sửa nhãn, màu, thêm một ô; dựng bản xem (flow-ui-demo); soát giao diện (flow-ui-design).
 ---
 
 # Hiểu người dùng, ra luồng màn

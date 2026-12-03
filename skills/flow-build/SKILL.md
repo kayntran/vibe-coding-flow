@@ -1,6 +1,6 @@
 ---
 name: flow-build
-description: Thi công một việc đã rõ phạm vi — làm theo PLAN hoặc yêu cầu cỡ S trong worktree, kiểm hẹp rồi rộng, tự sửa hồi quy mình gây, tick ô PLAN. Dùng khi plan đã xong, "làm theo plan", "làm tiếp task 3". KHÔNG dùng khi chưa rõ phải làm gì (flow-spec), chưa có plan cho việc cỡ M/L (flow-plan), sửa lỗi chưa rõ nguyên nhân (flow-fix), hay user giao cả tính năng từ đầu tới cuối (flow-feature).
+description: Thi công việc đã rõ phạm vi theo PLAN hoặc yêu cầu cỡ S, trong worktree. Dùng khi "làm theo plan", "làm tiếp task 3". KHÔNG dùng cho đổi chữ/màu một chỗ (sửa thẳng), chưa rõ làm gì (flow-spec), việc M/L chưa có plan (flow-plan), lỗi chưa rõ nguyên nhân (flow-fix), cả tính năng (flow-feature).
 ---
 
 # Thi công

@@ -1,6 +1,6 @@
 ---
 name: flow-key-leak
-description: Xử lý khoá bí mật bị lộ theo đúng thứ tự để app không chết — tìm chỗ lộ, tạo khoá mới, chuyển app, phát hành, nhờ user thu hồi khoá cũ, xem ai đã dùng. Dùng khi user nói "khoá bị lộ", "đổi khoá", "lỡ đưa mật khẩu lên git", hoặc máy kiểm báo khoá trong bản build. KHÔNG dùng cho quét bảo mật chung (flow-security).
+description: Xử lý khoá bí mật bị lộ theo đúng thứ tự để app không chết. Dùng khi "khoá bị lộ", "đổi khoá", "lỡ đưa mật khẩu lên git", hoặc máy kiểm báo khoá trong bản build. KHÔNG dùng cho quét bảo mật chung (flow-security).
 ---
 
 # Khoá bị lộ

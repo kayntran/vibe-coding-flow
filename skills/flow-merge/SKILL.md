@@ -1,6 +1,6 @@
 ---
 name: flow-merge
-description: Gộp nhánh worktree hoặc nhiều làn song song vào nhánh chính — thử xung đột, gom một commit, test đủ bộ, đóng sổ, đẩy lên, dọn. Dùng khi việc vừa xong đã xanh (test, QA, soát cuối đạt), hoặc khi user nói "gộp đi", "merge", "push lên", "xong rồi đẩy lên". KHÔNG tự gộp khi còn ca phải hỏi (lỗi nặng sửa 2 vòng vẫn còn, phải đổi hành vi ngoài yêu cầu, đụng dữ liệu thật hoặc tiền, màn mới chưa duyệt giao diện); KHÔNG dùng để phát hành cho người dùng thật (flow-release, flow-publish).
+description: Gộp worktree hoặc nhiều làn vào nhánh chính — thử xung đột, test đủ bộ, đóng sổ, đẩy lên, dọn. Dùng khi việc đã xanh (test, QA, soát cuối), hoặc "gộp đi", "merge", "push lên". KHÔNG tự gộp khi còn ca phải hỏi; KHÔNG dùng để phát hành (flow-release, flow-publish).
 ---
 
 # Flow — gộp

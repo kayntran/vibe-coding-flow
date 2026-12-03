@@ -1,6 +1,6 @@
 ---
 name: flow-fix
-description: Tìm nguyên nhân gốc rồi mới sửa một lỗi cụ thể — test đỏ, CI đỏ, lỗi lint/kiểu, log lỗi, lỗi QA báo. Dùng khi "CI đỏ", "test này đỏ", "tìm nguyên nhân rồi sửa". KHÔNG dùng khi user giao xử lý một lỗi tới khi gộp xong (flow-bugfix), chỉ hỏi lỗi nghĩa là gì (flow-explain), hay muốn thử app xem có lỗi không (flow-qa).
+description: Tìm nguyên nhân gốc rồi sửa một lỗi kỹ thuật — test đỏ, CI đỏ, lint/kiểu, log lỗi, lỗi QA báo. Dùng khi "CI đỏ", "test này đỏ". KHÔNG dùng khi giao lỗi người dùng gặp tới gộp xong (flow-bugfix), chỉ hỏi nghĩa (flow-explain), thử app tìm lỗi (flow-qa).
 ---
 
 # Sửa lỗi

@@ -1,6 +1,6 @@
 ---
 name: flow-bugfix
-description: Chạy trọn việc sửa một lỗi người dùng gặp, từ tìm nguyên nhân tới lúc gộp xong. Dùng khi user báo app lỗi, crash, bấm không ăn, hoặc khách phản ánh và muốn xử lý xong luôn. KHÔNG dùng khi user chỉ muốn sửa test hoặc CI đỏ (flow-fix), chỉ muốn hiểu lỗi (flow-explain), hay chỉ chạy thử (flow-qa).
+description: Sửa trọn một lỗi người dùng gặp, từ tìm nguyên nhân tới gộp xong. Dùng khi app lỗi, crash, bấm không ăn, khách phản ánh. KHÔNG dùng khi chỉ sửa test/CI đỏ (flow-fix), chỉ muốn hiểu lỗi (flow-explain), chỉ chạy thử (flow-qa).
 ---
 
 # Luồng sửa lỗi

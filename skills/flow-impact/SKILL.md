@@ -1,6 +1,6 @@
 ---
 name: flow-impact
-description: Bản đồ ảnh hưởng — khi thêm/sửa một thứ DÙNG CHUNG (provider, model AI, tài khoản/API key, gói license, cài đặt, tool của AI agent, ngôn ngữ, loại dữ liệu…), tìm mọi tính năng "anh em" cũng nên được cập nhật theo, hỏi user làm luôn hay để sau, và gắn test đối chiếu để máy bắt chỗ sót. Dùng khi user nói kiểu "thêm provider…", "thêm model…", "hỗ trợ thêm…", "thêm gói/quyền…", "thêm ngôn ngữ…", hoặc khi diff chạm một registry/danh sách dùng chung — kể cả việc cỡ S. KHÔNG dùng cho sửa nội bộ một tính năng không ai khác dùng.
+description: Bản đồ ảnh hưởng khi thêm/sửa thứ DÙNG CHUNG (provider, model AI, khoá API, gói/quyền, cài đặt, tool của agent, ngôn ngữ) — tìm tính năng anh em, hỏi user, gắn test đối chiếu. Dùng khi "thêm provider/model/gói/ngôn ngữ…" hoặc diff chạm registry dùng chung, kể cả cỡ S. KHÔNG dùng cho sửa nội bộ một tính năng.
 ---
 
 # Bản đồ ảnh hưởng — không bỏ sót tính năng anh em

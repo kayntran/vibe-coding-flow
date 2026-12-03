@@ -1,6 +1,6 @@
 ---
 name: flow-new-app
-description: Tạo app mới từ số 0 cho người không code — hỏi một buổi business rồi một buổi công nghệ (flow-business, flow-stack), kiểm máy, tạo dự án từ mẫu an toàn (webapp, webapp có trang công khai cho Google và link chia sẻ, app máy tính Wails, extension trình duyệt) có sẵn kiến trúc, máy kiểm, header bảo mật, màn đầu trống (không dữ liệu giả), bật điểm lưu, chạy và mở màn đầu. Dùng khi user nói kiểu "làm cho tôi một app…", "tôi muốn có webapp/app máy tính/extension…" mà chưa có thư mục dự án. KHÔNG dùng cho dự án đã có (flow-feature), app điện thoại (chưa có mẫu — nói rõ, đề nghị webapp chạy được trên điện thoại).
+description: Tạo app mới từ số 0 (webapp, webapp có trang công khai, app máy tính Wails, extension trình duyệt) qua flow-business, flow-stack rồi dựng từ mẫu an toàn. Dùng khi "làm cho tôi một app…" mà chưa có thư mục dự án. KHÔNG dùng cho dự án đã có (flow-feature); app điện thoại chưa có mẫu.
 ---
 
 # Flow — app mới từ số 0

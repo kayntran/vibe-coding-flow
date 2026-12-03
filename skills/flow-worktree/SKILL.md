@@ -1,6 +1,6 @@
 ---
 name: flow-worktree
-description: Tạo, dùng lại và dọn worktree (bản sao riêng của dự án để sửa không đụng bản đang chạy), soi file các phiên khác đang sửa. Dùng khi sắp sửa file lần đầu trong git repo, trước khi gộp, hoặc khi user muốn dọn bản sao cũ. KHÔNG dùng khi chỉ hỏi đáp, đọc code, lập plan, ngoài git repo, đã ở trong worktree, hay repo có .claude/allow-direct-edit.
+description: Tạo, dùng lại, dọn worktree (bản sao riêng để sửa không đụng bản đang chạy), soi file phiên khác đang sửa. Dùng khi sắp sửa file lần đầu trong git repo, trước khi gộp, hoặc dọn bản sao cũ. KHÔNG dùng khi chỉ đọc/hỏi đáp, ngoài git, đã ở worktree, hay repo có .claude/allow-direct-edit.
 ---
 
 # Worktree

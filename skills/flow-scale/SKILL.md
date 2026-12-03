@@ -1,6 +1,6 @@
 ---
 name: flow-scale
-description: Đo app chịu được bao nhiêu người cùng lúc, tìm chỗ nghẽn, sửa rồi đo lại — luôn trên bản thử riêng, không đụng bản thật. Dùng khi user nói kiểu "app chậm", "nhiều request quá", "máy chủ nặng", "sắp đông người", "có chịu nổi 500 người không", "kiểm tra tải", "load test", "k6". KHÔNG dùng để kiểm lỗi chức năng (dùng flow-qa) hay rà bảo mật (dùng flow-review).
+description: Đo app chịu bao nhiêu người, tìm chỗ nghẽn, sửa rồi đo lại trên bản thử riêng. Dùng khi "app chậm", "máy chủ nặng", "sắp đông người", "chịu nổi 500 người không", "load test". KHÔNG dùng cho lỗi chức năng (flow-qa) hay bảo mật (flow-security).
 ---
 
 # Flow — đo tải, tìm chỗ nghẽn, sửa, đo lại

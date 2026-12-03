@@ -1,6 +1,6 @@
 ---
 name: flow-spec
-description: Biến ý tưởng thành SPEC đã duyệt — hỏi cho rõ, tìm thứ có sẵn, chốt yêu cầu và phạm vi, dò trường hợp hiếm. Dùng khi user chỉ muốn làm rõ yêu cầu hoặc viết SPEC, "tôi có ý tưởng…", "chưa rõ lắm, hỏi tôi đi". Làm trọn tính năng từ đầu tới cuối thì dùng flow-feature. KHÔNG dùng cho sửa nhỏ một câu, sửa lỗi (flow-bugfix), lập plan kỹ thuật (flow-plan), thiết kế luồng màn (flow-ux).
+description: Biến ý tưởng thành SPEC đã duyệt — hỏi cho rõ, tìm thứ có sẵn, chốt phạm vi. Dùng khi chỉ muốn làm rõ yêu cầu hoặc viết SPEC, "tôi có ý tưởng…", "hỏi tôi đi". KHÔNG dùng cho cả tính năng (flow-feature), sửa nhỏ, sửa lỗi (flow-bugfix), plan (flow-plan), luồng màn (flow-ux).
 ---
 
 # Từ ý tưởng tới SPEC đã duyệt

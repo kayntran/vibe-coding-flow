@@ -1,6 +1,6 @@
 ---
 name: flow-away
-description: Chế độ "tôi đi ngủ" — hỏi gom MỘT lần mọi câu sẽ phải hỏi, rồi tự làm tới hết khi user vắng, tự chọn ở các chỗ cần chọn và ghi lại, sáng ra có báo cáo "việc chờ bạn quyết". Dùng khi user nói "tôi đi ngủ", "tôi đi vắng", "cứ tự làm hết, mai tôi xem", "đừng hỏi nữa, làm tới cùng". KHÔNG dùng khi user còn ngồi đó trả lời được (theo luồng thường của flow-feature, flow-bugfix), và không bao giờ dùng để gộp, phát hành, xoá dữ liệu hay tiêu tiền thay user.
+description: Chế độ user vắng — hỏi gom một lần rồi tự làm tới hết, sáng báo việc chờ quyết. Dùng khi "tôi đi ngủ", "đi vắng", "cứ tự làm, mai tôi xem", "đừng hỏi nữa". KHÔNG dùng khi user còn trả lời được; không bao giờ để gộp, phát hành, xoá dữ liệu, tiêu tiền thay user.
 ---
 
 # Chế độ "tôi đi ngủ"

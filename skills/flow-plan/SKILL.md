@@ -1,6 +1,6 @@
 ---
 name: flow-plan
-description: Lập plan kỹ thuật từ SPEC đã duyệt — kiến trúc, task có ô tick và lệnh kiểm, chia làn song song, soát bằng model khác, mở sổ tiến độ, báo một câu rồi làm tiếp (không chờ gật). Dùng khi SPEC đã xong, "lập plan", "chia việc", "chia làn". Làm trọn tính năng thì dùng flow-feature. KHÔNG dùng khi yêu cầu còn mơ hồ (flow-spec), để thi công (flow-build), sửa nhỏ một câu.
+description: Lập plan kỹ thuật từ SPEC đã duyệt — task có lệnh kiểm, chia làn, soát bằng model khác, mở sổ tiến độ. Dùng khi SPEC xong, "lập plan", "chia việc", "chia làn". KHÔNG dùng khi yêu cầu còn mơ hồ (flow-spec), để thi công (flow-build), cả tính năng (flow-feature).
 ---
 
 # Lập plan kỹ thuật

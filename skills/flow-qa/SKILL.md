@@ -1,6 +1,6 @@
 ---
 name: flow-qa
-description: Kiểm việc vừa làm — chạy lint, typecheck, test đủ bộ, rồi tự mở app dùng thử như người thật, báo cả phần chưa kiểm, đóng dấu QA. Dùng khi code xong trong worktree, hoặc user nói "chạy thử", "test giúp", "kiểm tra xem chạy chưa". Luôn chạy khi diff đụng UI/app. KHÔNG dùng để sửa lỗi đã biết (flow-fix), soát code (flow-review), soát riêng giao diện (flow-ui-design).
+description: Kiểm việc vừa làm — lint, typecheck, test đủ bộ, rồi mở app dùng thử như người thật. Dùng khi code xong, diff đụng UI/app, hoặc "chạy thử", "test giúp", "kiểm tra xem chạy chưa". KHÔNG dùng để sửa lỗi đã biết (flow-fix), soát code (flow-review), soát giao diện (flow-ui-design).
 ---
 
 # Kiểm và chạy thử

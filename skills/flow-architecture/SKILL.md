@@ -1,6 +1,6 @@
 ---
 name: flow-architecture
-description: Kiến trúc chuẩn từ đầu và ép bằng máy — bản đồ docs/ARCHITECTURE.md + luật máy đọc docs/arch.json, sinh cấu hình dependency-cruiser / go-arch-lint / golangci, chốt mốc cho dự án có sẵn. Dùng khi tạo dự án mới (ngay sau khi chọn stack), khi tính năng thêm module/miền mới, khi dự án có sẵn chưa có docs/arch.json lần đầu làm tính năng, hoặc user nói "kiến trúc", "cấu trúc thư mục", "file quá dài", "code rối", "tách module". KHÔNG dùng cho sửa nhỏ trong module có sẵn.
+description: Kiến trúc và luật module ép bằng máy (docs/ARCHITECTURE.md, docs/arch.json). Dùng khi dự án mới vừa chọn stack, thêm module/miền mới, dự án chưa có docs/arch.json, hoặc "cấu trúc thư mục", "file quá dài", "code rối", "tách module". KHÔNG dùng cho sửa nhỏ trong module có sẵn.
 ---
 
 # Flow — kiến trúc

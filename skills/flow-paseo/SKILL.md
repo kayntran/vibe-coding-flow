@@ -1,6 +1,6 @@
 ---
 name: flow-paseo
-description: Cách làm khi phiên đang chạy trong app Paseo (có biến PASEO_AGENT_ID, hook mở phiên báo "Đang chạy trong Paseo") — nhắn phiên khác, bàn giao sang phiên mới, cho user xem app trong trình duyệt Paseo, dọn dự án rỗng trên thanh bên. Dùng khi nhắn phiên khác, bàn giao, hoặc mở app cho user duyệt — mà đang ở Paseo. KHÔNG dùng để giao việc cho AI phụ hay soát code bằng model khác (vẫn theo flow-team/flow-review như ngoài Paseo); KHÔNG dùng ngoài Paseo.
+description: Cách làm khi phiên chạy trong Paseo — nhắn phiên khác, bàn giao sang phiên mới, mở app cho user xem trong trình duyệt Paseo. Dùng khi nhắn, bàn giao, mở app duyệt mà đang ở Paseo. KHÔNG dùng để giao việc cho AI phụ (flow-team) hay ngoài Paseo.
 user-invocable: false
 ---
 

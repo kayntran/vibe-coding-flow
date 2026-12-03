@@ -1,6 +1,6 @@
 ---
 name: flow-feature
-description: Chạy trọn một tính năng từ ý tưởng tới lúc gộp xong, theo đúng thứ tự các skill lẻ. Dùng khi user muốn app có thêm chức năng, làm tính năng hoặc module từ đầu tới cuối (cỡ M/L). KHÔNG dùng cho sửa nhỏ một câu, sửa lỗi (flow-bugfix), app chưa có thư mục (flow-new-app), hay khi user chỉ cần một bước như viết SPEC (gọi thẳng skill lẻ).
+description: Chạy trọn một tính năng cỡ M/L từ ý tưởng tới gộp xong. Dùng khi user muốn app có thêm chức năng, làm tính năng hoặc module từ đầu tới cuối. KHÔNG dùng cho sửa nhỏ, sửa lỗi (flow-bugfix), app chưa có thư mục (flow-new-app), chỉ một bước như viết SPEC (skill lẻ).
 ---
 
 # Luồng làm tính năng

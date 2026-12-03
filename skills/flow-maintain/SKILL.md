@@ -1,6 +1,6 @@
 ---
 name: flow-maintain
-description: Khám sức khoẻ định kỳ cho app đã làm hoặc đã phát hành — tìm code trùng lặp và code thừa, kiến trúc lệch, thư viện cũ hoặc có lỗ hổng, link hỏng trong tài liệu, nợ kỹ thuật; ghi docs/HEALTH.md và đề xuất việc nên làm. Dùng khi user nói "khám sức khoẻ", "kiểm tra sức khoẻ app", "app còn khoẻ không", "dọn nợ kỹ thuật", "thư viện cũ chưa", hoặc khi phiên mở ra có dòng nhắc "Hơn 30 ngày chưa khám sức khoẻ". KHÔNG dùng để tìm lỗi chức năng (flow-qa), soát một thay đổi trước khi gộp (flow-review) hay đo tải (flow-scale).
+description: Khám sức khoẻ định kỳ — code trùng/thừa, kiến trúc lệch, thư viện cũ hoặc lỗ hổng, nợ kỹ thuật; ghi docs/HEALTH.md. Dùng khi "khám sức khoẻ", "dọn nợ kỹ thuật", "thư viện cũ chưa", hoặc có nhắc hơn 30 ngày chưa khám. KHÔNG dùng để tìm lỗi chức năng (flow-qa), soát trước gộp (flow-review), đo tải (flow-scale).
 ---
 
 # Flow — khám sức khoẻ app

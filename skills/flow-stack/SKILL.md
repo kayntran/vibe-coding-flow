@@ -1,6 +1,6 @@
 ---
 name: flow-stack
-description: Buổi hỏi công nghệ đầu dự án cho người không code, chạy sau flow-business — hỏi "gói nền" (Nhẹ, Chắc, Máy chủ riêng) trước, rồi chỉ các mảng áp dụng cho app (loại app, khung web, cơ sở dữ liệu, đăng nhập, lưu file, email, thu tiền, nơi chạy…); mỗi câu nói rõ chọn gì, vì sao, chịu tới đâu, lớn hơn đổi gì, bị trói nhà cung cấp không, kèm phí tra lúc hỏi; lưu docs/STACK.md và ghi vào luật của app. Dùng khi tạo app mới sau flow-business, làm tính năng ở app chưa có docs/STACK.md, hoặc user nói "chọn công nghệ", "đổi cơ sở dữ liệu", "đổi nơi chạy". KHÔNG dùng cho hỏi business (flow-business), thiết kế hệ thống của một tính năng (flow-system-design), phát hành (flow-publish), thêm một thư viện lẻ.
+description: Buổi hỏi công nghệ đầu dự án sau flow-business (gói nền, loại app, cơ sở dữ liệu, đăng nhập, nơi chạy…), lưu docs/STACK.md. Dùng khi app mới, app chưa có docs/STACK.md, hoặc "chọn công nghệ", "đổi cơ sở dữ liệu", "đổi nơi chạy". KHÔNG dùng cho business (flow-business), thiết kế một tính năng (flow-system-design), thêm một thư viện lẻ.
 ---
 
 # Buổi hỏi công nghệ đầu dự án

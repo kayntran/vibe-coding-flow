@@ -1,9 +1,8 @@
 // UserPromptSubmit: nhắc Claude mỗi lượt rằng mọi câu trả lời cho user phải bằng tiếng Việt.
+// Giữ một dòng ngắn: chèn vào MỌI lượt nên mỗi chữ thừa nhân lên theo số lượt chat; luật đủ nằm ở CLAUDE.md.
 process.stdout.write(JSON.stringify({
   hookSpecificOutput: {
     hookEventName: 'UserPromptSubmit',
-    additionalContext:
-      'BẮT BUỘC: trả lời user bằng TIẾNG VIỆT — cả câu trả lời, báo cáo, câu hỏi AskUserQuestion (question, label, description, preview). ' +
-      'Chỉ giữ nguyên tiếng Anh cho code, tên file, lệnh, thuật ngữ kỹ thuật và chữ hiện trên UI của app.',
+    additionalContext: 'Trả lời user bằng tiếng Việt (cả AskUserQuestion); code, tên file, lệnh, chữ trên UI giữ nguyên.',
   },
 }))

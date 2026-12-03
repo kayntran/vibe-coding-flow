@@ -1,6 +1,6 @@
 ---
 name: flow-status
-description: Báo tình hình dự án từ bằng chứng thật — nhánh, worktree, sổ tiến độ, plan dở, bước nên làm tiếp; và trả lời kit làm được gì bằng danh sách skill thật. Dùng khi user hỏi "đang tới đâu", "còn gì dở", "kit làm được gì". KHÔNG dùng để giải thích code hay lỗi (flow-explain), xem lỗi bản thật (flow-publish), khám sức khoẻ app (flow-maintain).
+description: Báo tình hình dự án từ bằng chứng thật (nhánh, worktree, sổ tiến độ, bước tiếp) và kit làm được gì. Dùng khi "đang tới đâu", "còn gì dở", "kit làm được gì". KHÔNG dùng để giải thích code/lỗi (flow-explain), xem lỗi bản thật (flow-publish), khám sức khoẻ (flow-maintain).
 ---
 
 # Tình hình dự án

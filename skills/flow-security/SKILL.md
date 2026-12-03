@@ -1,6 +1,6 @@
 ---
 name: flow-security
-description: Kiểm bảo mật phần code vừa sửa hoặc điểm nhạy cảm của app — khoá lọt, thư viện có lỗ hổng, ai xem được dữ liệu của ai, chống giả mạo, nhật ký, giới hạn tốc độ. Dùng khi user nói "kiểm bảo mật", "có lỗ hổng không", "người khác xem được dữ liệu không", hoặc diff đụng đăng nhập, quyền, tiền. KHÔNG dùng cho khoá đã lộ (flow-key-leak), quét cả app trước khi phát hành (flow-publish), soát chất lượng chung (flow-review).
+description: Kiểm bảo mật code vừa sửa hoặc điểm nhạy cảm — khoá lọt, thư viện lỗ hổng, ai xem được dữ liệu của ai, giả mạo, giới hạn tốc độ. Dùng khi "kiểm bảo mật", "có lỗ hổng không", hoặc diff đụng đăng nhập, quyền, tiền. KHÔNG dùng cho khoá đã lộ (flow-key-leak), quét trước phát hành (flow-publish), soát chung (flow-review).
 ---
 
 # Flow — kiểm bảo mật
