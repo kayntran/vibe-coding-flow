@@ -31,8 +31,8 @@ Thiếu bước kiểm không phải lý do đứng lại: test, review, QA là 
    chừng), rồi `git merge-tree --write-tree <B> HEAD`. Thoát 1 ⇒ có xung đột; đọc danh sách file để biết nên xử lý thế nào
    trước khi bắt tay.
 2. Trong worktree: `git rebase <B>` (xung đột xử lý trên nhánh) → `git reset --soft <B>` → `git diff --cached --stat <B>` chỉ gồm
-   file của việc mình (lạ ⇒ dừng, đừng commit) → `git commit`. **Mỗi việc đúng một commit**, dòng đầu tả việc đó theo quy ước dự án
-   + dòng Co-Authored-By. Không tách commit theo loại. Phiên đang cô lập trong worktree: mỗi lệnh git một dòng, không
+   file của việc mình (lạ ⇒ dừng, đừng commit) → `git commit`. **Mỗi việc đúng một commit**, dòng đầu tả việc đó theo quy ước dự án,
+   không thêm dòng tác giả AI (Co-Authored-By…). Không tách commit theo loại. Phiên đang cô lập trong worktree: mỗi lệnh git một dòng, không
    `cd "$X" && git …` (harness từ chối).
 3. **Test ĐỦ BỘ ngay trong worktree sau rebase** — trừ khi đã có [1osp]: `node ~/.claude/hooks/flow-gate.mjs status` báo
    `test: có (đúng bản code này…)` (main không nhích từ lần kiểm, gom commit không đổi nội dung) ⇒ dùng lại, không chạy lại. Báo khác đi
