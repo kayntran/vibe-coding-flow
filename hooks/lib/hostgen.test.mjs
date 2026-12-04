@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import { codexAgentsBlock, codexAgentToml, codexHooksJson, claudeHooks } from './hostgen.mjs'
+import { agyAgentsBlock, codexAgentsBlock, codexAgentToml, codexHooksJson, claudeHooks } from './hostgen.mjs'
 import { loadRoles } from './models.mjs'
 
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
@@ -319,4 +319,15 @@ test('Hàm thuần: lặp cho cùng kết quả, không chia sẻ hook object ho
   assert.equal(claudeHooks('/tmp/kit')[0][2].timeout, 5)
   assert.equal(JSON.stringify(registry), snapshot)
   assert.equal(JSON.stringify(resolved), modelSnapshot)
+})
+
+test('khối luật do VaultDock ghi vào CLAUDE.md của máy không bị chép sang AGENTS.md của Codex/agy (VaultDock tự ghi khối của nó)', () => {
+  const md = '# Luật kit\n\n<!-- vaultdock:begin -->\nVaultDock: C:/Users/x/vaultdock.com hub run\n<!-- vaultdock:end -->\n\n## Sau'
+  for (const block of [codexAgentsBlock(md), agyAgentsBlock(md)]) {
+    assert.ok(!block.includes('vaultdock:begin') && !block.includes('C:/Users/x'))
+    assert.match(block, /# Luật kit/)
+    assert.match(block, /# Luật kit\n\n## Sau/, 'chỗ nối chỉ còn một dòng trống')
+  }
+  const inline = '# A\nnhắc <!-- vaultdock:begin --> giữa dòng\n## B\n<!-- vaultdock:end -->'
+  assert.match(codexAgentsBlock(inline), /## B/, 'marker không đứng riêng một dòng ⇒ không cắt luật kit')
 })

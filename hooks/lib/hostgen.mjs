@@ -41,13 +41,18 @@ function text(value, label) {
   return value.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n')
 }
 
+// CLAUDE.md c\u1EE7a m\u00E1y c\u00F3 th\u1EC3 mang kh\u1ED1i lu\u1EADt do app VaultDock t\u1EF1 ghi (\u0111\u01B0\u1EDDng d\u1EABn ri\u00EAng c\u1EE7a m\u00E1y). \u0110\u00F3 kh\u00F4ng ph\u1EA3i lu\u1EADt kit: b\u1ECF ra khi
+// ch\u00E9p sang Codex/agy; VaultDock t\u1EF1 ghi kh\u1ED1i c\u1EE7a n\u00F3 v\u00E0o file lu\u1EADt t\u1EEBng app.
+const claudeRules = (value) => text(value, 'claudeMdText')
+  .replace(/\n*^<!-- vaultdock:begin -->$[\s\S]*?^<!-- vaultdock:end -->$\n*/gm, '\n\n')
+
 /**
  * Khối dành để installer chèn/thay giữa marker; quá cỡ thì lỗi, không cắt bỏ luật.
  * ruleTexts = nội dung rules/*.md của kit: Codex không có luật nạp theo `paths:` nên nhúng luôn, bỏ frontmatter.
  */
 export function codexAgentsBlock(claudeMdText, ruleTexts = []) {
   const extra = ruleTexts.map((r, i) => text(r, `ruleTexts[${i}]`).replace(/^---\n[\s\S]*?\n---(?:\n|$)/, '').trim()).filter(Boolean)
-  const rules = [text(claudeMdText, 'claudeMdText').trim(), ...extra].join('\n\n')
+  const rules = [claudeRules(claudeMdText).trim(), ...extra].join('\n\n')
   if (rules.includes(START) || rules.includes(END)) throw new Error('CLAUDE.md chứa marker VIBE-FLOW lồng nhau.')
   if (/^\s*@\S+/m.test(rules)) throw new Error('Cần mở rộng @import trong nguồn trước khi sinh AGENTS; hostgen không đọc file.')
   const block = `${START}\n<!-- ${GENERATED} -->\n\n${rules}\n\n${TOOL_DICTIONARY}\n${END}\n`
@@ -232,7 +237,7 @@ Tên công cụ trong luật/skill/agent nguồn là tên Claude Code; trên Ant
 /** Gộp CLAUDE.md + rules/*.md (bỏ frontmatter paths: agy không nạp luật theo loại file ở cấp toàn cục) thành một đoạn luật. */
 function joinRules(claudeMdText, ruleTexts) {
   const extra = ruleTexts.map((r, i) => text(r, `ruleTexts[${i}]`).replace(/^---\n[\s\S]*?\n---(?:\n|$)/, '').trim()).filter(Boolean)
-  return [text(claudeMdText, 'claudeMdText').trim(), ...extra].join('\n\n')
+  return [claudeRules(claudeMdText).trim(), ...extra].join('\n\n')
 }
 
 /**
