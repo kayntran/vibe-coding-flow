@@ -78,7 +78,8 @@ Win10 = winlap, Win11 = winlap2). Phiên đang chạy trên máy phụ cũng gia
 
 ## Khoá, chờ, vắng mặt
 
-- Cần khoá, mã đăng nhập chỉ user có ⇒ `request_secret` với `delivery: "file"`, rồi cất bằng `node ~/.claude/hooks/khoa.mjs luu <TÊN> -`
-  (giá trị qua stdin từ file đó). Không xin dán khoá vào chat.
+- Cần khoá API cho dự án ⇒ máy có VaultDock: `hub__request_secret` (VaultDock tự hỏi user, AI không thấy giá trị), chạy lệnh bằng
+  `vaultdock hub run -- <lệnh>`; chưa có VaultDock ⇒ `request_secret` với `delivery: "file"`, rồi cất bằng `node ~/.claude/hooks/khoa.mjs luu <TÊN> -`
+  (giá trị qua stdin từ file đó). Mã đăng nhập, PIN dùng một lần ⇒ `request_secret`. Không xin dán khoá vào chat.
 - Lệnh nền mình tự chạy (test, build) mà phải chờ ⇒ `t3_background_wait` trước khi kết thúc lượt. Luồng con thì không chờ (T3 tự gọi lại).
 - `flow-away` trong T3: không đặt nhịp đánh thức; luồng con xong tự gọi lại phiên.

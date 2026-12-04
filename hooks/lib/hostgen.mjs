@@ -21,7 +21,8 @@ Tên công cụ trong luật/skill/agent nguồn là tên Claude; trên Codex l�
   một tin; mỗi câu đánh số, phương án dạng 1a/1b/1c kèm một câu lý do, đúng một phương án ghi "(Khuyên dùng)".
 - mcp__so-chot__* → \`node ~/.claude/hooks/lib/so-chot.mjs <ghi|tim|y-tuong|da-xem> <gốc dự án> '<json>'\` (cùng trường với tool).
 - mcp__kho-khoa__* → \`node ~/.claude/hooks/khoa.mjs ds | luu <TÊN> - (giá trị qua stdin) | lay <TÊN> [thư mục dự án] [--as TÊN_ENV] | thay <TÊN> <TÊN_2>\`.
-  User dán khoá ⇒ cất bằng \`luu\`, báo bằng tên; không in giá trị khoá ra câu trả lời, không đọc hay in giá trị trong .env.
+  User dán khoá ⇒ cất bằng \`luu\` (máy có VaultDock thì vào VaultDock), báo bằng tên; không in giá trị khoá ra câu trả lời, không đọc hay in giá trị trong .env.
+  Cần dùng khoá: máy có VaultDock ⇒ hub__request_secret rồi chạy lệnh bằng \`vaultdock hub run -- <lệnh>\` (lay khi đó không ghi .env); không thì \`lay\`.
 - EnterWorktree / isolation: worktree → git worktree add rồi làm trong đó; không có cô lập worktree tự động theo agent.
 - ExitPlanMode → trình plan rồi chờ user duyệt trước khi làm bước cần duyệt.
 - Bash → exec_command; Read / Glob / Grep → lệnh đọc và rg / rg --files.
@@ -213,7 +214,7 @@ Tên công cụ trong luật/skill/agent nguồn là tên Claude Code; trên Ant
 - WebSearch / WebFetch → search_web (và công cụ đọc URL của agy).
 - ExitPlanMode → trình plan rồi chờ user duyệt trước khi làm bước cần duyệt.
 - mcp__so-chot__* → máy chủ MCP \`so-chot\` với năm công cụ ghi_chot, tim_chot, ghi_y_tuong, da_xem, ghi_so (cùng trường như bản Claude); luôn điền \`du_an\` = đường dẫn tuyệt đối của thư mục dự án đang làm. Cùng một sổ với Claude: \`node ~/.claude/hooks/lib/so-chot.mjs <ghi|tim|y-tuong|da-xem|ghi-so> <gốc dự án> '<json>'\` cho kết quả như nhau.
-- mcp__kho-khoa__* → \`node ~/.claude/hooks/khoa.mjs ds | luu <TÊN> - (giá trị qua stdin) | lay <TÊN> [thư mục dự án] [--as TÊN_ENV] | thay <TÊN> <TÊN_2>\`. User dán khoá ⇒ cất bằng \`luu\`, báo bằng tên; không in giá trị khoá, không đọc hay in giá trị trong .env.
+- mcp__kho-khoa__* → \`node ~/.claude/hooks/khoa.mjs ds | luu <TÊN> - (giá trị qua stdin) | lay <TÊN> [thư mục dự án] [--as TÊN_ENV] | thay <TÊN> <TÊN_2>\`. User dán khoá ⇒ cất bằng \`luu\` (máy có VaultDock thì vào VaultDock), báo bằng tên; không in giá trị khoá, không đọc hay in giá trị trong .env. Cần dùng khoá: máy có VaultDock ⇒ hub__request_secret rồi chạy lệnh bằng \`vaultdock hub run -- <lệnh>\`; không thì \`lay\`.
 - Hook của Claude (UserPromptSubmit, SubagentStop…) không có ở agy: các phần luật nhắc qua hook đó thì tự giữ kỷ luật theo luật; việc cổng chặn làm (xoá thư mục hệ thống/cá nhân/.git, push ép nhánh chính, xoá database, lộ khoá khi commit/ghi file) vẫn chạy ở agy qua hook PreToolUse của kit: bị chặn (deny) ⇒ đọc lý do, làm cách khác, không lách; user đã gật bằng lời thì chạy lại lệnh với tiền tố FLOW_OK=1 (PowerShell: \`$env:FLOW_OK=1;\`) đúng một lần — ở agy lệnh đó còn hiện hộp hỏi user duyệt (ask), không tự chạy. Riêng cấu hình gác chính bộ chặn (~/.gemini/config/hooks.json, mcp_config.json, agents/, ~/.gemini/antigravity-cli/settings.json, ~/.gemini/settings.json, ~/.gemini/AGENTS.md, ~/.claude/hooks, ~/.claude/kit, ~/.claude/settings.json) AI không được ghi/sửa/xoá/di chuyển, cả bằng công cụ ghi file lẫn lệnh shell, FLOW_OK cũng không mở được: cần đổi thì nhờ user chạy lại bộ cài.
 
 ### Giao việc cho worker (bảng chia việc ở skill flow-team; chọn model theo HẠNG của vai, không ghi cứng id)

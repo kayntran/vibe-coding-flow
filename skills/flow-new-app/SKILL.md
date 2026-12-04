@@ -42,7 +42,8 @@ Báo user theo khuôn: app đã mở ở đâu · thấy gì · bước tiếp l
 ## 5. Nền dữ liệu
 Áp công thức nơi lưu đã chốt trong `STACK.md` (`noi-luu-<tên>.md` trong skill `flow-system-design`) như task đầu của PLAN tính năng đầu tiên: đăng nhập, chặn quyền, kiểm dữ
 liệu vào, DB thử cho từng làn, test `P-nn` + lần "tắt chặn quyền". Khoá bí mật chỉ ở biến môi trường (`.env.local` /
-biến của nền tảng), không bao giờ trong code chạy ở trình duyệt; khoá đi qua kho khoá (`khoa.mjs luu` rồi `lay`), không viết giá trị vào code hay câu trả lời.
+biến của nền tảng), không bao giờ trong code chạy ở trình duyệt; khoá đi qua VaultDock (`hub__request_secret`, chạy lệnh bằng `vaultdock hub run -- <lệnh>`; máy chưa có VaultDock ⇒ `khoa.mjs luu` rồi `lay`),
+không viết giá trị vào code hay câu trả lời.
 
 ## Đọc khi cần
 

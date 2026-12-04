@@ -54,7 +54,7 @@ App này có trang công khai (Google và Zalo/Facebook đọc được) + khu s
 - Kiểm: `node ~/.claude/hooks/ui-check.mjs` (đọc `.claude/ui.json`).
 
 ## Bí mật và header
-- Khoá bí mật chỉ ở `.dev.vars` (máy này, không lên git) / `wrangler secret put` (bản thật); không đặt vào `wrangler.jsonc`, `vars`, hay mã chạy ở trình duyệt. Khoá đi qua kho khoá của kit (`khoa.mjs luu` rồi `lay`); không viết giá trị khoá vào code hay câu trả lời.
+- Khoá bí mật chỉ ở `.dev.vars` (máy này, không lên git) / `wrangler secret put` (bản thật); không đặt vào `wrangler.jsonc`, `vars`, hay mã chạy ở trình duyệt. Khoá đi qua VaultDock (`hub__request_secret`, chạy lệnh bằng `vaultdock hub run -- <lệnh>`, công cụ chỉ đọc file ⇒ `hub__write_env`; máy chưa có VaultDock ⇒ kho khoá của kit `khoa.mjs luu` rồi `lay`); không viết giá trị khoá vào code hay câu trả lời.
 - Header bảo mật đặt trong CODE WORKER (`src/shared/security/headers.ts`, gọi từ `workers/app.ts`) cho MỌI phản hồi: CSP có nonce cho script nội tuyến, nosniff, chống nhúng, Referrer-Policy. `public/_headers` chỉ áp cho file tĩnh (JS, CSS, ảnh) — sửa ở đâu thì nhớ cả hai nơi khớp nhau.
 - Thêm tên miền dịch vụ ngoài (Analytics, Pixel, chat) vào `script-src`/`connect-src` ở `headers.ts` (hỏi người dùng trước); KHÔNG nới thành `'unsafe-inline'`, KHÔNG thêm `'unsafe-eval'`.
 - Script nội tuyến của trang tự mang nonce (React Router nhận qua `entry.server.tsx`); đừng thêm thẻ `<script>` nội tuyến tay, đừng bỏ `nonce` khỏi `entry.server.tsx`. Lỗi CSP chỉ lộ ở bản build (dev bỏ CSP): kiểm bằng `{{PM_RUN}} test:e2e`.

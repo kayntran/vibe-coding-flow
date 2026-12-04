@@ -27,8 +27,8 @@ giữa chừng. Dừng thì báo: đã xong gì · kẹt gì · khuyên chọn g
 | 12 | `flow-merge` | Bước 8–11 xanh: tự gộp, không hỏi [p126] | Đã gộp, đẩy lên và dọn | Theo skill |
 
 **Gom chuẩn bị (bước 4)** [qh5c]: soát một lượt mọi thứ việc này cần mà chưa có — công cụ đã cài và đăng nhập (`cli-check.mjs`), khoá
-trong kho khoá (`khoa.mjs`, chỉ kiểm có/không, không đọc giá trị), skill/MCP thư viện (`skills-check.mjs`), quyền repo, dịch vụ ngoài,
-dữ liệu thử. Liệt kê CHỈ thứ thiếu thật, mỗi dòng: là gì · vì sao cần · user làm gì (đúng lệnh đăng nhập, hoặc "dán khoá vào kho khoá") ·
+(`khoa.mjs ds`: tên trong VaultDock, máy chưa có VaultDock thì kho-khoá; chỉ kiểm có/không, không đọc giá trị), skill/MCP thư viện (`skills-check.mjs`), quyền repo, dịch vụ ngoài,
+dữ liệu thử. Liệt kê CHỈ thứ thiếu thật, mỗi dòng: là gì · vì sao cần · user làm gì (đúng lệnh đăng nhập, hoặc "dán khoá vào hộp VaultDock" khi AI gọi `hub__request_secret`) ·
 AI kiểm lại bằng gì. Lựa chọn đổi lại được thì tự đặt mặc định, không hỏi. User bỏ qua mục nào ⇒ ghi vào `progress.md` kèm hậu quả.
 
 **Tự dọn** [064z] [12e1]: mọi thứ chính mình mở (máy chủ chạy thử, tiến trình nền, phiên AI phụ, worktree làn, MỘT thư mục tạm của việc)

@@ -8,8 +8,8 @@ Google/Apple/Microsoft) đổi theo thời gian ⇒ tra tài liệu chính hãng
 
 - **ID cố định.** Chrome sinh ID từ khoá công khai; không cố định thì bản chạy thử và bản trên Chrome Web Store mang hai ID khác nhau
   ⇒ đăng nhập Google, máy chủ, trang web đã ghi nhận ID cũ sẽ từ chối bản thật. Cách: theo hướng dẫn "giữ ID extension cố định" của
-  Chrome (lấy khoá công khai từ trang quản lý Web Store, đưa vào `key` của manifest cho bản chạy thử). Khoá riêng nếu có ⇒ kho khoá,
-  không vào git. Mọi chỗ cần ID (địa chỉ chuyển về sau đăng nhập, danh sách được phép gọi của máy chủ) dùng ID này. Kiểm: nạp bản chạy
+  Chrome (lấy khoá công khai từ trang quản lý Web Store, đưa vào `key` của manifest cho bản chạy thử). Khoá riêng nếu có ⇒ VaultDock (máy
+  chưa có thì kho khoá `khoa.mjs luu`), không vào git. Mọi chỗ cần ID (địa chỉ chuyển về sau đăng nhập, danh sách được phép gọi của máy chủ) dùng ID này. Kiểm: nạp bản chạy
   thử, ID khớp ID ghi trong `AI_RULES.md`.
 - **Danh sách quyền.** Bản đã phát hành mà xin thêm quyền ⇒ Chrome tắt extension tới khi từng người dùng bấm đồng ý lại, nhiều người
   bỏ luôn. Mẫu đã không xin quyền nào; khi tính năng cần quyền ⇒ cân nhắc từ sớm, quyền chỉ dùng thỉnh thoảng thì xin lúc cần
