@@ -64,7 +64,8 @@ Win10 = winlap, Win11 = winlap2). Phiên đang chạy trên máy phụ cũng gia
 
 ## Cho user xem
 
-- Hỏi "giao diện đã ổn chưa?" ⇒ `preview_open` tới địa chỉ dev server, `preview_resize` 3 cỡ, `preview_snapshot`; xong đóng tab mình mở.
+- Hỏi "giao diện đã ổn chưa?" ⇒ `preview_open` với `target: {kind: "environment-port", port: <cổng dev server>}` (không dùng
+  `url` localhost: T3 tự chuyển cổng nên user mở T3 ở máy khác vẫn xem và bấm được), `preview_resize` 3 cỡ, `preview_snapshot`; xong đóng tab mình mở.
   Luôn kèm link xem từ xa (Tailscale + Cloudflare dự phòng) như `flow-paseo` mục "Link xem từ xa" (`xem-xa.mjs`) — user duyệt
   bằng máy khác, localhost của máy chính họ không mở được.
 - Số liệu có xu hướng, so sánh ⇒ biểu đồ qua `html_preview` rồi `html_render`.
