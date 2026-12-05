@@ -27,6 +27,11 @@ Google/Apple/Microsoft) đổi theo thời gian ⇒ tra tài liệu chính hãng
 - **Khoá ký bản cập nhật, có từ bản đầu tiên.** Bản đã cài chỉ tin bản mới ký bằng khoá nó biết. Bản đầu không có phần tự cập nhật,
   hoặc mất khoá ⇒ khách phải gỡ và cài lại bằng tay. Cách: tạo cặp khoá một lần; khoá công khai nhúng trong app; khoá riêng vào kho
   khoá và một bản sao lưu thứ hai; bản đầu đã có phần kiểm cập nhật (có thể chưa bật). Kiểm: bản thử nhận một gói ký sai ⇒ từ chối.
+- **Cửa sổ không "kéo dãn" khi vuốt.** macOS (WebKit) vuốt hai ngón quá mép ⇒ cả giao diện trôi theo tay, lộ nền trắng bên cạnh; lỗi
+  này lặp lại ở mọi app Wails/Tauri/Electron nếu quên. Ngay khi tạo, CSS gốc có:
+  `html, body, #root { height: 100%; overflow: hidden; overscroll-behavior: none; background: <token nền> }` và mọi vùng cuộn bên
+  trong (`overflow-y-auto`…) thêm `overscroll-behavior: none`; khung app dùng `h-screen` + vùng cuộn riêng, trang gốc không bao giờ cuộn.
+  Kiểm: trên Mac vuốt ngang/dọc quá mép ở mọi màn không lộ nền; không có Mac ⇒ đọc `getComputedStyle(html)` ra `none`/`hidden`.
 - **Số phiên bản dữ liệu.** File/cơ sở dữ liệu trên máy mang số phiên bản (SQLite `user_version`) để bản sau tự nâng cấp dữ liệu cũ.
 - Chữ ký số của hệ điều hành (chứng chỉ Windows, tài khoản Apple Developer) chưa cần lúc tạo; ghi vào lộ trình, cần trước khi phát
   hành rộng (không có thì máy khách hiện cảnh báo "không rõ nguồn gốc").

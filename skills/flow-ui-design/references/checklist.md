@@ -8,6 +8,10 @@ Dòng ⚙ do `ui-check` kiểm được khi dự án có `.claude/ui.json`; còn
 - Không phần tử che nhau; thanh cố định không che việc chính, kể cả khi bàn phím điện thoại mở.
 - Hộp thoại, danh sách thả xuống vừa màn và đóng được.
 - Chuỗi dài nhất (tên người, địa chỉ tiếng Việt, số tiền lớn) vẫn gọn.
+- App máy tính (Wails/Tauri/Electron): vuốt hai ngón quá mép trên Mac không làm cả cửa sổ trôi, lộ nền trắng — `html, body, #root`
+  `overflow: hidden` + `overscroll-behavior: none`, vùng cuộn trong cũng `overscroll-behavior: none` (cách làm: `flow-new-app`, `chot-tu-dau.md`).
+- Cột giá trị dạng ô (mã che, nhãn, trạng thái) trong bảng: các ô cùng rộng, icon trong ô thẳng hàng giữa các dòng (ô `w-full` + giới
+  hạn rộng, chữ tự cắt), không co theo độ dài nội dung.
 
 ## Dùng được
 
