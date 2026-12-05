@@ -163,3 +163,10 @@ test('nhac: hỏi duyệt giao diện chưa có link ⇒ chặn một lần; có
   assert.equal(nhac({ hook_event_name: 'PostToolUse' }, none), null)
   assert.equal(hoiDuyetUi('Bố cục này được chưa?\nOk.'), true)
 })
+
+test('hoiDuyetUi: kể lại câu hỏi trong ngoặc kép hay dấu code không tính là đang hỏi', async () => {
+  const { hoiDuyetUi } = await import('./xem-xa.mjs')
+  assert.equal(hoiDuyetUi('- Nếu AI hỏi "giao diện đã ổn chưa?" (trong hộp hỏi) mà quên tạo link, máy sẽ chặn.\nBạn muốn tôi làm thêm không?'), false)
+  assert.equal(hoiDuyetUi('Hook nhắc khi gặp `giao diện đã ổn chưa?` ở câu cuối.'), false)
+  assert.equal(hoiDuyetUi('Mở: https://x.ts.net\nGiao diện đã ổn chưa?'), true)
+})

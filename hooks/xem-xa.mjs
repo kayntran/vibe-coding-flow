@@ -316,7 +316,8 @@ function ds() {
 // Không khớp thì im lặng (không tốn token). Mỗi phiên chỉ nhắc một lần (app chỉ gửi ảnh như Electron hỏi lại là qua).
 const UI = /giao diện|bản xem thử|bản demo|bố cục|\bUI\b/i
 const CO_LINK = /\.ts\.net|trycloudflare\.com/i
-export const hoiDuyetUi = (text) => String(text ?? '').split(/(?<=[.!?\n])/).some((c) => UI.test(c) && c.trim().endsWith('?'))
+// câu trích trong ngoặc kép/dấu code (kể lại "giao diện đã ổn chưa?") không phải đang hỏi ⇒ bỏ trước khi xét
+export const hoiDuyetUi = (text) => String(text ?? '').replace(/```[\s\S]*?```|`[^`\n]*`|"[^"\n]*"|“[^”\n]*”/g, '…').split(/(?<=[.!?\n])/).some((c) => UI.test(c) && c.trim().endsWith('?'))
 export const NHAC = 'Hỏi duyệt giao diện mà chưa có link xem từ xa. Chạy `node ~/.claude/hooks/xem-xa.mjs mo <cổng dev server>` '
   + '(Wails thêm --khung RxC; app có dữ liệu thật thêm --khong-cf) rồi hỏi lại kèm link ts, cf dự phòng. '
   + 'App chỉ gửi ảnh (`xem-xa.mjs loai` ra `anh`) hoặc không có app chạy ⇒ hỏi lại như cũ, sẽ không bị nhắc nữa.'
