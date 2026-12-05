@@ -76,7 +76,8 @@ const TS_BIN = ['tailscale', 'C:\\Program Files\\Tailscale\\tailscale.exe', '/Ap
 let tsBin
 function tsRun(args) {
   for (const b of tsBin ? [tsBin] : TS_BIN) {
-    const r = spawnSync(b, args, { encoding: 'utf8', windowsHide: true, timeout: 20000 })
+    // 8 giây: Tailscale.app trên Mac gọi ngoài phiên đồ hoạ (vd qua SSH) treo hẳn ⇒ bỏ sớm, dùng Cloudflare
+    const r = spawnSync(b, args, { encoding: 'utf8', windowsHide: true, timeout: 8000 })
     if (r.error) continue
     tsBin = b
     return r
