@@ -177,6 +177,9 @@ function entries(kitRoot, codex) {
     ['Stop', undefined, cmd('flow-dispatch.mjs', 'stop', 15)],
     // Tin có khoá hoặc nhắc tới khoá ⇒ nhắc AI không in giá trị khoá (chốt i0gg, như AgentKit: không che, không chặn). Claude lẫn Codex.
     ['UserPromptSubmit', undefined, cmd('khoa.mjs', 'prompt', 10)],
+    // Hỏi duyệt giao diện mà chưa có link xem từ xa ⇒ chặn một lần, nhắc chạy xem-xa.mjs mo (chốt g83i). Codex không có AskUserQuestion: chỉ Stop.
+    ...(codex ? [] : [['PreToolUse', '^AskUserQuestion$', cmd('xem-xa.mjs', 'nhac', 5)]]),
+    ['Stop', undefined, cmd('xem-xa.mjs', 'nhac', 5)],
   ]
 }
 

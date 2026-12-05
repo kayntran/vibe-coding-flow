@@ -310,6 +310,38 @@ function ds() {
     .map((s) => (alive(s.pid) ? s : (tat(s.cong), null))).filter(Boolean)
 }
 
+// ---------- hook nhắc (chốt g83i) ----------
+// PreToolUse AskUserQuestion + Stop: AI hỏi duyệt giao diện mà chưa có link xem từ xa ⇒ chặn một lần, nhắc chạy `mo`.
+// Không khớp thì im lặng (không tốn token). Mỗi phiên chỉ nhắc một lần (app chỉ gửi ảnh như Electron hỏi lại là qua).
+const UI = /giao diện|bản xem thử|bản demo|bố cục|\bUI\b/i
+const CO_LINK = /\.ts\.net|trycloudflare\.com/i
+export const hoiDuyetUi = (text) => String(text ?? '').split(/(?<=[.!?\n])/).some((c) => UI.test(c) && c.trim().endsWith('?'))
+export const NHAC = 'Hỏi duyệt giao diện mà chưa có link xem từ xa. Chạy `node ~/.claude/hooks/xem-xa.mjs mo <cổng dev server>` '
+  + '(Wails thêm --khung RxC; app có dữ liệu thật thêm --khong-cf) rồi hỏi lại kèm link ts, cf dự phòng. '
+  + 'App chỉ gửi ảnh (`xem-xa.mjs loai` ra `anh`) hoặc không có app chạy ⇒ hỏi lại như cũ, sẽ không bị nhắc nữa.'
+
+export function nhac(input, { coLinkMo = () => ds().length > 0, daNhac = () => false } = {}) {
+  const ev = input?.hook_event_name
+  let text
+  if (ev === 'PreToolUse') text = (input.tool_input?.questions ?? []).map((q) => { const t = String(q?.question ?? '').trim(); return t.endsWith('?') ? t : `${t}?` }).join('\n')
+  else if (ev === 'Stop') { if (input.stop_hook_active) return null; text = input.last_assistant_message }
+  else return null
+  if (!hoiDuyetUi(text) || CO_LINK.test(text) || daNhac() || coLinkMo()) return null
+  return ev === 'PreToolUse'
+    ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: NHAC } }
+    : { decision: 'block', reason: NHAC }
+}
+
+function hookNhac() {
+  let input = {}
+  try { input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}') } catch { return }
+  const mark = path.join(stateDir(), 'nhac', String(input.session_id || 'x').replace(/[^\w-]/g, '_'))
+  const r = nhac(input, { daNhac: () => fs.existsSync(mark) })
+  if (!r) return
+  try { fs.mkdirSync(path.dirname(mark), { recursive: true }); fs.writeFileSync(mark, new Date().toISOString(), { flag: 'wx' }) } catch { return } // phiên song song: chỉ một bên nhắc
+  console.log(JSON.stringify(r))
+}
+
 export function out(s) {
   const ts = tsOk(s) ? `${s.ts}/__xem` : null
   const cf = s.url && s.san ? `${s.url}/__xem` : null
@@ -332,6 +364,7 @@ async function main(argv) {
     case 'tat':
       if (a1 === '--het') { const n = ds().filter((s) => tat(s.cong)).length; console.log(`đã tắt ${n} link`); return }
       needPort(); console.log(tat(cong) ? 'đã tắt' : 'không có link nào cho cổng này'); return
+    case 'nhac': hookNhac(); return
     case 'ds': for (const s of ds()) console.log(JSON.stringify(out(s))); return
     default: throw new Error('lệnh: loai | mo <cổng> [--khung RxC] [--khong-cf] | tat <cổng>|--het | ds')
   }

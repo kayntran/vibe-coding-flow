@@ -143,3 +143,23 @@ test('out: link chính là Tailscale, Cloudflare làm dự phòng, ghi lý do kh
   assert.equal(tsOnly.cf, null)
   assert.equal(tsOnly.loi, undefined)
 })
+
+test('nhac: hỏi duyệt giao diện chưa có link ⇒ chặn một lần; có link, câu khác, đã nhắc ⇒ im lặng', async () => {
+  const { nhac, hoiDuyetUi } = await import('./xem-xa.mjs')
+  const none = { coLinkMo: () => false, daNhac: () => false }
+  const ask = (question) => ({ hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', tool_input: { questions: [{ question }] } })
+  const deny = nhac(ask('Giao diện đã ổn chưa?'), none)
+  assert.equal(deny.hookSpecificOutput.permissionDecision, 'deny')
+  assert.match(deny.hookSpecificOutput.permissionDecisionReason, /xem-xa\.mjs mo/)
+  assert.equal(nhac(ask('Chọn bản xem thử nào'), none).hookSpecificOutput.permissionDecision, 'deny') // câu hỏi trong hộp hỏi thiếu dấu ? vẫn tính
+  assert.equal(nhac(ask('Bấm Lưu lúc mất mạng thì nên báo gì?'), none), null)
+  assert.equal(nhac(ask('Giao diện đã ổn chưa?'), { ...none, coLinkMo: () => true }), null)
+  assert.equal(nhac(ask('Giao diện đã ổn chưa?'), { ...none, daNhac: () => true }), null)
+  const stop = (m, extra = {}) => ({ hook_event_name: 'Stop', last_assistant_message: m, ...extra })
+  assert.equal(nhac(stop('Đã dựng xong. Giao diện đã ổn chưa?'), none).decision, 'block')
+  assert.equal(nhac(stop('Giao diện đã ổn chưa? Mở: https://pc.t.ts.net:15173/__xem'), none), null)
+  assert.equal(nhac(stop('Đã sửa giao diện nút Lưu. Còn gì cần bạn làm: không.'), none), null) // báo cáo, không phải câu hỏi
+  assert.equal(nhac(stop('Giao diện đã ổn chưa?', { stop_hook_active: true }), none), null)
+  assert.equal(nhac({ hook_event_name: 'PostToolUse' }, none), null)
+  assert.equal(hoiDuyetUi('Bố cục này được chưa?\nOk.'), true)
+})

@@ -198,7 +198,7 @@ test('TOML: parser độc lập Python stdlib tomllib đọc toàn bộ bản xu
   assert.ok(!Object.hasOwn(parsed.at(-1), 'model'))
 })
 
-test('Claude hooks: đủ 12 command/event/timeout (không còn hook chặn sửa thẳng thư mục chính, chốt 2026-11-08)', () => {
+test('Claude hooks: đủ 14 command/event/timeout (không còn hook chặn sửa thẳng thư mục chính, chốt 2026-11-08)', () => {
   // Bộ hook của install.mjs bản v6 (đã chạy thật) trừ hook edit đã gỡ + nhắc sổ lúc commit. Installer v7 lấy hook từ chính claudeHooks
   // (một nguồn, ADR-0003), nên mốc đối chiếu ghi thẳng ở đây; đổi hook thì sửa cả hai có chủ đích.
   const baseline = [
@@ -214,6 +214,8 @@ test('Claude hooks: đủ 12 command/event/timeout (không còn hook chặn sử
     ['PreToolUse', '"Bash"', 'flow-dispatch.mjs commit', 15], // sau audit 2026-10-13: nhắc sổ tiến độ lúc git commit
     ['Stop', 'undefined', 'flow-dispatch.mjs stop', 15],
     ['UserPromptSubmit', 'undefined', 'khoa.mjs prompt', 10], // nhắc không in khoá (chốt i0gg)
+    ['PreToolUse', '"AskUserQuestion"', 'xem-xa.mjs nhac', 5], // hỏi duyệt giao diện chưa có link xem từ xa (chốt g83i)
+    ['Stop', 'undefined', 'xem-xa.mjs nhac', 5],
   ].map(([e, m, s, t]) => [null, e, m, s, String(t)])
   const entries = claudeHooks('/tmp/kit with spaces')
   assert.equal(entries.length, baseline.length)
@@ -247,7 +249,7 @@ test('Codex hooks: hooks.json đúng nhóm event/handler và giữ các hook dù
   const out = codexHooksJson('/tmp/kit')
   assert.ok(out.description.includes(banner))
   assert.deepEqual(Object.keys(out.hooks).sort(), ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop', 'SubagentStop', 'SessionStart'].sort())
-  assert.equal(Object.values(out.hooks).flat().length, 12) // + khoa.mjs prompt, + paseo.mjs tach, tach-minh (chốt goky)
+  assert.equal(Object.values(out.hooks).flat().length, 13) // + khoa.mjs prompt, + paseo.mjs tach, tach-minh (chốt goky), + xem-xa.mjs nhac (Stop, chốt g83i)
   for (const [event, groups] of Object.entries(out.hooks)) for (const group of groups) {
     assert.equal(group.hooks.length, 1)
     if (['Stop', 'SubagentStop', 'SessionStart', 'UserPromptSubmit'].includes(event)) assert.ok(!Object.hasOwn(group, 'matcher'))
@@ -266,7 +268,7 @@ test('Codex hooks: apply_patch không qua cổng nào; Bash/spawn_agent đúng c
   assert.deepEqual(match('Bash'), ['flow-gate.mjs bash', 'flow-dispatch.mjs commit'])
   for (const tool of ['Agent', 'spawn_agent', 'collaborationspawn_agent']) assert.deepEqual(match(tool), ['flow-dispatch.mjs agent'])
   assert.deepEqual(match('mcp__server__spawn_agent'), [])
-  assert.deepEqual(hooks.Stop.map((g) => commandParts(g.hooks[0].command)), ['flow-gate.mjs stop', 'flow-dispatch.mjs stop'])
+  assert.deepEqual(hooks.Stop.map((g) => commandParts(g.hooks[0].command)), ['flow-gate.mjs stop', 'flow-dispatch.mjs stop', 'xem-xa.mjs nhac'])
   assert.equal(commandParts(hooks.SessionStart[0].hooks[0].command), 'session-start.mjs')
   assert.equal(commandParts(hooks.SubagentStop[0].hooks[0].command), 'flow-gate.mjs subagent-stop')
 })
