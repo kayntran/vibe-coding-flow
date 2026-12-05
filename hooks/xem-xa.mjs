@@ -103,7 +103,7 @@ export function tsPortFor(cong, serveCfg) {
 const tsOff = (p) => { if (p) tsRun(['serve', `--https=${p}`, 'off']) }
 
 // gọi thử link một lần: lần đầu Tailscale phải xin chứng chỉ (vài giây) ⇒ user mở là chạy ngay
-async function warm(url, ms = 30000) {
+async function warm(url, ms = 50000) { // máy chưa từng xin chứng chỉ: lần đầu có thể >30 giây
   const end = Date.now() + ms
   while (Date.now() < end) {
     try { const r = await fetch(url, { signal: AbortSignal.timeout(10000) }); if (r.status < 500) return true } catch {}
