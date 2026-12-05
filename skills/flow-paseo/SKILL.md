@@ -45,17 +45,21 @@ trên máy user đang cầm.
 
 ### Link xem từ xa — luôn gửi kèm [0rcv] [3ras]
 
-User hay duyệt từ điện thoại/máy khác; trình duyệt Paseo ở máy chính nên ở xa chỉ thấy ảnh. Mỗi lần hỏi duyệt giao diện:
+User duyệt từ nhiều máy (Win, MacBook Air, iPhone — cùng mạng Tailscale); trình duyệt Paseo ở máy chính nên ở xa chỉ thấy ảnh.
+Mỗi lần hỏi duyệt giao diện, không cần user xin:
 
 1. `node ~/.claude/hooks/xem-xa.mjs loai <thư mục app>`:
    - `web` ⇒ `node ~/.claude/hooks/xem-xa.mjs mo <cổng dev server>`.
    - `wails` ⇒ chạy `wails dev`, lấy cổng xem bằng trình duyệt trong dòng "To develop in the browser … http://localhost:<cổng>"
      (mặc định 34115). Cỡ cửa sổ lấy `Width`/`Height` trong `main.go` ⇒ `mo <cổng> --khung <W>x<H>`.
    - `anh` (Electron, Tauri, app không làm bằng web) ⇒ không mở link, chỉ gửi ảnh chụp cửa sổ app thật. User đã chọn vậy.
-2. Lệnh in JSON. Gửi user trường `xem`, là khung xem có 3 nút Điện thoại · Máy tính bảng · Máy tính, kèm ảnh chụp như trên. Một dòng:
-   "Mở bằng điện thoại: <xem> — bấm Máy tính để xem bản máy tính, xoay ngang cho rõ."
+2. Lệnh mở cùng lúc link Tailscale (`ts`, chỉ máy của user vào được) và link Cloudflare dự phòng (`cf`), in JSON. Gửi cả hai,
+   kèm ảnh chụp như trên — mỗi link là khung xem 3 nút Điện thoại · Máy tính bảng · Máy tính:
+   "Mở trên máy nào cũng được: <ts> — không vào được thì dùng: <cf>"
+   Chỉ có một link ⇒ gửi link đó; có trường `loi` ⇒ kể một câu đời thường link kia hỏng vì sao (vd Tailscale máy chính đang tắt).
 3. User gật, hoặc chuyển sang việc khác ⇒ `xem-xa.mjs tat <cổng>`. Link tự tắt sau 2 giờ; cần lâu hơn thì mở lại (link mới).
 
 Nói trước khi gửi link nếu gặp: đăng nhập Google/OAuth (địa chỉ quay về là localhost nên không chạy qua link), trang dùng SSE (link
-ngẫu nhiên không hỗ trợ), app có dữ liệu thật (ai có link là xem được ⇒ hỏi user trước khi mở). Lệnh lỗi "chưa có cloudflared" ⇒
+ngẫu nhiên không hỗ trợ), app có dữ liệu thật (ai có link Cloudflare là xem được ⇒ mở bằng `mo <cổng> --khong-cf`, chỉ Tailscale; user gật mới mở cả
+Cloudflare). Lệnh lỗi "chưa có cloudflared" ⇒
 đưa user đúng lệnh cài lệnh đó in ra.

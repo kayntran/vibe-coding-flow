@@ -65,7 +65,8 @@ Win10 = winlap, Win11 = winlap2). Phiên đang chạy trên máy phụ cũng gia
 ## Cho user xem
 
 - Hỏi "giao diện đã ổn chưa?" ⇒ `preview_open` tới địa chỉ dev server, `preview_resize` 3 cỡ, `preview_snapshot`; xong đóng tab mình mở.
-  User duyệt từ xa ⇒ kèm link xem từ xa như `flow-paseo` mục "Link xem từ xa" (`xem-xa.mjs`).
+  Luôn kèm link xem từ xa (Tailscale + Cloudflare dự phòng) như `flow-paseo` mục "Link xem từ xa" (`xem-xa.mjs`) — user duyệt
+  bằng máy khác, localhost của máy chính họ không mở được.
 - Số liệu có xu hướng, so sánh ⇒ biểu đồ qua `html_preview` rồi `html_render`.
 - Thứ user phải đọc trọn giữa lượt (bản nháp, câu hỏi dẫn tới) ⇒ `send_to_user`.
 

@@ -114,3 +114,32 @@ test('app chỉ nghe IPv6 (::1) vẫn chuyển được', async (t) => {
   t.after(() => { proxy.closeAllConnections(); proxy.close(); app.closeAllConnections(); app.close() })
   assert.equal(await (await fetch(`http://127.0.0.1:${proxy.address().port}/`)).text(), 'v6')
 })
+
+test('tsFromStatus: chỉ dùng Tailscale khi đang chạy và có chứng chỉ HTTPS', async () => {
+  const { tsFromStatus } = await import('./xem-xa.mjs')
+  assert.equal(tsFromStatus({ BackendState: 'Running', Self: { Online: true }, CertDomains: ['pc.t.ts.net'] }), 'pc.t.ts.net')
+  assert.equal(tsFromStatus({ BackendState: 'Stopped', Self: { Online: true }, CertDomains: ['pc.t.ts.net'] }), null)
+  assert.equal(tsFromStatus({ BackendState: 'Running', Self: { Online: true } }), null)
+  assert.equal(tsFromStatus({ BackendState: 'Running', Self: { Online: false }, CertDomains: ['x'] }), null)
+  assert.equal(tsFromStatus(null), null)
+})
+
+test('tsPortFor: cổng app + 10000, né cổng đã có trong tailscale serve', async () => {
+  const { tsPortFor } = await import('./xem-xa.mjs')
+  assert.equal(tsPortFor(5173, { TCP: { 443: {} } }), 15173)
+  assert.equal(tsPortFor(5173, { TCP: { 15173: {} } }), 15174)
+  assert.equal(tsPortFor(60000, null), 50000)
+})
+
+test('out: link chính là Tailscale, Cloudflare làm dự phòng, ghi lý do khi thiếu', async () => {
+  const { out } = await import('./xem-xa.mjs')
+  const both = out({ cong: 5173, het: 'h', ts: 'https://pc.t.ts.net:15173', tsSan: true, url: 'https://a.trycloudflare.com', san: true, cfTry: true })
+  assert.deepEqual(both, { xem: 'https://pc.t.ts.net:15173/__xem', ts: 'https://pc.t.ts.net:15173/__xem', cf: 'https://a.trycloudflare.com/__xem', cong: 5173, het: 'h' })
+  const cfOnly = out({ cong: 1, het: 'h', tsLoi: 'Tailscale chưa chạy', url: 'https://a.trycloudflare.com', san: true, cfTry: true })
+  assert.equal(cfOnly.xem, 'https://a.trycloudflare.com/__xem')
+  assert.equal(cfOnly.ts, null)
+  assert.match(cfOnly.loi, /Tailscale/)
+  const tsOnly = out({ cong: 1, het: 'h', ts: 'https://pc.t.ts.net:10001', tsSan: true, cfTry: false })
+  assert.equal(tsOnly.cf, null)
+  assert.equal(tsOnly.loi, undefined)
+})

@@ -55,7 +55,7 @@ Lấy cổng riêng: `node ~/.claude/hooks/wt-env.mjs alloc <worktree>`. Mở t�
 Chạy app, mở cho user xem. Trong chat nêu một dòng cho mỗi bản, rồi hỏi bằng AskUserQuestion: chọn bản nào, cần sửa gì. Mỗi lựa
 chọn kèm phần đánh đổi. Được phép ghép ("bố cục bản 2, danh sách bản 4"). Sửa theo lời tới khi user gật.
 
-Đang trong Paseo ⇒ gửi kèm link xem từ xa theo `flow-paseo` mục "Link xem từ xa" (thanh chuyển bản vẫn bấm được qua link; trên
+Luôn gửi kèm link xem từ xa (Tailscale + Cloudflare dự phòng) theo `flow-paseo` mục "Link xem từ xa" (thanh chuyển bản vẫn bấm được qua link; trên
 điện thoại không có phím ←/→ nên thanh chuyển phải có nút bấm). Tắt link khi user đã chọn xong. Đang trong T3 Code ⇒ mở app trong
 khung xem của T3 kèm link xem từ xa như trên (skill `flow-t3`).
 Không mở được trên máy (máy ảo, app desktop không phải Wails): gửi ảnh chụp từng bản ở từng cỡ.
