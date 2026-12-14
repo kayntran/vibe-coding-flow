@@ -141,7 +141,9 @@ function collect() {
   // tử ≤1px (sr-only, ô tick ẩn để vẽ ô tick riêng). <select> không vào danh sách con trỏ: luật native-select đã bắt nó.
   const hiddenFromUser = (el) => { for (let p = el; p; p = p.parentElement) if (attr(p, 'aria-hidden') === 'true') return true; return false }
   const tiny = (el) => { const r = box(el); return r.width <= 1 || r.height <= 1 }
-  const disabled = (el) => el.disabled === true || el.getAttribute('disabled') !== null || attr(el, 'aria-disabled') === 'true' || el.getAttribute('data-disabled') !== null
+  // Không rê vào được (menu đóng bằng opacity-0 + pointer-events-none, link tắt bằng pointer-events-none) ⇒ con trỏ không hiện, bỏ qua.
+  const unhoverable = (el) => { const s = getComputedStyle(el); return s.pointerEvents === 'none' || s.opacity === '0' }
+  const disabled = (el) => el.disabled === true || el.getAttribute('disabled') !== null || attr(el, 'aria-disabled') === 'true' || (el.getAttribute('data-disabled') !== null && attr(el, 'data-disabled') !== 'false')
   const shortName = (el) => (attr(el, 'aria-label') || String(el.textContent || '').replace(/\s+/g, ' ').trim() || attr(el, 'title') || attr(el, 'value') || attr(el, 'name')).slice(0, 60)
   const CLICKABLE = 'button,[role="button"],a[href],summary,input[type="submit"],input[type="button"],input[type="reset"],input[type="checkbox"],input[type="radio"],input[type="file"],[role="tab"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="option"],[role="switch"],[role="checkbox"],[role="radio"],[role="combobox"]'
   const clickables = []
@@ -151,13 +153,13 @@ function collect() {
     seen.add(el)
     const tag = el.tagName.toLowerCase()
     if (tag === 'select' || (tag === 'input' && attr(el, 'role') === 'combobox')) continue // ô gõ chữ có gợi ý: con trỏ gõ chữ là đúng
-    if (!shown(el) || !onScreen(el) || tiny(el) || hiddenFromUser(el) || disabled(el)) continue
+    if (!shown(el) || !onScreen(el) || tiny(el) || hiddenFromUser(el) || unhoverable(el) || disabled(el)) continue
     const label = shortName(el)
     clickables.push({ label, link: tag === 'a', cursor: getComputedStyle(el).cursor ?? null, hint: `${label ? `"${label}" ` : ''}${hintOf(el)}`.slice(0, 160) })
   }
   const selects = []
   for (const el of Array.from(document.querySelectorAll('select'))) {
-    if (!shown(el) || !onScreen(el) || tiny(el) || hiddenFromUser(el)) continue
+    if (!shown(el) || !onScreen(el) || tiny(el) || hiddenFromUser(el) || unhoverable(el)) continue
     const byFor = attr(el, 'id') ? Array.from(document.querySelectorAll('label')).find((l) => attr(l, 'for') === attr(el, 'id')) : null
     const label = (attr(el, 'aria-label') || (byFor ? String(byFor.textContent || '').replace(/\s+/g, ' ').trim() : '') || attr(el, 'name') || attr(el, 'id')).slice(0, 60)
     selects.push({ label, hint: hintOf(el) })
@@ -246,11 +248,10 @@ export function audit(snapshot, opts = {}) {
   }
 
   // Con trỏ: mọi chỗ bấm được thiếu bàn tay gom chung MỘT khoá mỗi màn/khổ (thường do thiếu CSS nền, sửa một chỗ là hết), kèm tối đa 3 ví dụ.
-  // Link a[href] để "auto" vẫn ra bàn tay (trình duyệt tự đổi) nên được.
   for (const c of Array.isArray(snapshot?.clickables) ? snapshot.clickables : []) {
     if (c?.cursor == null) continue
     const cur = clean(c.cursor).toLowerCase()
-    if (cur === 'pointer' || (c.link === true && cur === 'auto')) continue
+    if (cur === 'pointer') continue
     add('cursor-pointer', '', 'Có chỗ bấm được mà rê chuột vào con trỏ không thành bàn tay — người dùng không biết đó là chỗ bấm.',
       'Đặt cursor: pointer cho MỌI thứ bấm được ở CSS nền của app (nút, link, tab, mục menu, ô tick…; mẫu: src/shared/ui/interactive.css của kit), đang tắt thì cursor: not-allowed; lớp cursor-default của shadcn ở mục bấm được đổi thành cursor-pointer. Không thêm lẻ từng nút.',
       'error', clean(c.hint).slice(0, 160))

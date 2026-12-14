@@ -357,8 +357,9 @@ describe('collectScript (chạy trong vm với DOM giả)', () => {
 // ---------- luật chung: con trỏ bàn tay + ô chọn theo giao diện app ----------
 describe('cursor-pointer và native-select', () => {
   const click = (cursor, o = {}) => ({ label: 'Lưu', link: false, cursor, hint: '"Lưu" <button>', ...o })
-  test('chỗ bấm được có bàn tay ⇒ không lỗi; link để auto (trình duyệt tự ra bàn tay) cũng được', () => {
-    assert.deepEqual(audit(snap([], { clickables: [click('pointer'), click('auto', { link: true }), click('POINTER')] })), [])
+  test('chỗ bấm được có bàn tay ⇒ không lỗi; link bị đè thành auto ⇒ lỗi (trình duyệt chỉ ra bàn tay nhờ cursor: pointer của chính nó)', () => {
+    assert.deepEqual(audit(snap([], { clickables: [click('pointer'), click('POINTER', { link: true })] })), [])
+    assert.deepEqual(rules(audit(snap([], { clickables: [click('auto', { link: true })] }))), ['cursor-pointer'])
   })
   test('mũi tên / auto ở nút ⇒ lỗi chặn; nhiều chỗ gom một khoá (sửa một chỗ CSS nền là hết), kèm ví dụ chỗ nào', () => {
     const f = audit(snap([], { clickables: [click('default'), click('auto', { hint: '"Tab 1" <div>' }), click('text')] }))
@@ -392,6 +393,9 @@ describe('cursor-pointer và native-select', () => {
       node('input', { type: 'checkbox' }, [], { box: SR_ONLY, style: D }),
       node('button', { disabled: '' }, [tx('Tắt')], { style: D }),
       node('div', { role: 'option', 'aria-disabled': 'true' }, [tx('Hết')], { style: D }),
+      node('div', { role: 'menuitem' }, [tx('Menu đóng')], { style: { ...D, opacity: '0', pointerEvents: 'none' } }),
+      node('a', { href: '/tat' }, [tx('Link tắt')], { style: { ...D, pointerEvents: 'none' } }),
+      node('button', { 'data-disabled': 'false' }, [tx('Bật')], { style: D }),
       node('input', { role: 'combobox', 'aria-label': 'Tìm' }, [], { style: { cursor: 'text' } }),
       node('div', { 'aria-hidden': 'true' }, [node('select', { name: 'an' }, [], { style: D })]),
       node('label', { for: 'tinh' }, [tx('Tỉnh')]),
@@ -399,9 +403,9 @@ describe('cursor-pointer và native-select', () => {
       node('select', { name: 'quan' }, [], { box: HIDDEN }),
     ])
     const s = collect(body)
-    assert.deepEqual(JSON.parse(JSON.stringify(s.clickables.map((c) => [c.label, c.link, c.cursor]))), [['Lưu', false, 'pointer'], ['Tab 1', false, 'default'], ['Xem', true, 'auto'], ['Chọn', false, 'default']])
+    assert.deepEqual(JSON.parse(JSON.stringify(s.clickables.map((c) => [c.label, c.link, c.cursor]))), [['Lưu', false, 'pointer'], ['Tab 1', false, 'default'], ['Xem', true, 'auto'], ['Chọn', false, 'default'], ['Bật', false, 'default']])
     assert.deepEqual([...s.selects.map((x) => x.label)], ['Tỉnh'])
     const f = audit(s)
-    assert.deepEqual(rules(f).sort(), ['cursor-pointer', 'cursor-pointer', 'native-select'])
+    assert.deepEqual(rules(f).sort(), ['cursor-pointer', 'cursor-pointer', 'cursor-pointer', 'cursor-pointer', 'native-select'])
   })
 })

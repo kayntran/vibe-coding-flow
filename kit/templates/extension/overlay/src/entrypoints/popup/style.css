@@ -61,7 +61,8 @@ button {
     [role='checkbox'],
     [role='radio'],
     [role='combobox']
-  ):is(:disabled, [aria-disabled='true'], [data-disabled]) {
+  ):is(:disabled, [aria-disabled='true'], [data-disabled]:not([data-disabled='false'])),
+label:has(input:is([type='checkbox'], [type='radio']):disabled) {
   cursor: not-allowed;
 }
 
