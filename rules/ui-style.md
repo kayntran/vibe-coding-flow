@@ -15,6 +15,11 @@ AI hay thêm chữ giải thích khắp nơi ⇒ app rối. Mặc định ngư�
 - **Chỗ duy nhất được giải thích là màn hình trống** (chưa có dữ liệu): một câu + một nút làm bước đầu tiên.
 - **Phản hồi bằng trạng thái**, không bằng thông báo chữ: nút đổi trạng thái, mục mới hiện ra, chỗ vừa lưu sáng lên.
 - **Lỗi một dòng, ngay cạnh chỗ sai:** sai gì + làm gì tiếp.
+- **Rê vào bấm được ⇒ con trỏ bàn tay** (nút, link, tab, mục menu, mục ô chọn, ô tick…); đang tắt ⇒ con trỏ cấm; thứ không bấm
+  được không mang bàn tay. Đặt một lần ở CSS nền của app (mẫu kit: `src/shared/ui/interactive.css`), không thêm lẻ từng nút; lớp
+  `cursor-default` shadcn đặt cho mục menu/ô chọn ⇒ đổi `cursor-pointer`.
+- **Ô chọn luôn theo giao diện app, không dùng ô mặc định của trình duyệt:** không `<select>` trần, không `NativeSelect`; dùng shadcn
+  `Select` hoặc MỘT thành phần Select chung của dự án (app không có shadcn thì dựng nó một lần, đủ bàn phím) cho mọi chỗ.
 - **Mọi chỉnh sửa giao diện đi qua token** (`flow-ui-design/references/tokens.md`): user bảo đổi màu, cỡ, khoảng cách ⇒ sửa
   token ở tầng phù hợp để mọi chỗ cùng loại đổi theo, không sửa riêng một chỗ. Chỉ một chỗ cần khác ⇒ thêm token thành phần hoặc
   biến thể, không gõ số rời. Không chắc user muốn đổi một chỗ hay mọi chỗ ⇒ hỏi.

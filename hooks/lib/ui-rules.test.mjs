@@ -252,7 +252,7 @@ describe('collectScript (chạy trong vm với DOM giả)', () => {
     assert.equal(typeof collectScript, 'string')
     assert.doesNotThrow(() => new vm.Script(collectScript))
     const s = collect(node('body', {}, []))
-    assert.deepEqual({ ...s, buttons: [...s.buttons] }, { route: '/don?a=1#x', viewport: 1280, dialogsOnLoad: 0, buttons: [] })
+    assert.deepEqual({ ...s, buttons: [...s.buttons], clickables: [...s.clickables], selects: [...s.selects] }, { route: '/don?a=1#x', viewport: 1280, dialogsOnLoad: 0, buttons: [], clickables: [], selects: [] })
   })
 
   test('chữ nhìn thấy / tên / icon-only / nút chính', () => {
@@ -351,5 +351,57 @@ describe('collectScript (chạy trong vm với DOM giả)', () => {
     const f = audit(s, { route: '/don' })
     assert.deepEqual(rules(f).sort(), ['dialog-on-load', 'icon-only', 'primary-many', 'primary-many'])
     assert.ok(f.every((x) => x.key.startsWith('/don|390|')))
+  })
+})
+
+// ---------- luật chung: con trỏ bàn tay + ô chọn theo giao diện app ----------
+describe('cursor-pointer và native-select', () => {
+  const click = (cursor, o = {}) => ({ label: 'Lưu', link: false, cursor, hint: '"Lưu" <button>', ...o })
+  test('chỗ bấm được có bàn tay ⇒ không lỗi; link để auto (trình duyệt tự ra bàn tay) cũng được', () => {
+    assert.deepEqual(audit(snap([], { clickables: [click('pointer'), click('auto', { link: true }), click('POINTER')] })), [])
+  })
+  test('mũi tên / auto ở nút ⇒ lỗi chặn; nhiều chỗ gom một khoá (sửa một chỗ CSS nền là hết), kèm ví dụ chỗ nào', () => {
+    const f = audit(snap([], { clickables: [click('default'), click('auto', { hint: '"Tab 1" <div>' }), click('text')] }))
+    assert.deepEqual(rules(f), ['cursor-pointer', 'cursor-pointer', 'cursor-pointer'])
+    assert.equal(new Set(f.map((x) => x.key)).size, 1)
+    assert.ok(f.every((x) => x.severity === 'error' && x.hint))
+    const { blocking } = overBaseline(f, null)
+    assert.equal(blocking.length, 1)
+    assert.equal(blocking[0].count, 3)
+    assert.deepEqual(blocking[0].hints, ['"Lưu" <button>', '"Tab 1" <div>'])
+  })
+  test('không đọc được con trỏ (môi trường không có CSS) ⇒ bỏ qua, không báo nhầm', () => {
+    assert.deepEqual(audit(snap([], { clickables: [click(null), click(undefined)] })), [])
+  })
+  test('ô chọn mặc định ⇒ lỗi chặn nêu tên; không tên thì kèm chỗ nào', () => {
+    const f = audit(snap([], { selects: [{ label: 'Tỉnh', hint: '<select>' }, { label: '', hint: '<select.x>' }] }))
+    assert.deepEqual(rules(f), ['native-select', 'native-select'])
+    assert.match(f[0].msg, /"Tỉnh"/)
+    assert.equal(f[0].hint, undefined)
+    assert.equal(f[1].hint, '<select.x>')
+    for (const x of f) assert.ok(RULES.includes(x.rule) && x.fix.length > 15)
+  })
+  test('collect: lấy chỗ bấm được đang bật + con trỏ; bỏ chỗ ẩn, sr-only, aria-hidden, đang tắt, ô gõ combobox; <select> vào danh sách ô chọn', () => {
+    const P = { cursor: 'pointer' }
+    const D = { cursor: 'default' }
+    const body = node('body', {}, [
+      node('button', {}, [tx('Lưu')], { style: P }),
+      node('div', { role: 'tab' }, [tx('Tab 1')], { style: D }),
+      node('a', { href: '/x' }, [tx('Xem')], { style: { cursor: 'auto' } }),
+      node('input', { type: 'checkbox', 'aria-label': 'Chọn' }, [], { style: D }),
+      node('input', { type: 'checkbox' }, [], { box: SR_ONLY, style: D }),
+      node('button', { disabled: '' }, [tx('Tắt')], { style: D }),
+      node('div', { role: 'option', 'aria-disabled': 'true' }, [tx('Hết')], { style: D }),
+      node('input', { role: 'combobox', 'aria-label': 'Tìm' }, [], { style: { cursor: 'text' } }),
+      node('div', { 'aria-hidden': 'true' }, [node('select', { name: 'an' }, [], { style: D })]),
+      node('label', { for: 'tinh' }, [tx('Tỉnh')]),
+      node('select', { id: 'tinh' }, [], { style: D }),
+      node('select', { name: 'quan' }, [], { box: HIDDEN }),
+    ])
+    const s = collect(body)
+    assert.deepEqual(JSON.parse(JSON.stringify(s.clickables.map((c) => [c.label, c.link, c.cursor]))), [['Lưu', false, 'pointer'], ['Tab 1', false, 'default'], ['Xem', true, 'auto'], ['Chọn', false, 'default']])
+    assert.deepEqual([...s.selects.map((x) => x.label)], ['Tỉnh'])
+    const f = audit(s)
+    assert.deepEqual(rules(f).sort(), ['cursor-pointer', 'cursor-pointer', 'native-select'])
   })
 })

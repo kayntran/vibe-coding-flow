@@ -823,6 +823,33 @@ test('ui-token chạy THẬT bằng ast-grep: bắt màu/cỡ gõ cứng (Tailwi
   assert.equal(hits.filter((h) => path.basename(h.file) === 'good.tsx').length, 0)
 })
 
+// Luật chung con trỏ bàn tay + ô chọn theo giao diện app: chạy chung lượt ui-token; cursor-default bắt CẢ components/ui (shadcn đặt ở đó),
+// native-select bỏ qua file gốc trong components/ui nhưng bắt chỗ app import NativeSelect.
+test('ui-native-select + ui-cursor-default chạy THẬT bằng ast-grep: fixture đỏ bị bắt đủ, xanh không; components/ui xử lý đúng', { skip: AST_GREP ? false : 'máy không có ast-grep/sg' }, () => {
+  const read = (id, f) => fs.readFileSync(path.join(RULES_DIR, 'ui', 'fixtures', id, f), 'utf8')
+  for (const id of ['ui-native-select', 'ui-cursor-default']) {
+    assert.deepEqual(fs.readdirSync(path.join(RULES_DIR, 'ui', 'fixtures', id)).sort(), ['bad.tsx', 'good.tsx'])
+    assert.deepEqual(yamlLiteProblems(fs.readFileSync(path.join(RULES_DIR, 'ui', 'rules', `${id}.yml`), 'utf8')), [])
+  }
+  const work = project({
+    'src/features/a/sel-bad.tsx': read('ui-native-select', 'bad.tsx'), 'src/features/a/sel-good.tsx': read('ui-native-select', 'good.tsx'),
+    'src/features/a/cur-bad.tsx': read('ui-cursor-default', 'bad.tsx'), 'src/features/a/cur-good.tsx': read('ui-cursor-default', 'good.tsx'),
+    'src/components/ui/native-select.tsx': 'export function NativeSelect() { return <select /> }\n',
+    'src/components/ui/dropdown-menu.tsx': "export const cls = 'relative flex cursor-default select-none'\n",
+  }, 'ui chung ')
+  const r = spawnSync(AST_GREP, ['scan', '--config', path.join(RULES_DIR, 'ui', 'sgconfig.yml').replace(/\\/g, '/'), '--json', '.'], { cwd: work, encoding: 'utf8', shell: IS_WIN && /\.(cmd|bat)$/i.test(AST_GREP) })
+  assert.ok(r.status === 0 || r.status === 1, `ast-grep lỗi (${r.status}): ${r.stderr}`)
+  let hits
+  try { hits = JSON.parse(r.stdout || '[]') } catch { hits = r.stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l)) }
+  const count = (rule, file) => hits.filter((h) => h.ruleId === rule && h.file.replace(/\\/g, '/').endsWith(file)).length
+  assert.equal(count('ui-native-select', 'sel-bad.tsx'), 3, '<select>, <select />, import NativeSelect')
+  assert.equal(count('ui-native-select', 'sel-good.tsx'), 0)
+  assert.equal(count('ui-cursor-default', 'cur-bad.tsx'), 2)
+  assert.equal(count('ui-cursor-default', 'cur-good.tsx'), 0)
+  assert.equal(count('ui-native-select', 'components/ui/native-select.tsx'), 0, 'file gốc shadcn không bị bắt')
+  assert.equal(count('ui-cursor-default', 'components/ui/dropdown-menu.tsx'), 1, 'cursor-default của shadcn bị bắt')
+})
+
 // Thành phần shadcn (components/ui) viết theo thiết kế riêng nên luật ui-token bỏ qua — nhưng CHỈ luật đó. Cách cũ (file .ignore trong mẫu app) làm ast-grep
 // bỏ thư mục khỏi cả lượt SAST bắt buộc ⇒ dangerouslySetInnerHTML/eval đặt ở đó lọt qua quét bảo mật.
 test('ui-token bỏ qua components/ui bằng `ignores` của chính luật; luật SAST và sgconfig SAST không bỏ qua thư mục đó', () => {

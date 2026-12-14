@@ -39,6 +39,9 @@ Dòng ⚙ do `ui-check` kiểm được khi dự án có `.claude/ui.json`; còn
   `ui-token` của `flow-check` nhắc.
 - Màn chỉ dùng token tầng vai trò hoặc thành phần, không dùng thẳng giá trị gốc (tầng 1 của bộ token 3 tầng).
 - Thành phần bấm được thấy rõ đủ 6 trạng thái: mặc định, hover, nhấn, focus (Tab), tắt, đang chọn.
+- ⚙ Rê vào chỗ bấm được (nút, link, tab, mục menu, mục ô chọn, ô tick) ⇒ con trỏ bàn tay; đang tắt ⇒ con trỏ cấm. Đặt ở CSS nền, mục
+  menu/ô chọn của shadcn đổi `cursor-default` ⇒ `cursor-pointer` (mục chỉ hiện khi mở menu: soát bằng mắt).
+- ⚙ Ô chọn theo giao diện app (shadcn `Select` / Select chung của dự án), không `<select>` trần hay `NativeSelect`.
 - Chế độ tối (nếu app có) và chế độ dày đặc (nếu có): soát lại tương phản, vòng focus, vùng bấm.
 
 ## Luật tối giản

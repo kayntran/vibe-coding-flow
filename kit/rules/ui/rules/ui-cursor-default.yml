@@ -1,0 +1,23 @@
+id: ui-cursor-default
+language: Tsx
+severity: error
+message: "Chỗ bấm được bị đặt con trỏ mũi tên (cursor-default / cursor-auto)"
+note: |
+  Luật chung: rê chuột vào thứ bấm được thì con trỏ là bàn tay. shadcn đặt sẵn `cursor-default` cho mục menu, mục ô chọn, mục lệnh…
+  nên người dùng rê vào không biết đó là chỗ bấm.
+  Sửa: đổi `cursor-default` thành `cursor-pointer` (cả trong src/components/ui sau mỗi lần `shadcn add`); phần tử thật sự không bấm được
+  thì bỏ hẳn lớp cursor. Đang tắt dùng biến thể (`disabled:cursor-not-allowed`, `data-[disabled]:…`) — luật không bắt biến thể.
+rule:
+  kind: string_fragment
+  regex: '(?:^|\s)cursor-(?:default|auto)(?:\s|$)'
+ignores:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - '**/build/**'
+  - '**/.next/**'
+  - '**/out/**'
+  - '**/kit/rules/**/fixtures/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/*.stories.*'
+  # Cố ý KHÔNG bỏ qua components/ui: đó chính là nơi shadcn đặt cursor-default cho mục menu / ô chọn.

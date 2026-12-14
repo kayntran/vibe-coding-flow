@@ -1,0 +1,43 @@
+/* Luật chung của kit (~/.claude/rules/ui-style.md): thứ bấm được ⇒ con trỏ bàn tay; đang tắt ⇒ con trỏ cấm.
+   Đặt ở tầng base, dùng :is() (độ ưu tiên thật) để thắng quy tắc nền khác; lớp Tailwind của thành phần (tầng utilities) vẫn đổi được.
+   Tailwind v4 để nút mặc định con trỏ mũi tên ⇒ thiếu file này là cả app không hiện bàn tay. Không xoá. */
+@layer base {
+  :is(
+      button,
+      a[href],
+      summary,
+      select,
+      label:has(input:is([type='checkbox'], [type='radio'])),
+      input:is([type='checkbox'], [type='radio'], [type='file'], [type='color'], [type='range'], [type='submit'], [type='button'], [type='reset']),
+      [role='button'],
+      [role='tab'],
+      [role='menuitem'],
+      [role='menuitemcheckbox'],
+      [role='menuitemradio'],
+      [role='option'],
+      [role='switch'],
+      [role='checkbox'],
+      [role='radio'],
+      [role='combobox']:not(input)
+    ) {
+    cursor: pointer;
+  }
+
+  :is(
+      button,
+      select,
+      input,
+      [role='button'],
+      [role='tab'],
+      [role='menuitem'],
+      [role='menuitemcheckbox'],
+      [role='menuitemradio'],
+      [role='option'],
+      [role='switch'],
+      [role='checkbox'],
+      [role='radio'],
+      [role='combobox']
+    ):is(:disabled, [aria-disabled='true'], [data-disabled]) {
+    cursor: not-allowed;
+  }
+}

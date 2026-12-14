@@ -3,7 +3,9 @@
 //
 //   collectScript            chuỗi JS (biểu thức tự chạy) — page.evaluate(collectScript) trả snapshot:
 //                              { route, viewport, dialogsOnLoad: số hộp thoại đang hiện lúc mở,
-//                                buttons: [{ text, name, iconOnly, primary, inDialog, dialogButtons, inToolbar, title }] }
+//                                buttons: [{ text, name, iconOnly, primary, inDialog, dialogButtons, inToolbar, title }],
+//                                clickables: [{ label, link, cursor, hint }]   chỗ bấm được đang bật (nút, link, tab, mục menu, ô tick…) + con trỏ lúc rê vào,
+//                                selects: [{ label, hint }] }                 ô chọn mặc định của trình duyệt (<select>) người dùng nhìn thấy
 //                            text = chữ NGƯỜI DÙNG NHÌN THẤY (chữ sr-only 1px và chữ trong phần tử display:none không tính);
 //                            name = tên đọc được (aria-label > aria-labelledby > chữ > alt/<title> svg > title); primary = [data-primary]
 //                            hoặc class `bg-primary` không kèm data-variant khác "default" (mẫu shadcn); dialogButtons = số nút CÓ CHỮ
@@ -11,9 +13,10 @@
 //   audit(snapshot, opts)    → [{ rule, key, msg, fix, severity }]; opts = { route, viewport, whitelistIcons }
 //   keyOf / countKeys / overBaseline   khoá + đếm + so mốc (app cũ: chỉ đỏ khi số lỗi của MỘT khoá vượt số đã chốt)
 //
-// Luật (severity "error" chặn; "warn" chỉ nhắc): primary-many · icon-only · vague-label · dialog-on-load · no-name · long-label(warn).
+// Luật (severity "error" chặn; "warn" chỉ nhắc): primary-many · icon-only · vague-label · dialog-on-load · no-name · cursor-pointer ·
+// native-select · long-label(warn). Hai luật con trỏ bàn tay / ô chọn theo giao diện app là luật chung của kit (~/.claude/rules/ui-style.md).
 
-export const RULES = ['primary-many', 'icon-only', 'vague-label', 'dialog-on-load', 'no-name', 'long-label']
+export const RULES = ['primary-many', 'icon-only', 'vague-label', 'dialog-on-load', 'no-name', 'cursor-pointer', 'native-select', 'long-label']
 
 // Tên (đã bỏ dấu, chữ thường) được phép đứng một mình không kèm chữ: nhà · in · tìm kiếm (research-journey §7) · đóng (X) (sổ chốt [2e0j]). Mở rộng: ui.json whitelistIcons.
 const DEFAULT_ICON_WHITELIST = ['home', 'trang chu', 'nha', 'print', 'in', 'search', 'tim kiem', 'tim', 'dong', 'close']
@@ -133,7 +136,33 @@ function collect() {
     })
   }
   for (const b of buttons) { b.dialogButtons = b.dialogEl ? perDialog.get(b.dialogEl) || 0 : 0; delete b.dialogEl }
-  return { route: location.pathname + location.search + location.hash, viewport: innerWidth, dialogsOnLoad: dialogs.length, buttons }
+
+  // Con trỏ + ô chọn native: bỏ phần tử ẩn với người dùng (aria-hidden, như <select> ẩn mà Radix/Base UI đặt kèm ô chọn của nó) và phần
+  // tử ≤1px (sr-only, ô tick ẩn để vẽ ô tick riêng). <select> không vào danh sách con trỏ: luật native-select đã bắt nó.
+  const hiddenFromUser = (el) => { for (let p = el; p; p = p.parentElement) if (attr(p, 'aria-hidden') === 'true') return true; return false }
+  const tiny = (el) => { const r = box(el); return r.width <= 1 || r.height <= 1 }
+  const disabled = (el) => el.disabled === true || el.getAttribute('disabled') !== null || attr(el, 'aria-disabled') === 'true' || el.getAttribute('data-disabled') !== null
+  const shortName = (el) => (attr(el, 'aria-label') || String(el.textContent || '').replace(/\s+/g, ' ').trim() || attr(el, 'title') || attr(el, 'value') || attr(el, 'name')).slice(0, 60)
+  const CLICKABLE = 'button,[role="button"],a[href],summary,input[type="submit"],input[type="button"],input[type="reset"],input[type="checkbox"],input[type="radio"],input[type="file"],[role="tab"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="option"],[role="switch"],[role="checkbox"],[role="radio"],[role="combobox"]'
+  const clickables = []
+  const seen = new Set()
+  for (const el of Array.from(document.querySelectorAll(CLICKABLE))) {
+    if (seen.has(el)) continue
+    seen.add(el)
+    const tag = el.tagName.toLowerCase()
+    if (tag === 'select' || (tag === 'input' && attr(el, 'role') === 'combobox')) continue // ô gõ chữ có gợi ý: con trỏ gõ chữ là đúng
+    if (!shown(el) || !onScreen(el) || tiny(el) || hiddenFromUser(el) || disabled(el)) continue
+    const label = shortName(el)
+    clickables.push({ label, link: tag === 'a', cursor: getComputedStyle(el).cursor ?? null, hint: `${label ? `"${label}" ` : ''}${hintOf(el)}`.slice(0, 160) })
+  }
+  const selects = []
+  for (const el of Array.from(document.querySelectorAll('select'))) {
+    if (!shown(el) || !onScreen(el) || tiny(el) || hiddenFromUser(el)) continue
+    const byFor = attr(el, 'id') ? Array.from(document.querySelectorAll('label')).find((l) => attr(l, 'for') === attr(el, 'id')) : null
+    const label = (attr(el, 'aria-label') || (byFor ? String(byFor.textContent || '').replace(/\s+/g, ' ').trim() : '') || attr(el, 'name') || attr(el, 'id')).slice(0, 60)
+    selects.push({ label, hint: hintOf(el) })
+  }
+  return { route: location.pathname + location.search + location.hash, viewport: innerWidth, dialogsOnLoad: dialogs.length, buttons, clickables, selects }
 }
 
 export const collectScript = `(${collect.toString()})()`
@@ -214,6 +243,23 @@ export function audit(snapshot, opts = {}) {
       add('long-label', text, `Nút ${q(text)} dài ${words(text)} chữ — người mới phải đọc mới hiểu.`,
         'Rút còn 1–3 chữ, mở bằng động từ.', 'warn')
     }
+  }
+
+  // Con trỏ: mọi chỗ bấm được thiếu bàn tay gom chung MỘT khoá mỗi màn/khổ (thường do thiếu CSS nền, sửa một chỗ là hết), kèm tối đa 3 ví dụ.
+  // Link a[href] để "auto" vẫn ra bàn tay (trình duyệt tự đổi) nên được.
+  for (const c of Array.isArray(snapshot?.clickables) ? snapshot.clickables : []) {
+    if (c?.cursor == null) continue
+    const cur = clean(c.cursor).toLowerCase()
+    if (cur === 'pointer' || (c.link === true && cur === 'auto')) continue
+    add('cursor-pointer', '', 'Có chỗ bấm được mà rê chuột vào con trỏ không thành bàn tay — người dùng không biết đó là chỗ bấm.',
+      'Đặt cursor: pointer cho MỌI thứ bấm được ở CSS nền của app (nút, link, tab, mục menu, ô tick…; mẫu: src/shared/ui/interactive.css của kit), đang tắt thì cursor: not-allowed; lớp cursor-default của shadcn ở mục bấm được đổi thành cursor-pointer. Không thêm lẻ từng nút.',
+      'error', clean(c.hint).slice(0, 160))
+  }
+  for (const sel of Array.isArray(snapshot?.selects) ? snapshot.selects : []) {
+    const label = clean(sel?.label)
+    add('native-select', label, `Ô chọn${label ? ` ${q(label)}` : ''} đang dùng kiểu mặc định của trình duyệt — mỗi máy một kiểu, lệch hẳn với giao diện app.`,
+      'Thay bằng ô chọn của app (shadcn Select hoặc thành phần Select chung của dự án), không dùng <select> trần hay NativeSelect.',
+      'error', label ? '' : clean(sel?.hint).slice(0, 160))
   }
 
   // Nút chính: tính riêng trong hộp thoại và ngoài hộp thoại; mỗi nút chính thừa là một lỗi (để so mốc theo số lượng).

@@ -21,7 +21,47 @@ h1 {
 
 button {
   font: inherit;
+}
+
+/* Luật chung của kit (~/.claude/rules/ui-style.md): thứ bấm được ⇒ con trỏ bàn tay; đang tắt ⇒ con trỏ cấm.
+   :where() giữ độ ưu tiên 0 để CSS của từng thành phần vẫn đổi được khi thật cần. Không xoá. */
+:where(
+    button,
+    a[href],
+    summary,
+    select,
+    label:has(input:is([type='checkbox'], [type='radio'])),
+    input:is([type='checkbox'], [type='radio'], [type='file'], [type='color'], [type='range'], [type='submit'], [type='button'], [type='reset']),
+    [role='button'],
+    [role='tab'],
+    [role='menuitem'],
+    [role='menuitemcheckbox'],
+    [role='menuitemradio'],
+    [role='option'],
+    [role='switch'],
+    [role='checkbox'],
+    [role='radio'],
+    [role='combobox']:not(input)
+  ) {
   cursor: pointer;
+}
+
+:where(
+    button,
+    select,
+    input,
+    [role='button'],
+    [role='tab'],
+    [role='menuitem'],
+    [role='menuitemcheckbox'],
+    [role='menuitemradio'],
+    [role='option'],
+    [role='switch'],
+    [role='checkbox'],
+    [role='radio'],
+    [role='combobox']
+  ):is(:disabled, [aria-disabled='true'], [data-disabled]) {
+  cursor: not-allowed;
 }
 
 button:focus-visible {

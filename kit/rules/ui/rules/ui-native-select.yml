@@ -1,0 +1,34 @@
+id: ui-native-select
+language: Tsx
+severity: error
+message: "Ô chọn mặc định của trình duyệt (<select> / NativeSelect) thay vì ô chọn theo giao diện app"
+note: |
+  Ô chọn mặc định mỗi trình duyệt, mỗi máy một kiểu (danh sách thả xuống của Windows, của Mac), lệch hẳn với giao diện app.
+  Sửa: dùng ô chọn của app — shadcn Select (`shadcn add select`) hoặc thành phần Select chung của dự án; app không có shadcn thì dựng
+  MỘT thành phần Select chung (nút mở + danh sách role="listbox", đủ bàn phím) rồi dùng lại mọi chỗ. Luật chung: ~/.claude/rules/ui-style.md.
+rule:
+  any:
+    - kind: jsx_opening_element
+      has:
+        field: name
+        regex: '^select$'
+    - kind: jsx_self_closing_element
+      has:
+        field: name
+        regex: '^select$'
+    - kind: import_statement
+      has:
+        field: source
+        regex: 'native-select'
+ignores:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - '**/build/**'
+  - '**/.next/**'
+  - '**/out/**'
+  - '**/kit/rules/**/fixtures/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/*.stories.*'
+  # File NativeSelect do shadcn sinh nằm trong components/ui: chỉ bắt chỗ app import nó, không bắt file gốc.
+  - '**/components/ui/**'

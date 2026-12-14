@@ -294,7 +294,7 @@
     {
       "id": "ui-token",
       "stack": ["web", "wails", "extension"],
-      "title": "Giao diện lấy màu, cỡ, khoảng cách từ token (chỉ nhắc)",
+      "title": "Giao diện: token, con trỏ bàn tay, ô chọn của app (chỉ nhắc)",
       "cmd": ["ast-grep", "sg"],
       "identify": "ast-grep",
       "args": ["scan", "--config", "{kit}/rules/ui/sgconfig.yml", "."],
@@ -302,7 +302,7 @@
       "timeoutMs": 120000,
       "install": "npm i -g @ast-grep/cli",
       "docs": "https://ast-grep.github.io/guide/quick-start.html#installation",
-      "hint": "Đổi giá trị gõ cứng sang token của dự án (biến CSS / lớp theo theme); thiếu token thì thêm token rồi dùng (flow-ui-design/references/defaults.md)."
+      "hint": "Đổi giá trị gõ cứng sang token của dự án (biến CSS / lớp theo theme); thiếu token thì thêm token rồi dùng (flow-ui-design/references/defaults.md). cursor-default ở chỗ bấm được ⇒ cursor-pointer; <select>/NativeSelect ⇒ ô chọn của app (shadcn Select)."
     },
     {
       "id": "spec-codes",

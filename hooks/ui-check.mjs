@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // ui-check.mjs — máy kiểm giao diện (AC-18). Mở app ĐANG CHẠY bằng Playwright của chính dự án, duyệt từng màn ở hai khổ (rộng 1280,
-// hẹp 390), chạy luật của lib/ui-rules.mjs (mỗi màn một nút chính · nút chỉ hình · nhãn mơ hồ · hộp thoại lúc mở · nút thiếu tên).
+// hẹp 390), chạy luật của lib/ui-rules.mjs (mỗi màn một nút chính · nút chỉ hình · nhãn mơ hồ · hộp thoại lúc mở · nút thiếu tên ·
+// chỗ bấm được thiếu con trỏ bàn tay · ô chọn mặc định của trình duyệt).
 //
 //   node ui-check.mjs [--dir <dự án>] [--url <địa chỉ>] [--baseline] [--json]
 //

@@ -11,6 +11,7 @@ import {
 
 import type { Route } from "./+types/root";
 import "./app.css";
+import "./shared/ui/interactive.css";
 
 // Địa chỉ gốc của web (SITE_URL ở wrangler.jsonc): route nào cũng đọc được qua `matches` của meta (siteUrlOf trong shared/seo).
 export function loader() {
