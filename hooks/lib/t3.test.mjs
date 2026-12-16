@@ -20,6 +20,12 @@ test('t3Providers: bỏ tài khoản tắt; file hỏng ⇒ []', () => {
   assert.deepEqual(t3Providers({ home: '/h', read: () => '{' }), [])
 })
 
+test('t3Providers: tài khoản dự phòng của T3 (fallbackModelSelection) không chia làn, trừ khi là tài khoản duy nhất cùng loại', () => {
+  const s = (fb) => () => JSON.stringify({ fallbackModelSelection: { instanceId: fb, model: 'm' }, providerInstances: { claudeAgent: { driver: 'claudeAgent' }, claudeAgent_acc3: { driver: 'claudeAgent' }, codex: { driver: 'codex' } } })
+  assert.deepEqual(t3Providers({ home: '/h', read: s('claudeAgent_acc3') }).map((p) => p.id), ['claudeAgent', 'codex'])
+  assert.deepEqual(t3Providers({ home: '/h', read: s('codex') }).map((p) => p.id), ['claudeAgent', 'claudeAgent_acc3', 'codex'])
+})
+
 const P = [
   { id: 'codex', driver: 'codex', name: 'avony' },
   { id: 'ag1', driver: 'antigravity', name: 'g1' }, { id: 'ag2', driver: 'antigravity', name: 'g2' }, { id: 'ag3', driver: 'antigravity', name: 'g3' },

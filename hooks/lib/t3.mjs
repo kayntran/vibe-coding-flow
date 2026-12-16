@@ -29,8 +29,12 @@ export function t3Providers({ home = os.homedir(), read = (f) => fs.readFileSync
   try { s = JSON.parse(read(path.join(home, '.t3', 'userdata', 'settings.json'))) } catch { return [] }
   const p = s?.providerInstances
   const list = Array.isArray(p) ? p : Object.entries(p ?? {}).map(([id, v]) => ({ id, ...v }))
-  return list.filter((x) => x && typeof x.id === 'string' && x.enabled !== false)
-    .map((x) => ({ id: x.id, driver: String(x.driver ?? ''), name: String(x.displayName ?? x.id) }))
+  const on = list.filter((x) => x && typeof x.id === 'string' && x.enabled !== false)
+  // Tài khoản dự phòng của T3 (Settings → Threads → Fallback model) chỉ dùng khi tài khoản chính hết lượt ⇒ không xoay làn vào nó,
+  // trừ khi nó là tài khoản duy nhất cùng loại (Antonyy bị đốt song song 12/12 vì xoay làn).
+  const fb = on.find((x) => x.id === s?.fallbackModelSelection?.instanceId)
+  const keep = fb && on.some((x) => x !== fb && x.driver === fb.driver) ? on.filter((x) => x !== fb) : on
+  return keep.map((x) => ({ id: x.id, driver: String(x.driver ?? ''), name: String(x.displayName ?? x.id) }))
 }
 
 const EFFORT_KEY = { codex: 'reasoningEffort', antigravity: 'thought_level', claudeAgent: 'effort', acpRegistry: 'reasoning_effort' }
