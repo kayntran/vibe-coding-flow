@@ -19,8 +19,7 @@ import { fileURLToPath } from 'node:url'
 export const BUILD_NAMES = new Set(['dist', 'build', 'out', '.next', '.nuxt', '.output', '.astro', '.turbo', '.cache', '.vite', 'node_modules', 'coverage', 'target', '__pycache__', 'test-results', 'playwright-report'])
 const WORKTREE_IGNORE_DIRS = new Set([...BUILD_NAMES, '.parcel-cache', '.svelte-kit', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.gradle'])
 const WORKTREE_IGNORE_FILES = new Set(['.ds_store', 'thumbs.db', '.eslintcache', '.stylelintcache'])
-const WORKTREE_SCAN_SKIP = new Set(['.git', ...BUILD_NAMES, '.parcel-cache', '.svelte-kit'])
-const HOLDS_REPO_SKIP = new Set(['node_modules', 'target', '.next', '.nuxt', '.astro', '.turbo', '.cache', '.vite', '.parcel-cache', '.svelte-kit', '__pycache__', 'test-results', 'playwright-report'])
+const WORKTREE_SCAN_SKIP = new Set(['.git', 'node_modules'])
 
 const AMBIGUOUS_NAMES = new Set(['dist', 'build', 'out', 'target', 'coverage', '.output'])
 const PROJECT_FILES = ['package.json', 'go.mod', 'Cargo.toml', 'pyproject.toml', 'pom.xml', 'build.gradle', 'composer.json']
@@ -79,7 +78,7 @@ function checkWorktree(target, wt) {
   if (status.trim()) return 'worktree còn thay đổi chưa commit'
   // git status bỏ qua phần bị ignore: repo hoặc worktree lồng trong đó (vd .claude/worktrees) sẽ mất cùng khi gỡ.
   const inner = fs.readdirSync(target, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== '.git' && e.name !== 'node_modules')
-  if (inner.some((e) => holdsRepo(path.join(target, e.name), true))) return 'trong worktree có repo hoặc worktree lồng bên trong'
+  if (inner.some((e) => holdsRepo(path.join(target, e.name)))) return 'trong worktree có repo hoặc worktree lồng bên trong'
   const found = mainBranchOf(wt.common)
   if (found.error) return found.error
   const { main } = found
@@ -89,15 +88,14 @@ function checkWorktree(target, wt) {
   return `nhánh ${wt.branch ?? '(không tên)'} còn commit chưa gộp vào ${main}`
 }
 
-// Có repo git độc lập ở bất kỳ cấp nào bên trong không (có thể còn commit chưa đẩy lên)? Không đi vào node_modules (hoặc build dirs khi checkWorktree); đọc lỗi thì coi như có để từ chối.
-function holdsRepo(dir, skipBuild = false) {
-  if (skipBuild && HOLDS_REPO_SKIP.has(path.basename(dir).toLowerCase())) return false
+// Có repo git độc lập ở bất kỳ cấp nào bên trong không (có thể còn commit chưa đẩy lên)? Không đi vào node_modules; đọc lỗi thì coi như có để từ chối.
+function holdsRepo(dir) {
   let entries
   try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return true }
   if (entries.some((e) => e.name === '.git')) return true
   const has = (n) => entries.some((e) => e.name === n)
   if (has('HEAD') && has('objects') && has('refs')) return true // repo bare
-  return entries.some((e) => e.isDirectory() && (skipBuild ? !HOLDS_REPO_SKIP.has(e.name.toLowerCase()) : e.name !== 'node_modules') && holdsRepo(path.join(dir, e.name), skipBuild))
+  return entries.some((e) => e.isDirectory() && e.name !== 'node_modules' && holdsRepo(path.join(dir, e.name)))
 }
 
 function gitAbove(dir) {
@@ -372,26 +370,33 @@ function gitMetaFresh(gitDir, cutoff, stamp) {
   return false
 }
 
-function isSafeIgnoredPath(rel) {
+function isSafeIgnoredPath(target, rel) {
   const isDir = rel.endsWith('/')
   const clean = rel.replace(/\/+$/, '')
   if (!clean) return true
   const parts = clean.split('/')
   if (parts[0] === '.claude') return true
   const base = parts[parts.length - 1].toLowerCase()
-  if (isDir) return WORKTREE_IGNORE_DIRS.has(base)
+  if (isDir) {
+    if (!WORKTREE_IGNORE_DIRS.has(base)) return false
+    if (parts.length > 1 && AMBIGUOUS_NAMES.has(base)) {
+      const parentDir = path.join(target, ...parts.slice(0, -1))
+      if (!PROJECT_FILES.some((f) => fs.existsSync(path.join(parentDir, f)))) return false
+    }
+    return true
+  }
   return WORKTREE_IGNORE_FILES.has(base) || /\.tsbuildinfo$/i.test(base)
 }
 
 const SENSITIVE_ENV_EXAMPLE = /^\.env\.(?:example|sample|template)$/i
 function isSensitiveDataFile(name) {
   const lowName = name.toLowerCase()
-  if ((lowName === '.env' || lowName.startsWith('.env.')) && !SENSITIVE_ENV_EXAMPLE.test(lowName)) return true
-  if (lowName === '.dev.vars') return true
-  return /\.(?:sqlite3?|db|pem|key)$/.test(lowName)
+  if ((lowName === '.env' || lowName.startsWith('.env.') || lowName === '.envrc') && !SENSITIVE_ENV_EXAMPLE.test(lowName)) return true
+  if (lowName === '.dev.vars' || /^credentials.*\.json$/.test(lowName) || /^id_(?:rsa|ed25519|ecdsa|dsa)$/.test(lowName)) return true
+  return /\.(?:sqlite3?(?:-wal|-shm|-journal)?|db(?:-wal|-shm|-journal)?|pem|key|p12|pfx)$/.test(lowName)
 }
 
-// Tìm file nhạy cảm (.env*, .dev.vars, *.sqlite*, *.db, *.pem, *.key) bên trong thư mục build bị .gitignore (bỏ qua node_modules).
+// Tìm file nhạy cảm (.env*, .dev.vars, credentials*.json, *.sqlite*, *.db*, *.pem, *.key, id_*) bên trong thư mục build bị .gitignore (bỏ qua node_modules).
 // Không đọc được thư mục ⇒ trả chính relPrefix (fail-closed, giữ worktree để không mất dữ liệu).
 function findSensitiveInside(absDir, relPrefix) {
   let entries
@@ -418,7 +423,7 @@ function nonBuildIgnored(target) {
     if (!line.startsWith('!! ')) continue
     const rel = line.slice(3).trim().replace(/^"(.*)"$/, '$1').replace(/\\/g, '/')
     if (!rel) continue
-    if (isSafeIgnoredPath(rel)) {
+    if (isSafeIgnoredPath(target, rel)) {
       if (rel.endsWith('/')) {
         const clean = rel.replace(/\/+$/, '')
         const parts = clean.split('/')

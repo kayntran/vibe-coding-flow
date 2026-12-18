@@ -595,7 +595,7 @@ describe('don --worktrees: tự dọn worktree sạch đã gộp, giữ worktree
     assert.match(r.kept.find((x) => path.basename(x.path) === 'cp-partial').why, /chưa gộp/)
   })
 
-  test('monorepo build con + .eslintcache được dọn với skippedBuild; giữ web/.env, dev.sqlite, deploy/build/.env, server/dist/.env, a/build/dev.sqlite, .wrangler/state, repo lồng trong build/, worktree tên build mới sửa và node_modules vừa chạm', () => {
+  test('monorepo build con + .eslintcache được dọn với skippedBuild; giữ .env/DB/.envrc/credentials/sqlite-wal, repo trong .cache/build, .next mới sửa và data/out không có manifest', () => {
     const repoDir = tmp()
     git(repoDir, 'init', '-q', '-b', 'main')
     fs.writeFileSync(path.join(repoDir, 'a.txt'), 'a\n')
@@ -603,9 +603,15 @@ describe('don --worktrees: tự dọn worktree sạch đã gộp, giữ worktree
     fs.writeFileSync(path.join(repoDir, 'src', 'new.js'), 'const x = 1\n')
     fs.mkdirSync(path.join(repoDir, 'deploy', 'build'), { recursive: true })
     fs.writeFileSync(path.join(repoDir, 'deploy', 'build', 'Dockerfile'), 'FROM node:22\n')
-    fs.writeFileSync(path.join(repoDir, '.gitignore'), 'node_modules/\ndist/\n.astro/\n.wrangler/\ntarget/\nbuild/\n.eslintcache\n.env\n*.sqlite\n')
-    git(repoDir, 'add', 'a.txt', 'src/new.js', '.gitignore')
-    git(repoDir, 'add', '-f', 'deploy/build/Dockerfile')
+    for (const mf of ['web/package.json', 'app/Cargo.toml', 'server/package.json', 'a/package.json']) {
+      fs.mkdirSync(path.dirname(path.join(repoDir, mf)), { recursive: true })
+      fs.writeFileSync(path.join(repoDir, mf), mf.endsWith('.toml') ? '[package]\nname="app"\n' : '{"name":"sub"}\n')
+    }
+    fs.mkdirSync(path.join(repoDir, '.next', 'server'), { recursive: true })
+    fs.writeFileSync(path.join(repoDir, '.next', 'server', 'page.js'), 'export default {}\n')
+    fs.writeFileSync(path.join(repoDir, '.gitignore'), 'node_modules/\ndist/\n.astro/\n.wrangler/\ntarget/\nbuild/\n.cache/\n.next/\nout/\n.eslintcache\n.env\n*.sqlite\n')
+    git(repoDir, 'add', 'a.txt', 'src/new.js', 'web/package.json', 'app/Cargo.toml', 'server/package.json', 'a/package.json', '.gitignore')
+    git(repoDir, 'add', '-f', 'deploy/build/Dockerfile', '.next/server/page.js')
     git(repoDir, 'commit', '-qm', 'init')
 
     const wMono = path.join(repoDir, '.claude', 'worktrees', 'mono-build')
@@ -613,9 +619,14 @@ describe('don --worktrees: tự dọn worktree sạch đã gộp, giữ worktree
     const wSubDb = path.join(repoDir, '.claude', 'worktrees', 'sub-db')
     const wBuildEnv = path.join(repoDir, '.claude', 'worktrees', 'build-env')
     const wDistEnv = path.join(repoDir, '.claude', 'worktrees', 'dist-env')
+    const wDistCred = path.join(repoDir, '.claude', 'worktrees', 'dist-cred')
+    const wDistWal = path.join(repoDir, '.claude', 'worktrees', 'dist-wal')
     const wBuildDb = path.join(repoDir, '.claude', 'worktrees', 'build-db')
     const wWrangler = path.join(repoDir, '.claude', 'worktrees', 'wrangler-db')
     const wBuildNestedRepo = path.join(repoDir, '.claude', 'worktrees', 'build-nested-repo')
+    const wCacheRepo = path.join(repoDir, '.claude', 'worktrees', 'cache-repo')
+    const wFreshNext = path.join(repoDir, '.claude', 'worktrees', 'fresh-next')
+    const wDataOut = path.join(repoDir, '.claude', 'worktrees', 'data-out')
     const wNamedBuild = path.join(repoDir, '.claude', 'worktrees', 'build')
     const wFreshNm = path.join(repoDir, '.claude', 'worktrees', 'fresh-nm')
 
@@ -625,9 +636,14 @@ describe('don --worktrees: tự dọn worktree sạch đã gộp, giữ worktree
       [wSubDb, 'feat/sub-db'],
       [wBuildEnv, 'feat/build-env'],
       [wDistEnv, 'feat/dist-env'],
+      [wDistCred, 'feat/dist-cred'],
+      [wDistWal, 'feat/dist-wal'],
       [wBuildDb, 'feat/build-db'],
       [wWrangler, 'feat/wrangler-db'],
       [wBuildNestedRepo, 'feat/build-nested-repo'],
+      [wCacheRepo, 'feat/cache-repo'],
+      [wFreshNext, 'feat/fresh-next'],
+      [wDataOut, 'feat/data-out'],
       [wNamedBuild, 'feat/named-build'],
       [wFreshNm, 'feat/fresh-nm'],
     ]) {
@@ -646,6 +662,10 @@ describe('don --worktrees: tự dọn worktree sạch đã gộp, giữ worktree
     fs.writeFileSync(path.join(wBuildEnv, 'deploy', 'build', '.env'), 'PROD_KEY=1\n')
     fs.mkdirSync(path.join(wDistEnv, 'server', 'dist'), { recursive: true })
     fs.writeFileSync(path.join(wDistEnv, 'server', 'dist', '.env'), 'SECRET=1\n')
+    fs.mkdirSync(path.join(wDistCred, 'server', 'dist'), { recursive: true })
+    fs.writeFileSync(path.join(wDistCred, 'server', 'dist', 'credentials.json'), '{"secret":"x"}\n')
+    fs.mkdirSync(path.join(wDistWal, 'server', 'dist'), { recursive: true })
+    fs.writeFileSync(path.join(wDistWal, 'server', 'dist', 'dev.sqlite-wal'), 'wal')
     fs.mkdirSync(path.join(wBuildDb, 'a', 'build'), { recursive: true })
     fs.writeFileSync(path.join(wBuildDb, 'a', 'build', 'dev.sqlite'), 'sqlite')
     fs.mkdirSync(path.join(wWrangler, 'web', '.wrangler', 'state', 'v3', 'd1'), { recursive: true })
@@ -653,6 +673,11 @@ describe('don --worktrees: tự dọn worktree sạch đã gộp, giữ worktree
     const nestedRepo = path.join(wBuildNestedRepo, 'build', '_deps', 'lib-src')
     fs.mkdirSync(nestedRepo, { recursive: true })
     git(nestedRepo, 'init', '-q')
+    const cacheRepo = path.join(wCacheRepo, 'tools', '.cache', 'dep')
+    fs.mkdirSync(cacheRepo, { recursive: true })
+    git(cacheRepo, 'init', '-q')
+    fs.mkdirSync(path.join(wDataOut, 'data', 'out'), { recursive: true })
+    fs.writeFileSync(path.join(wDataOut, 'data', 'out', 'results.csv'), 'a,b\n')
     fs.mkdirSync(path.join(wFreshNm, 'node_modules', 'pkg'), { recursive: true })
     fs.writeFileSync(path.join(wFreshNm, 'node_modules', 'pkg', 'index.js'), 'old\n')
 
@@ -668,11 +693,13 @@ describe('don --worktrees: tự dọn worktree sạch đã gộp, giữ worktree
       }
       fs.utimesSync(dir, d, d)
     }
-    for (const d of [wMono, wSubEnv, wSubDb, wBuildEnv, wDistEnv, wBuildDb, wWrangler, wBuildNestedRepo, wNamedBuild, wFreshNm]) setTreeTime(d, oldDate)
-    for (const name of ['mono-build', 'sub-env', 'sub-db', 'build-env', 'dist-env', 'build-db', 'wrangler-db', 'build-nested-repo', 'build', 'fresh-nm']) {
+    const allWts = [wMono, wSubEnv, wSubDb, wBuildEnv, wDistEnv, wDistCred, wDistWal, wBuildDb, wWrangler, wBuildNestedRepo, wCacheRepo, wFreshNext, wDataOut, wNamedBuild, wFreshNm]
+    for (const d of allWts) setTreeTime(d, oldDate)
+    for (const name of ['mono-build', 'sub-env', 'sub-db', 'build-env', 'dist-env', 'dist-cred', 'dist-wal', 'build-db', 'wrangler-db', 'build-nested-repo', 'cache-repo', 'fresh-next', 'data-out', 'build', 'fresh-nm']) {
       const gd = path.join(repoDir, '.git', 'worktrees', name)
       if (fs.existsSync(gd)) setTreeTime(gd, oldDate)
     }
+    fs.utimesSync(path.join(wFreshNext, '.next', 'server', 'page.js'), freshDate, freshDate)
     fs.utimesSync(path.join(wNamedBuild, 'src', 'new.js'), freshDate, freshDate)
     fs.utimesSync(path.join(wFreshNm, 'node_modules'), freshDate, freshDate)
 
@@ -687,11 +714,18 @@ describe('don --worktrees: tự dọn worktree sạch đã gộp, giữ worktree
     assert.match(keptByName['sub-db'], /\.gitignore.*server\/dev\.sqlite/)
     assert.match(keptByName['build-env'], /\.gitignore.*deploy\/build\/\.env/)
     assert.match(keptByName['dist-env'], /\.gitignore.*server\/dist\/\.env/)
+    assert.match(keptByName['dist-cred'], /\.gitignore.*server\/dist\/credentials\.json/)
+    assert.match(keptByName['dist-wal'], /\.gitignore.*server\/dist\/dev\.sqlite-wal/)
     assert.match(keptByName['build-db'], /\.gitignore.*a\/build\/dev\.sqlite/)
     assert.match(keptByName['wrangler-db'], /\.gitignore.*web\/\.wrangler/)
     assert.match(keptByName['build-nested-repo'], /repo hoặc worktree lồng bên trong/)
+    assert.match(keptByName['cache-repo'], /repo hoặc worktree lồng bên trong/)
+    assert.match(keptByName['fresh-next'], /hoạt động.*phút gần đây/)
+    assert.match(keptByName['data-out'], /\.gitignore.*data\/out\//)
     assert.match(keptByName.build, /hoạt động.*phút gần đây/)
     assert.match(keptByName['fresh-nm'], /hoạt động.*phút gần đây/)
-    for (const stay of [wSubEnv, wSubDb, wBuildEnv, wDistEnv, wBuildDb, wWrangler, wBuildNestedRepo, wNamedBuild, wFreshNm]) assert.equal(fs.existsSync(stay), true)
+    for (const stay of [wSubEnv, wSubDb, wBuildEnv, wDistEnv, wDistCred, wDistWal, wBuildDb, wWrangler, wBuildNestedRepo, wCacheRepo, wFreshNext, wDataOut, wNamedBuild, wFreshNm]) {
+      assert.equal(fs.existsSync(stay), true)
+    }
   })
 })
