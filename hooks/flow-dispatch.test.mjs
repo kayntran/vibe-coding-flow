@@ -605,14 +605,14 @@ describe('stop: chọn sổ theo nhánh, cùng sổ với session-start', () => 
     assert.equal(nudgedSheet(fx), sheetRel(A))
   })
 
-  test('nhánh CÓ TÊN mà không sổ nào nhận (sổ kiểu cũ không ghi nhánh, hoặc nhánh khác): session-start vẫn nạp sổ mới nhất để đọc, nhưng Stop KHÔNG đòi ghi sổ của tính năng khác', () => {
+  test('nhánh CÓ TÊN mà không sổ nào nhận (sổ kiểu cũ không ghi nhánh, hoặc nhánh khác): session-start KHÔNG bơm sổ nhánh khác, và Stop KHÔNG đòi ghi sổ của tính năng khác', () => {
     const fx = repoWithSheets([{ name: A, ageSec: 7200 }, { name: B, ageSec: 3600 }])
     git(fx.repo, 'checkout', '-b', 'feat/cu')
-    assert.equal(sessionSheets(fx)[0], sheetRel(B))
+    assert.deepEqual(sessionSheets(fx), [])
     assert.equal(nudgedSheet(fx), null)
     const fx2 = repoWithSheets([{ name: A, branch: 'feat/a', ageSec: 7200 }, { name: B, branch: 'feat/b', ageSec: 3600 }])
     git(fx2.repo, 'checkout', '-b', 'fix/khac') // không sổ nào ghi nhánh này
-    assert.equal(sessionSheets(fx2)[0], sheetRel(B))
+    assert.deepEqual(sessionSheets(fx2), [])
     assert.equal(nudgedSheet(fx2), null)
   })
 
@@ -635,14 +635,14 @@ describe('stop: chọn sổ theo nhánh, cùng sổ với session-start', () => 
     assert.equal(nudgedSheet(fx), sheetRel(A))
   })
 
-  test('HEAD tách rời (không có tên nhánh) ⇒ không đoán theo nhánh: cả hai rơi về sổ sửa gần nhất', () => {
+  test('HEAD tách rời (không có tên nhánh): session-start không bơm nhầm sổ; Stop fallback về sổ sửa gần nhất', () => {
     const fx = repoWithSheets([{ name: A, branch: 'feat/a', ageSec: 7200 }, { name: B, branch: 'feat/b', ageSec: 3600 }])
     git(fx.repo, 'checkout', '--detach', 'HEAD')
-    assert.equal(sessionSheets(fx)[0], sheetRel(B))
+    assert.deepEqual(sessionSheets(fx), [])
     assert.equal(nudgedSheet(fx), sheetRel(B))
   })
 
-  test('sổ nằm ngoài 50 thư mục mới nhất vẫn được chọn theo nhánh (không giới hạn 50); nhánh khác có tên thì Stop không đoán, HEAD tách rời thì rơi về sổ mới nhất', () => {
+  test('sổ nằm ngoài 50 thư mục mới nhất vẫn được chọn theo nhánh (không giới hạn 50); nhánh khác hoặc HEAD tách rời ⇒ session-start không bơm sổ lạ, Stop giữ fallback detached HEAD', () => {
     const OLD = '2020-01-01-old'
     const done = Array.from({ length: 55 }, (_, i) => ({ name: `d${String(i).padStart(2, '0')}`, text: 'Trạng thái: xong\n', ageSec: 7200 }))
     const specs = [...done, { name: OLD, branch: 'feat/old', ageSec: 90000 }, { name: 'zz-new', ageSec: 3600 }]
@@ -651,10 +651,10 @@ describe('stop: chọn sổ theo nhánh, cùng sổ với session-start', () => 
     assert.deepEqual(sessionSheets(fx), [sheetRel(OLD)])
     assert.equal(nudgedSheet(fx), sheetRel(OLD))
     git(fx.repo, 'checkout', '-b', 'khac', 'main')
-    assert.equal(sessionSheets(fx)[0], sheetRel('zz-new'))
+    assert.deepEqual(sessionSheets(fx), [])
     assert.equal(nudgedSheet(fx), null)
     git(fx.repo, 'checkout', '--detach', 'main')
-    assert.equal(sessionSheets(fx)[0], sheetRel('zz-new'))
+    assert.deepEqual(sessionSheets(fx), [])
     assert.equal(nudgedSheet(fx), sheetRel('zz-new'))
   })
 
@@ -812,5 +812,18 @@ describe('commit: nhắc ghi sổ trước git commit khi Stop sẽ coi sổ là
     write(fx.repo, 'src/a.txt', 'a2\n')
     git(fx.repo, 'add', 'src/a.txt')
     assertPass(commitCmd(fx, 'git commit -m x'))
+  })
+})
+
+describe('agent: tự bơm quyết định sổ chốt khớp chủ đề cho worker thực thi/kiểm', () => {
+  test('coder/ui nhận DỮ LIỆU SỔ CHỐT LIÊN QUAN khớp brief; không khớp thì im lặng như cũ', async () => {
+    const { ghi } = await import('./lib/so-chot.mjs')
+    const fx = repoWithPlan()
+    const d = ghi(fx.repo, { tom_tat: 'Ô chọn bắt buộc dùng Select của design system', ap_dung: 'Không dùng thẻ select mặc định' })
+    const hit = agent(fx, 'ui', 'outcome=Dựng bộ lọc dùng Select scope=src/a.txt')
+    const ctx = assertHint(hit)
+    assert.match(ctx, /DỮ LIỆU SỔ CHỐT LIÊN QUAN/)
+    assert.ok(ctx.includes(d.ma.slice(0, 4)))
+    assertPass(agent(fx, 'coder', `outcome=tối ưu sql postgres scope=src/a.txt plan=${fx.plan} lane=A base=main`))
   })
 })

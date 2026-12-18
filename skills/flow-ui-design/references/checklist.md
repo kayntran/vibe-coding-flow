@@ -57,6 +57,7 @@ Dòng ⚙ do `ui-check` kiểm được khi dự án có `.claude/ui.json`; còn
 8. Màn trống: một câu và một nút bước đầu, khác trạng thái đang tải.
 9. Mọi tính năng tới được trong tối đa 2 lần bấm từ màn chính.
 10. Đang lưu: nút đổi trạng thái; mục mới sáng lên. Thông báo nhỏ chỉ khi có Hoàn tác.
+11. Một luồng chính, không thao tác hay lựa chọn thừa; phần nâng cao (nếu thật sự cần) ẩn gọn, không cản luồng chính; không có tính năng AI tự thêm.
 
 ## Trạng thái
 

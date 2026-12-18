@@ -1,6 +1,6 @@
 ---
 name: flow-health
-description: Khám tổng thể app đang dùng (code, thư viện, bảo mật, lỗi bản thật, sao lưu) rồi đề xuất việc nên làm. Dùng khi "khám tổng thể", "chăm sóc app", "app còn ổn không". KHÔNG dùng khi chỉ dọn nợ kỹ thuật/thư viện (flow-maintain), đo tải (flow-scale), một lỗi cụ thể (flow-bugfix).
+description: Khám tổng thể app (code, thư viện, bảo mật, bản thật, sao lưu). Dùng khi "khám tổng thể", "chăm sóc app", "app ổn không". KHÔNG dùng khi đo tải.
 ---
 
 # Luồng khám định kỳ

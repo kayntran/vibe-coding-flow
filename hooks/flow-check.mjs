@@ -494,6 +494,95 @@ export const INTERNALS = {
     if (r.ok) return { status: 'pass', message: changed ? `file đổi so với ${ctx.getBase().ref} đều trong trần dòng` : 'mọi file code trong trần dòng' }
     return { status: 'fail', message: `${r.problems.length} file vượt trần dòng`, detail: r.problems.map((p) => p.msg), fix: joinFixes(r.problems.map((p) => p.fix)) || checker.hint }
   },
+
+  // Nguồn design token bắt buộc (từ khởi tạo, tiếp quản tới lúc sửa UI) và kiểm màu gõ cứng trong CSS/SCSS mới sửa.
+  'ui-token-source': async ({ dir, root, checker, ctx }) => {
+    const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'out', '.next', '.nuxt', '.output', '.vite', 'coverage', 'test-results', 'playwright-report', '.claude', '.t3', 'e2e', 'fixtures'])
+    const UI_SOURCE_RE = /\.(?:tsx|jsx|vue|svelte|css|scss)$/i
+    const CSS_FILE_RE = /\.(?:css|scss)$/i
+    const TEST_FILE_RE = /\.(?:test|spec|stories)\.[^/]+$|\.d\.ts$/i
+    const TOKEN_FILE_RE = /(?:^|\/)(?:tokens?|design[-_]?tokens?|theme|variables)(?:\.[^/]+)*\.(?:css|scss|sass|less|ts|js|mjs|json)$/i
+    const HARD_COLOR_RE = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch)\s*\(/i
+    const allFiles = []
+    const walkUi = (cur, depth = 0) => {
+      if (depth > 8 || allFiles.length >= 2000) return
+      let entries
+      try { entries = fs.readdirSync(cur, { withFileTypes: true }) } catch { return }
+      for (const e of entries) {
+        if (allFiles.length >= 2000) break
+        if (e.isDirectory()) {
+          if (!SKIP_DIRS.has(e.name)) walkUi(path.join(cur, e.name), depth + 1)
+          continue
+        }
+        if (!e.isFile()) continue
+        const abs = path.join(cur, e.name)
+        const relRoot = path.relative(root, abs).replace(/\\/g, '/')
+        if (TEST_FILE_RE.test(relRoot)) continue
+        allFiles.push({ abs, rel: relRoot, relDir: path.relative(dir, abs).replace(/\\/g, '/') })
+      }
+    }
+    walkUi(root)
+    const uiFiles = allFiles.filter((f) => UI_SOURCE_RE.test(f.rel))
+    if (!uiFiles.length) return { status: 'skip', quiet: true, message: 'chưa có file giao diện' }
+
+    const cssFiles = uiFiles.filter((f) => CSS_FILE_RE.test(f.rel))
+    const varNames = new Set()
+    let hasThemeDirective = false
+    for (const f of cssFiles) {
+      let text = ''
+      try { text = fs.readFileSync(f.abs, 'utf8') } catch { continue }
+      if (/@theme\b/.test(text)) hasThemeDirective = true
+      for (const m of text.matchAll(/--([a-z][a-z0-9-]{2,})\s*:/gi)) {
+        varNames.add(m[1].toLowerCase())
+        if (varNames.size >= 3) break
+      }
+    }
+    const hasTailwindTheme = ['tailwind.config.js', 'tailwind.config.ts', 'tailwind.config.mjs', 'tailwind.config.cjs']
+      .flatMap((n) => [path.join(root, n), path.join(dir, n)])
+      .some((p) => {
+        try { return /\b(?:theme|colors)\b/.test(fs.readFileSync(p, 'utf8')) } catch { return false }
+      })
+    const hasTokenFile = allFiles.some((f) => TOKEN_FILE_RE.test(f.rel))
+    if (!hasTokenFile && !hasThemeDirective && !hasTailwindTheme && varNames.size < 3) {
+      return { status: 'fail', message: 'Dự án có file giao diện nhưng chưa có nguồn design token (tokens.css / biến CSS / theme)', fix: checker.hint }
+    }
+
+    const base = ctx.getBase()
+    const changed = base ? ctx.changed() : null
+    const emptyDiffWithBase = Boolean(base && Array.isArray(changed) && changed.length === 0)
+    const changedSet = changed && changed.length ? new Set(changed) : null
+    const styleFiles = emptyDiffWithBase ? [] : cssFiles.filter((f) => !TOKEN_FILE_RE.test(f.rel) && (!changedSet || changedSet.has(f.relDir)))
+    const hits = []
+    for (const f of styleFiles) {
+      let raw = ''
+      try { raw = fs.readFileSync(f.abs, 'utf8') } catch { continue }
+      // Bỏ comment, url(...) và khai báo biến CSS (--ten: ...) nhưng giữ nguyên số dòng để báo chính xác.
+      const keepLines = (m) => m.replace(/[^\n]/g, ' ')
+      const cleanCss = raw
+        .replace(/\/\*[\s\S]*?\*\//g, keepLines)
+        .replace(/url\((?:[^)(]|\([^)(]*\))*\)/gi, 'url()')
+        .replace(/--[a-zA-Z0-9_-]+\s*:[^;{}]+/g, keepLines)
+      const lines = cleanCss.split(/\r?\n/)
+      for (let i = 0; i < lines.length; i++) {
+        if (HARD_COLOR_RE.test(lines[i])) {
+          hits.push(`${f.relDir}:${i + 1} ${raw.split(/\r?\n/)[i]?.trim() ?? ''}`)
+          if (hits.length >= 20) break
+        }
+      }
+      if (hits.length >= 20) break
+    }
+    if (hits.length) {
+      return { status: 'fail', message: `${hits.length} chỗ dùng màu gõ cứng trong CSS thay cho design token`, detail: hits, fix: checker.hint }
+    }
+    return {
+      status: 'pass',
+      message: emptyDiffWithBase
+        ? `có nguồn design token; không có file CSS nào đổi so với ${base.ref}`
+        : changedSet
+          ? `có nguồn design token; ${styleFiles.length} file CSS mới sửa không gõ cứng màu`
+          : `có nguồn design token; ${cssFiles.length} file CSS đạt`,
+    }
+  },
 }
 
 const ARCH_FIX = 'Sửa docs/arch.json theo từng dòng báo lỗi (mỗi luật forbidden cần "reason" và "fix"); chưa có file thì chạy: node ~/.claude/hooks/arch.mjs init --stack web|go|extension|wails --dir <thư mục dự án>'
@@ -946,6 +1035,30 @@ export const PLANNERS = {
     const postgres = files.filter((f) => !isD1Migration(dir, f, cache))
     if (files.length && !postgres.length) return { skip: 'migration D1/SQLite (wrangler có d1_databases), không phải Postgres nên squawk không áp dụng' }
     return postgres.length ? { runs: [{ args: [...SQUAWK_EXCLUDE, '--', ...postgres] }] } : { skip: `không có migration SQL nào đổi so với ${base.ref}` }
+  },
+
+  // ui-token: có git base + diff ⇒ chỉ quét file UI đổi; có base mà diff rỗng ⇒ bỏ qua (tránh đỏ ở main của dự án cũ); chưa có base ⇒ quét `.`.
+  'ui-token': ({ dir, root, ctx }) => {
+    const base = ctx.getBase()
+    const changed = base ? ctx.changed() : null
+    if (changed === null) return null
+    if (changed.length === 0) return { skip: `không có file giao diện nào đổi so với ${base.ref}` }
+    const relRoot = path.relative(dir, root).replace(/\\/g, '/')
+    const underRoot = (f) => !relRoot || relRoot === '.' || f === relRoot || f.startsWith(`${relRoot}/`)
+    const UI_AST_RE = /\.(?:tsx|jsx|ts|js|mjs|cjs|mts|cts)$/i
+    const files = changed
+      .filter((f) => underRoot(f) && UI_AST_RE.test(f) && isFile(path.join(dir, f)))
+      .sort()
+    if (!files.length) return { skip: `không có file giao diện nào đổi so với ${base.ref}` }
+    const chunks = []
+    for (let i = 0; i < files.length; i += 100) chunks.push(files.slice(i, i + 100))
+    return {
+      runs: chunks.map((chunk, i) => ({
+        label: chunks.length > 1 ? `nhóm ${i + 1}` : undefined,
+        args: ['scan', '--config', '{kit}/rules/ui/sgconfig.yml', '--', ...chunk],
+        cwd: dir,
+      })),
+    }
   },
 }
 

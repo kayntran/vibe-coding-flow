@@ -1,8 +1,8 @@
 # Mẫu PLAN.md và sổ tiến độ
 
-## Kiến trúc: bắt buộc 9 dòng
+## Kiến trúc (Critical bắt buộc đủ 9 dòng; Standard chỉ ghi phần liên quan nếu hữu ích)
 
-Mỗi dòng một câu trả lời, thiếu dòng nào là plan chưa đạt:
+Với mức Critical hoặc app mới, mỗi dòng một câu trả lời:
 
 1. Ranh giới module, ai được gọi ai.
 2. Hợp đồng giữa module (kiểu/schema, ai sở hữu).

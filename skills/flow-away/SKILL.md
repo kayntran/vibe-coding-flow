@@ -1,6 +1,6 @@
 ---
 name: flow-away
-description: Chế độ user vắng — hỏi gom một lần rồi tự làm tới hết, sáng báo việc chờ quyết. Dùng khi "tôi đi ngủ", "đi vắng", "cứ tự làm, mai tôi xem", "đừng hỏi nữa". KHÔNG dùng khi user còn trả lời được; không bao giờ để gộp, phát hành, xoá dữ liệu, tiêu tiền thay user.
+description: Hỏi gom một lần rồi tự làm tới hết khi user vắng. Dùng khi "tôi đi ngủ", "đi vắng", "cứ tự làm". KHÔNG tự gộp, phát hành, xoá dữ liệu, tiêu tiền.
 ---
 
 # Chế độ "tôi đi ngủ"
@@ -11,8 +11,8 @@ gì ra ngoài · không nới điều kiện xong để báo xong.
 
 ## 1. Trước khi user đi: một lần hỏi duy nhất
 
-1. **Chốt việc.** Một hay nhiều việc; nhiều việc ⇒ xếp thứ tự, việc độc lập chạy cùng lúc (`flow-team`, mỗi việc một worktree).
-   Việc cỡ M/L chưa có SPEC ⇒ chạy `flow-spec` tới lúc duyệt ngay bây giờ: lần duyệt SPEC chính là lần hỏi gom.
+1. **Chốt việc.** Một hay nhiều việc; nhiều việc ⇒ xếp thứ tự, việc độc lập chạy cùng lúc (`flow-team`, mặc định `shared` khi tách bạch file, chỉ tách worktree khi cần cô lập).
+   Việc Standard/Critical chưa có SPEC ⇒ chạy `flow-spec` tới lúc duyệt ngay bây giờ: lần duyệt SPEC chính là lần hỏi gom.
 2. **"Xong nghĩa là"** cho mỗi việc: 2–5 dòng kiểm được bằng lệnh, con số hoặc điều thấy trên màn ("đặt đơn xong thấy đơn trong
    danh sách", "bộ test xanh"). Thời gian không phải điều kiện xong ("làm 4 tiếng" chỉ ra 4 tiếng bận rộn).
 3. **Dò trước mọi câu sẽ phải hỏi.** Đi một lượt bảng bước của skill việc đó, mỗi điểm dừng ghi ra câu sẽ hỏi:

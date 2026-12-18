@@ -676,11 +676,11 @@ describe('session-start', () => {
     assert.deepEqual(buildSessionStart(null, { script: path.join(TMP, 'khong-co.mjs') }), {})
   })
 
-  test('session-start.mjs thật: phiên mới thấy sổ tiến độ đang dở của dự án (AC-07)', () => {
+  test('session-start.mjs thật: phiên mới thấy sổ tiến độ đang dở của nhánh hiện tại (AC-07)', () => {
     const repo = path.join(TMP, 'proj-ss')
     fs.mkdirSync(path.join(repo, 'docs', 'specs', 'viec-dang-do'), { recursive: true })
     git(repo, 'init', '-b', 'main')
-    fs.writeFileSync(path.join(repo, 'docs', 'specs', 'viec-dang-do', 'progress.md'), '# viec-dang-do\nTrạng thái: đang làm\n\n## Bước tiếp theo\nviết test cho cổng chặn agy\n')
+    fs.writeFileSync(path.join(repo, 'docs', 'specs', 'viec-dang-do', 'progress.md'), '# viec-dang-do\nNhánh / worktree: main\nTrạng thái: đang làm\n\n## Bước tiếp theo\nviết test cho cổng chặn agy\n')
     const env = { ...ENV, HOME, USERPROFILE: HOME, FLOW_UPDATES: 'off', FLOW_MODELS: 'off', MCP_USAGE_LOG: path.join(TMP, 'usage.jsonl'), GIT_CEILING_DIRECTORIES: TMP }
     delete env.PASEO_AGENT_ID
     delete env.T3CODE_THREAD_ID
@@ -688,7 +688,7 @@ describe('session-start', () => {
     const out = buildSessionStart({ hookEventName: 'SessionStart', cwd: repo, conversationId: 'c1' }, { env })
     const ctx = out.injectSteps?.[0]?.systemMessage?.systemMessage
     assert.ok(typeof ctx === 'string', JSON.stringify(out))
-    assert.match(ctx, /Sổ tiến độ đang dở/)
+    assert.match(ctx, /Sổ tiến độ nhánh hiện tại/)
     assert.match(ctx, /docs\/specs\/viec-dang-do\/progress\.md/)
     assert.match(ctx, /viết test cho cổng chặn agy/)
     // chạy qua tiến trình thật của adapter

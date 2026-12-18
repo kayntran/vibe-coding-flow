@@ -1,6 +1,6 @@
 ---
 name: flow-architecture
-description: Kiến trúc và luật module ép bằng máy (docs/ARCHITECTURE.md, docs/arch.json). Dùng khi dự án mới vừa chọn stack, thêm module/miền mới, dự án chưa có docs/arch.json, hoặc "cấu trúc thư mục", "file quá dài", "code rối", "tách module". KHÔNG dùng cho sửa nhỏ trong module có sẵn.
+description: Kiến trúc module ép bằng máy (docs/arch.json). Dùng khi "cấu trúc thư mục", "file dài", "code rối", "tách module", mới chọn stack. KHÔNG dùng sửa nhỏ.
 ---
 
 # Flow — kiến trúc

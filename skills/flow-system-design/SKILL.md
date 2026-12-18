@@ -1,24 +1,20 @@
 ---
 name: flow-system-design
-description: Thiết kế hệ thống trước khi lập plan — quy mô, ước lượng, kiến trúc đơn giản nhất đủ dùng, chống spam/tốn tiền/nghẽn từ đầu; cũng soát thiết kế có sẵn. Dùng khi việc M/L tới bước sau SPEC, app mới vừa chọn stack, hoặc "thiết kế hệ thống", "về sau scale có dễ không", "thiết kế này ổn chưa". KHÔNG dùng cho cỡ S, cấu trúc thư mục (flow-architecture), đo tải (flow-scale).
+description: Thiết kế hệ thống (ước lượng, chống spam/nghẽn) và soát thiết kế. Dùng khi Critical, app mới, "thiết kế hệ thống", "scale", "chống spam". KHÔNG dùng Fast.
 ---
 
 # Thiết kế hệ thống
 
-AI biết khái niệm; cái thiếu là kỷ luật (vẽ trước khi hỏi, không con số, làm thừa, quên chống spam). Skill là quy trình bắt buộc +
-luật cấm, không phải giáo trình. Chốt [89i7] [hzx4].
+Kỷ luật chống vẽ trước khi hỏi, thiếu con số, làm thừa và quên chống spam [89i7] [hzx4].
+- **Fast:** bỏ qua. · **Standard:** **chỉ dùng khi hữu ích** (nghẽn, tích hợp ngoài, tốn tiền theo lượt, chọn nơi lưu) — viết gọn mục `(M)` hoặc rà `references/lam-thua.md`. · **Critical** (tiền, quyền, dữ liệu nhạy cảm/khó đảo, kiến trúc lớn) & **App mới:** làm sâu đủ 10 bước.
 
-**Ra gì:** `docs/specs/<YYYY-MM-DD>-<slug>/DESIGN.md` theo `assets/design-doc.md`. Cỡ M: chỉ các mục đánh dấu bắt buộc trong mẫu
-(thường dưới 60 dòng). Cỡ L, app mới: đủ mục. Đổi thứ toàn app (module, ranh giới) ⇒ cập nhật `docs/ARCHITECTURE.md` theo `flow-architecture`.
+**Ra gì:** `docs/specs/<YYYY-MM-DD>-<slug>/DESIGN.md` (`assets/design-doc.md`). Đổi ranh giới module ⇒ `flow-architecture`.
 
-**Ai quyết:** lựa chọn kỹ thuật AI tự quyết và ghi lý do bằng tác động lên người dùng (nhanh hơn, rẻ hơn, an toàn hơn). Đọc
-`docs/BUSINESS.md`, `docs/STACK.md` trước (người dùng, ngân sách, công nghệ đã chốt), không hỏi lại business. Chỉ hỏi hành vi app mà
-hai bản chưa nói (app ngừng một giờ, dữ liệu mất thì sao).
+**Ai quyết:** kỹ thuật AI tự quyết theo mặc định dễ đảo, nêu tác động lên người dùng. Đọc chuẩn, sổ chốt, `docs/BUSINESS.md`, `docs/STACK.md` trước — không hỏi lại business, **không hỏi duyệt thiết kế thường**. Chỉ hỏi gộp khi thiếu quyết định nghiệp vụ/rủi ro chưa duyệt.
 
-## Quy trình — đi đủ 10 bước, không nhảy cóc
+## Quy trình (Critical & app mới đủ 10 bước; Standard gọn khi hữu ích)
 
-1. **Yêu cầu.** Lấy từ SPEC và sổ chốt. Thiếu số phi chức năng ⇒ hỏi tối đa 4 câu một vòng (AskUserQuestion), câu đời thường
-   có đáp án khuyên dùng. Không hỏi được ⇒ ghi **giả định** có đánh dấu, để soát và user thấy. Câu hỏi: `references/yeu-cau.md`.
+1. **Yêu cầu.** Lấy từ SPEC, sổ chốt, `BUSINESS.md`, `STACK.md`. Chỉ hỏi gộp ≤ 4 câu khi thiếu nghiệp vụ/rủi ro; còn lại chọn mặc định dễ đảo, ghi **giả định** (`references/yeu-cau.md`).
 2. **Xếp hạng quy mô** — prototype · MVP · đang tăng · quy mô lớn (ngưỡng mỗi hạng: `references/uoc-luong.md`).
    Ghi hạng ở đầu DESIGN.md. Mọi thành phần phía sau phải khớp hạng; thành phần của hạng cao hơn ⇒ đưa vào lộ trình, không làm ngay.
 3. **Ước lượng bằng con số:** người dùng/ngày → request/giây trung bình và cao điểm, tỉ lệ đọc/ghi, dung lượng một năm, băng thông,
@@ -52,8 +48,8 @@ hai bản chưa nói (app ngừng một giờ, dữ liệu mất thì sao).
 
 ## Soát thiết kế
 
-- **Cỡ M:** tự soát bằng `references/soat-thiet-ke.md`, ghi một dòng kết quả cuối DESIGN.md.
-- **Cỡ L, app mới:** gộp DESIGN.md vào lượt soát plan bằng model khác của `flow-plan` (một lượt, thêm danh sách soát thiết kế vào đề),
+- **Standard (khi có viết):** tự soát nhanh bằng `references/soat-thiet-ke.md`, ghi một dòng kết quả cuối DESIGN.md.
+- **Critical, app mới:** gộp DESIGN.md vào lượt soát plan bằng model khác của `flow-plan` (một lượt, thêm danh sách soát thiết kế vào đề),
   không gọi thêm lượt riêng. Mục soát được nhận ⇒ sửa DESIGN.md trước khi viết PLAN.
 - **Soát thiết kế có sẵn** (user hỏi "hệ thống này ổn không", "về sau scale được không"): đọc code, `docs/ARCHITECTURE.md`, cấu hình
   triển khai ⇒ cùng danh sách soát ⇒ báo: người dùng sẽ gặp gì, ở ngưỡng nào, sửa tốn gì; xếp theo nặng nhẹ. Chỉ báo, không
@@ -61,9 +57,8 @@ hai bản chưa nói (app ngừng một giờ, dữ liệu mất thì sao).
 
 ## Nối vào luồng
 
-- `flow-spec`: loại tính năng có bản mẫu ⇒ hỏi các câu hành vi của bản mẫu ở bước dò trường hợp hiếm; tầng "làm ngay" thành `AC-nn`.
-- `flow-feature`: chạy ngay sau khi SPEC được duyệt, trước `flow-plan`. Không thêm cổng duyệt: tóm tắt thiết kế (hạng, con số
-  chính, phí tháng, đánh đổi lớn) đi cùng tóm tắt plan.
+- `flow-spec`: loại tính năng có bản mẫu (Critical) ⇒ đưa tầng "làm ngay" thành `AC-nn`; câu business lấy từ `BUSINESS.md` hoặc tự suy.
+- `flow-feature`: chạy sau `flow-spec` (với Critical, hoặc Standard khi hữu ích), trước `flow-plan`. Không thêm cổng duyệt: đi tiếp ngay sang `flow-plan`.
 
 ## Đọc khi cần
 

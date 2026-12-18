@@ -1,16 +1,17 @@
 ---
 name: flow-worktree
-description: Tạo, dùng lại, dọn worktree (bản sao riêng để sửa không đụng bản đang chạy), soi file phiên khác đang sửa. Dùng khi sắp sửa file lần đầu trong git repo, trước khi gộp, hoặc dọn bản sao cũ. KHÔNG dùng khi chỉ đọc/hỏi đáp, ngoài git, đã ở worktree, hay repo có .claude/allow-direct-edit.
+description: Tạo, dùng lại, tự dọn worktree khi cần cô lập; soi phiên khác. Dùng khi sửa chồng file/tranh dev server hoặc dọn bản cũ. KHÔNG dùng cho việc tuần tự nhẹ.
 ---
 
 # Worktree
 
-User hay mở nhiều phiên Claude song song trên cùng repo. Dự án có luật worktree riêng (vd `.claude/rules/worktree-flow.md`) thì
-**luật dự án thắng**.
+Không bắt buộc mở worktree cho phiên mới hay việc nhẹ/thường (`Fast` hoặc `Standard` tuần tự một mình không đụng phiên khác/dev server).
+Chỉ tách worktree khi thật sự cần cô lập (đụng file phiên khác đang sửa, chạy dev server/build/DB song song, nhiều làn xung đột hoặc user đòi nhánh riêng); ưu tiên dùng lại 1 worktree sạch có sẵn.
+Dự án có luật worktree riêng (vd `.claude/rules/worktree-flow.md`) thì **luật dự án thắng**.
 
 ## 1. Xem có sẵn chưa
 
-`git worktree list` ở thư mục chính. Đã có worktree đúng việc này (cùng tên việc, hoặc sổ tiến độ đang trỏ tới) ⇒ `EnterWorktree`
+`git worktree list` ở thư mục chính. Đã có worktree sạch cho đúng việc (cùng tên việc, sổ tiến độ đang trỏ tới, hoặc 1 worktree sạch rảnh) ⇒ `EnterWorktree`
 `path` vào làm tiếp, không tạo cái mới. `locked` hoặc đang có phiên khác dùng ⇒ không vào.
 
 ## 2. Soi phiên khác — trước khi tách và lại trước khi gộp
@@ -21,14 +22,15 @@ Sửa file dùng chung thì thêm vào cuối, không format lại phần ngư�
 
 ## 3. Tách
 
-- `EnterWorktree` với `name` kebab-case theo việc (`fix-login-redirect`).
+- Dùng worktree **bên trong `<repo>/.claude/worktrees/<tên>`** (`EnterWorktree` với `name` kebab-case); **cấm rải thư mục anh em ra thư mục cha** (`../<app>-a`, `../<app>-b`…) làm phình ổ đĩa.
+- **Trần cứng: tối đa 2–3 worktree đang mở đồng thời/repo** (ưu tiên 1 worktree tích hợp dùng lại thay vì mỗi làn một worktree).
 - Worktree tạo từ commit hiện tại (`worktree.baseRef: head`). File sửa dở chưa commit ở thư mục chính không đi theo — cần chúng thì
   báo user một dòng trước.
 - Cần chạy app hoặc test mà chưa có thư viện ⇒ cài một lần theo file khoá của dự án, không làm đổi file khoá. Việc không cần thì không cài.
   Lệnh theo từng loại file khoá: `references/cai-thu-vien.md`. Dự án ghi lệnh riêng trong `CLAUDE.md` ⇒ dùng lệnh đó.
 - Hai phiên không chạy dev server cùng cổng: lấy cổng bằng `node ~/.claude/hooks/wt-env.mjs alloc <worktree>`. Ghi lại lệnh và cổng của
   mọi tiến trình mình bật để còn dừng lúc dọn.
-- Không có hook chặn sửa thẳng (chốt 8kxf, như AgentKit): tự giác tách worktree trước khi sửa. Repo có `.claude/allow-direct-edit` ⇒ sửa thẳng, bỏ bước này.
+- Không có hook chặn sửa thẳng (chốt 8kxf, như AgentKit): việc `Fast` / `Standard` tuần tự một mình làm thẳng; chỉ tách worktree khi thật sự cần cô lập. Repo có `.claude/allow-direct-edit` ⇒ sửa thẳng, bỏ bước tách.
 
 ## 4. Gộp
 
@@ -56,13 +58,9 @@ Log, ảnh chụp, repo tải về để đọc, dữ liệu thử, file nháp �
 dọn; đồ chép hay giải nén vào sau đó tính là mới). Xem trước lượt tự dọn: `node ~/.claude/hooks/don.mjs --quet --thu --tu <số tu
 trong ~/.claude/logs/don-quet.json>`; bỏ `--tu` là xét cả đồ có sẵn.
 
-### Bản sao cũ bị quên
+### Tự dọn bản sao cũ đã gộp
 
-User muốn dọn, hoặc thấy nhiều worktree cũ: chỉ liệt kê, rồi hỏi. Mỗi dòng ghi bằng lời: tên việc · lần sửa cuối · đã gộp chưa · còn file dở không ·
-có phiên nào đang dùng không (`locked`, tiến trình đang chạy).
-
-Hỏi bằng AskUserQuestion, đưa rõ số lượng và tên, ví dụ "Dọn 4 bản đã gộp xong" hoặc "Giữ lại". Bản chưa gộp hoặc còn file dở không nằm trong
-lựa chọn dọn chung: hỏi riêng từng bản, nói rõ sẽ mất gì. `prune` chỉ xoá ghi chép của thư mục đã mất, không thay được việc xem trước.
+Chạy `node ~/.claude/hooks/don.mjs --worktrees <repo>` để tự động dọn mọi worktree đã gộp sạch trong `.claude/worktrees/` (không hỏi; thêm `--tat-ca` nếu cần dọn cả worktree anh em cũ nằm ngoài `.claude/worktrees`). Giữ lại và báo 1 dòng các bản còn commit chưa gộp, file sửa dở, file ignored ngoài build (`.env`/DB) hoặc đang hoạt động/`locked`.
 
 ## Không được
 

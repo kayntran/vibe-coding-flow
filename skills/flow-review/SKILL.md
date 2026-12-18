@@ -1,20 +1,21 @@
 ---
 name: flow-review
-description: Soát cuối code cả nhánh bằng model khác, một lần trước khi gộp. Dùng khi nhánh đã qua test và QA, hoặc "review", "soát code", "code này ổn chưa". KHÔNG dùng cho riêng bảo mật (flow-security), soát plan (flow-plan), soát giao diện (flow-ui-design).
+description: Soát cuối code cả nhánh bằng model khác trước khi gộp. Dùng khi xong test/QA, "review", "soát code", "code ổn chưa". KHÔNG dùng chỉ kiểm bảo mật.
 ---
 
 # Flow — soát code
 
-**Soát cuối, một lần cho cả tính năng** [lcly]: chạy trên nhánh tính năng hoặc nhánh tích hợp, ngay trước khi gộp, bằng lượt AI
-mới không mang ngữ cảnh lúc làm. Việc M/L đã có soát theo mốc trong `flow-build`; lượt này nhìn thứ soát mốc không thấy: các phần ghép
-có khớp không, có đúng yêu cầu đã duyệt không, bảo mật tổng thể. Lỗi đã nhận hoặc bác ở `## Soát mốc` của `progress.md` không báo lại.
+**Một lượt cuối trên bản sẽ gộp.** Fast (sửa rất nhỏ chữ/màu) dùng tự soát nhanh diff và bằng chứng rồi đóng dấu review (`flow-gate.mjs stamp review`), bỏ bước gọi model ngoài.
+Standard soát theo rủi ro, Critical cần người soát độc lập. Không tạo worktree mới cho việc chỉ đọc.
+Đối chiếu cả số lựa chọn, bước thừa, phần ngoài yêu cầu và chuẩn app (Select, Titlebar). Phát hiện AI tự thêm ⇒ cắt.
+Không được cắt yêu cầu rõ để làm đơn giản khi chưa được duyệt.
 
 Soát chỉ là báo và kiểm. Sửa thuộc bước 4, gộp thuộc skill `flow-merge`; bắt đầu soát không có nghĩa là được gộp.
 
 ## 0. Máy kiểm trước (miễn phí)
 
 `node ~/.claude/hooks/flow-check.mjs --dir <WT>` (lint, typecheck, SAST, lỗ hổng thư viện, khoá trong bản build…) + test
-đủ bộ + `node ~/.claude/hooks/deps-check.mjs --repo <WT> --base main --head HEAD` (thư viện mới). Xanh rồi mới gọi model,
+theo mức của `flow-qa` + `node ~/.claude/hooks/deps-check.mjs --repo <WT> --base main --head HEAD` (thư viện mới). Xanh rồi mới gọi model,
 để không tốn lượt cho thứ công cụ đã bắt. Không chạy được bước nào ⇒ ghi lại, báo ở bước 6, không đứng lại.
 **Dùng lại, không chạy lại** [1osp]: `node ~/.claude/hooks/flow-gate.mjs status` báo `test: có (đúng bản code này…)` ⇒ bỏ bộ test đủ;
 `progress.md` ghi `Kiểm máy: xanh @<commit đang đứng>` ⇒ bỏ `flow-check`; `flow-security` đã chạy `deps-check` trên commit này ⇒ bỏ nốt.
@@ -25,7 +26,7 @@ Lấy mục "Bạn duyệt" và tiêu chí nghiệm thu trong SPEC (không có S
 Với mỗi điều user duyệt: code đã làm chưa, làm khác đi ở đâu, có thêm thứ không ai xin không. Việc này do captain làm,
 bằng `git diff main...HEAD`; lệch thì thành finding như mọi lỗi khác. Code đúng mà sai yêu cầu vẫn là sai.
 
-Không đảo quyết định đã có trong sổ chốt chỉ vì một reviewer không thích nó. Muốn đổi ⇒ hỏi user.
+Tra quyết định liên quan qua `mcp__so-chot__tim_chot` hoặc `node ~/.claude/hooks/lib/so-chot.mjs goi-y <repo> "<chủ đề/file>"` và đối chiếu `git diff main...HEAD` với điều đã chốt: làm trái điều đã chốt khi user chưa đổi ⇒ xếp loại `MAJOR`. Không đảo quyết định đã có trong sổ chốt chỉ vì một reviewer không thích nó. Muốn đổi ⇒ hỏi user.
 
 ## 2. Chọn lượt theo rủi ro
 
@@ -74,12 +75,11 @@ Sửa xong ⇒ test lại (QA lại nếu đụng UI); diff đổi nên dấu c�
 **Lỗi nặng AI tự sửa, không hỏi** [p126]: còn lỗi nặng sau lượt kiểm lại ⇒ sửa và kiểm lại thêm một vòng (tối đa 2 vòng sửa). Cách sửa
 duy nhất là đổi hành vi app ngoài yêu cầu (chặn người dùng, bỏ tính năng…) ⇒ không tự sửa, hỏi ngay như dưới.
 
-**Vẫn còn lỗi nặng thật sau 2 vòng:** không vá thêm vòng nữa và không tự hạ mức. Kể bằng lời đời thường cho user: người
-dùng sẽ gặp gì, khi nào, sửa thêm tốn gì. Hỏi bằng AskUserQuestion, hai lựa chọn "Sửa tiếp" hoặc "Vẫn gộp". Chọn "Vẫn gộp" ⇒
-finding giữ nguyên mức, trạng thái `"user-chap-nhan"`, nhắc lại một dòng lúc gộp.
+**Còn lỗi nặng thật** ⇒ không gộp. Đổi hướng sửa, chỉ hỏi khi cần quyết định. Đóng lỗi đã sửa bằng `status: fixed`,
+bác có bằng chứng bằng `status: dismissed`, không hạ mức. Không tự ghi xác nhận của user.
 
 Gộp các file JSON thành một (trường: `references/dong-dau.md`) rồi: `node ~/.claude/hooks/flow-gate.mjs stamp review <S>/review-final.json`
-+ chép bản cuối vào `docs/specs/<tính năng>/notes/review-final.json`.
++ nếu có hồ sơ thì chép bản cuối vào `docs/specs/<tính năng>/notes/review-final.json`.
 
 ## 6. Báo user
 

@@ -1,37 +1,31 @@
 ---
 name: flow-plan
-description: Lập plan kỹ thuật từ SPEC đã duyệt — task có lệnh kiểm, chia làn, soát bằng model khác, mở sổ tiến độ. Dùng khi SPEC xong, "lập plan", "chia việc", "chia làn". KHÔNG dùng khi yêu cầu còn mơ hồ (flow-spec), để thi công (flow-build), cả tính năng (flow-feature).
+description: Lập plan kỹ thuật từ SPEC, task có lệnh kiểm, chia làn. Dùng khi "lập plan", "chia việc", "chia làn". KHÔNG dùng cho Fast hay thi công (flow-build).
 ---
 
 # Lập plan kỹ thuật
 
+- **Fast:** bỏ `PLAN.md` hình thức, đi thẳng `flow-build`.
+- **Standard:** lập **plan gọn** (danh sách task có `Files` + `Verify`, phủ `AC/S/P`, tóm tắt kiến trúc nếu cần), **không cần ký / không chờ duyệt**; `flow-system-design`, `researcher`, `planner`, chia làn chỉ dùng **khi hữu ích**.
+- **Critical:** làm sâu đủ `DESIGN.md`, kiến trúc 9 dòng, kế hoạch test + QA charter, và **soát chéo bằng model khác**.
+
 ## Ba câu trước khi lập plan
 
-Trả lời trong đầu PLAN.md, mỗi câu một dòng:
-
-1. Code có sẵn đã giải được phần nào? (đã kiểm bằng cách đọc, kèm `file:dòng`)
-2. Bỏ gì mà vẫn đạt mọi tiêu chí của SPEC? Thấy phần nên cắt thì hỏi user, không tự cắt.
-3. Chỗ nào khó đảo ngược, hoặc phát hỏng thì mất dữ liệu, tiền, quyền?
+1. Code có sẵn đã giải được phần nào? (đọc trực tiếp, ghi `file:dòng`)
+2. Tối giản thế nào để đạt đúng mục tiêu mà không thêm thao tác/lựa chọn thừa? (Thấy cần cắt yêu cầu rõ ⇒ hỏi gộp user.)
+3. Chỗ nào khó đảo ngược, hoặc hỏng thì mất dữ liệu, tiền, quyền?
 
 ## Chuẩn bị
 
-- **Skill/MCP của thư viện chính** (đang trong `flow-feature` thì bước gom chuẩn bị đã kiểm và đã hỏi: dùng kết quả đó, không hỏi lại):
-  `node ~/.claude/hooks/skills-check.mjs --host claude|codex --dir <repo> --lib <a,b>`.
-  `installed` + `ok` ⇒ đọc khi viết plan. `missing` ⇒ hỏi user một câu đời thường rồi chạy lệnh cài nó in (chỉ bản chính hãng trong
-  `kit/official.json`; bản cộng đồng: đọc, soát, viết lại thành skill dự án). `needs-login` ⇒ báo đúng việc cần đăng nhập.
-  `misconfigured` ⇒ báo một dòng. `unknown` ⇒ thử một lệnh đọc rẻ trước khi dựa vào. Cài xong cần mở lại phiên ⇒ ghi sổ tiến độ trước.
-- **Thiết kế hệ thống:** việc M/L đọc `DESIGN.md` cạnh SPEC (skill `flow-system-design`; chưa có thì chạy skill đó trước). Mỗi mục
-  "làm ngay" của bản mẫu thành task có Verify; mục "chừa chỗ" ghi trong phần kiến trúc của plan.
-- **Kiến trúc:** dự án chưa có `docs/arch.json`, hoặc tính năng thêm module ⇒ `flow-architecture` trước; plan theo `docs/ARCHITECTURE.md`.
+- **Skill/MCP của thư viện chính** (đã kiểm ở bước chuẩn bị của `flow-feature` thì dùng lại): `node ~/.claude/hooks/skills-check.mjs --host claude|codex --dir <repo> --lib <a,b>`.
+- **Thiết kế hệ thống:** Critical (hoặc Standard khi hữu ích) đọc `DESIGN.md` cạnh SPEC (`flow-system-design`). Mục "làm ngay" thành task có `Verify`; "chừa chỗ" ghi vào kiến trúc.
+- **Kiến trúc:** Critical thêm module/đổi ranh giới, hoặc dự án mới chưa có `docs/arch.json` ⇒ `flow-architecture` trước; plan theo `docs/ARCHITECTURE.md`.
 
 ## Viết PLAN.md
 
-Đặt cạnh SPEC.md. Mọi đường dẫn phải kiểm có thật; phát hiện về code không chỉ được `file:dòng` thì loại. Mẫu đầy đủ, kiến trúc 9 dòng,
-bảng làn, plan sống: `references/plan-format.md`.
+Đặt cạnh `SPEC.md` (Standard đơn giản có thể rút gọn phần khung). Mọi đường dẫn phải kiểm có thật. Mẫu đầy đủ, bảng làn, plan sống: `references/plan-format.md`.
 
-Giao bản nháp cho Gemini 4 Neon qua `worker-run.mjs --vai planner`. Brief nêu SPEC, DESIGN (nếu có), mẫu plan, chỗ trả bản nháp
-và lệnh kiểm. Lỗi/hết lượt ⇒ theo thang `planner`; hết bậc ⇒ captain tự viết. Lệnh đầy đủ ở `references/soat-plan-model-khac.md`.
-Captain kiểm bản nháp, ghi PLAN.md vào repo và chịu trách nhiệm về nội dung cuối.
+- Standard thường captain tự viết gọn để đỡ vòng điều phối; Critical hoặc plan nhiều làn có thể giao bản nháp cho `planner` (`references/soat-plan-model-khac.md`), captain kiểm và chịu trách nhiệm bản cuối.
 
 Mỗi task:
 
@@ -41,50 +35,32 @@ Mỗi task:
   Verify: `<lệnh>` → <kết quả mong đợi cụ thể>
 ```
 
-- Không có "kiểm tra lại cho chắc": **Verify phải có lệnh chạy được và kết quả mong đợi**.
-- Mọi tiêu chí của SPEC có task phủ; mỗi task có test của nó. Việc làm dần thì đánh dấu ô tick; plan hoàn tất nằm **cùng commit** với code.
-- Việc chia thành nhiều làn: viết bảng làn rồi `node ~/.claude/hooks/lane-check.mjs plan <PLAN.md>`, exit 1 thì sửa tới khi sạch.
-- Plan có MỘT bước soát cuối (`flow-review`); việc M/L ghi mốc soát giữa chừng (`(mốc)` cuối task kết thúc mỗi mốc) cho `flow-build` [lcly].
-- Có màn mới hoặc làm lại giao diện: task phụ thuộc bản demo ghi `(chờ demo)` ở cuối dòng; các task còn lại không được phụ thuộc vào
-  task đó, để làm song song trong lúc user chọn bản demo [xwuk].
-- Có **kế hoạch test** và **QA charter** từ tiêu chí (vai, trạng thái đầu, dữ liệu, bằng chứng cần có).
+- **Verify phải có lệnh chạy được và kết quả mong đợi** (không viết "kiểm tra lại cho chắc").
+- Mọi tiêu chí `AC/S/P` của SPEC có task phủ; plan hoàn tất nằm **cùng commit** với code.
+- Chia nhiều làn (chỉ khi hữu ích): viết bảng làn rồi `node ~/.claude/hooks/lane-check.mjs plan <PLAN.md>` phải sạch.
+- Critical ghi mốc soát giữa chừng (`(mốc)` cuối khối 2–4 task) cho `flow-build` [lcly]; Standard không bắt buộc soát mốc.
+- Task phụ thuộc bản demo nhiều phương án (2–3 / 3 bản chưa chốt) mới ghi `(chờ demo)`; bản 1 trực tiếp làm ngay.
 
-## Soát plan bằng model khác
+## Soát plan
 
-**Cỡ S/M:** tự soát 4 câu, ghi một dòng cuối PLAN.md:
-(1) mọi tiêu chí có task phủ? (2) tính năng anh em (`flow-impact`) đã vào plan hoặc ghi "để sau"? (3) `lane-check plan` sạch? (4) quyết định
-khó đảo ngược nào thiếu ADR?
-
-**Cỡ L:** một lượt soát bằng GPT-6.2 Astra qua `worker-run.mjs --vai plan-reviewer`, chỉ tìm lỗi thiết kế khó sửa về sau. Gửi kèm
-DESIGN.md và danh sách soát thiết kế của `flow-system-design` trong cùng lượt. Bậc dự phòng, lệnh chạy và đề:
-`references/soat-plan-model-khac.md`.
-
-Hợp nhất: kiểm từng mục vào SPEC, PLAN, code; sửa plan; ghi đúng/bác kèm lý do cuối PLAN.md.
+- **Standard:** tự soát 4 câu, ghi một dòng cuối `PLAN.md`:
+  (1) mọi tiêu chí có task phủ? (2) tính năng anh em (`flow-impact`) đã vào plan hoặc ghi "để sau"? (3) `lane-check plan` sạch (nếu có chia làn)? (4) quyết định khó đảo ngược nào thiếu ADR?
+- **Critical:** một lượt soát bằng `plan-reviewer` (`references/soat-plan-model-khac.md`), gửi kèm `DESIGN.md` và danh sách soát thiết kế của `flow-system-design`. Kiểm từng mục vào SPEC/PLAN/code; sửa plan; ghi nhận/bác kèm lý do cuối `PLAN.md`.
 
 ## Kiểm plan khớp SPEC và code
 
-`node ~/.claude/hooks/plan-check.mjs <PLAN.md>` phải sạch trước khi tóm tắt cho user. Lệnh kiểm mọi mã AC, S, P trong SPEC có task phủ, file có thật
-(file sắp tạo ghi `(mới)`, sẽ xoá hay đổi tên ghi `(xoá)`, `(đổi tên)`), mỗi task có Verify. Exit 1 ⇒ tự sửa chi tiết kỹ thuật như đường dẫn hay task thiếu theo SPEC đã duyệt; đổi thứ người dùng
-thấy hoặc bỏ yêu cầu thì hỏi user. Lệnh chỉ nhắc, không chặn, và không chạy lệnh trong Verify.
+`node ~/.claude/hooks/plan-check.mjs <PLAN.md>` phải sạch (exit 0) khi có `SPEC.md` gắn mã. Tự sửa chi tiết kỹ thuật như đường dẫn hay task thiếu theo SPEC; chỉ hỏi user nếu phải đổi thứ người dùng thấy hoặc cắt yêu cầu.
 
-## Báo một câu rồi làm tiếp (không chờ gật)
+## Làm tiếp ngay (không hỏi duyệt plan thường)
 
-Giao trọn là mặc định [vyt1] [69u6]: user không duyệt plan kỹ thuật; plan đã qua `plan-check` và soát bằng model khác thì làm tiếp. Báo
-một tin ngắn, đời thường: sẽ làm theo thứ tự nào · đã chọn gì thay user và vì sao · phí phát sinh (nếu có). Không dán plan; bản xem chép vào
-thư mục mở phiên. Quyết định mới ghi sổ chốt.
-
-**Chỉ dừng hỏi** khi plan đụng thứ user phải quyết: cắt hoặc đổi điều đã duyệt trong SPEC · thêm khoản phí chưa được duyệt · việc không đảo
-ngược mà SPEC chưa nêu (xoá/đổi dữ liệu thật, đổi quyền). Hỏi bằng AskUserQuestion, chỉ đúng điểm đó, không hỏi "làm theo plan?".
+**Không hỏi duyệt plan thường** [vyt1] [69u6]. Plan đã sạch `plan-check` ⇒ mở/cập nhật `progress.md` cạnh `SPEC.md` rồi sang `flow-build` ngay.
+Chỉ dừng hỏi gộp (AskUserQuestion) khi gặp: **quyết định nghiệp vụ chưa rõ** · **rủi ro chưa duyệt** (mất dữ liệu, tiền, quyền) · **cần đổi/cắt yêu cầu rõ**.
 
 ## Sổ tiến độ
 
-Plan sạch ⇒ mở `progress.md` cạnh SPEC.md, thi công theo `flow-build`. Mẫu ở `references/plan-format.md`.
-
-Hook SessionStart nạp lại sổ đang dở khi mở phiên mới hoặc sau khi nén, nên sổ phải đủ để người khác làm tiếp. Cập nhật khi đổi pha, xong
-một làn. **Đang chờ user gật thì ghi rõ trong sổ; sau khi nén phải hỏi lại, không coi là đã được gật.** Quyết định user duyệt ghi sổ chốt, không ghi
-vào sổ này. Bước gộp (`flow-merge`) tự ghi `Trạng thái: xong`.
+Mẫu `progress.md` ở `references/plan-format.md`. Cập nhật khi đổi pha hoặc xong làn. **Đang chờ user gật thì ghi rõ trong sổ; sau khi nén phải hỏi lại.** Quyết định mới ghi sổ chốt (`mcp__so-chot__ghi_chot`), không ghi vào `progress.md`.
 
 ## Đọc khi cần
 
-- `references/plan-format.md` — đọc khi viết PLAN.md (kiến trúc 9 dòng, bảng làn, plan sống) và khi mở `progress.md`
-- `references/soat-plan-model-khac.md` — đọc khi giao viết bản nháp hoặc soát plan cỡ L
+- `references/plan-format.md` — khi viết PLAN.md (kiến trúc, bảng làn, plan sống) và khi mở `progress.md`
+- `references/soat-plan-model-khac.md` — khi giao `planner` viết bản nháp hoặc soát plan mức Critical

@@ -1,6 +1,6 @@
 ---
 name: flow-backup
-description: Chọn, bật, đặt lịch và thử khôi phục sao lưu dữ liệu app. Dùng khi "sao lưu", "backup", "khôi phục thử", hoặc kiểm trước phát hành báo chưa có sao lưu. KHÔNG dùng cho quay lại phần mềm (flow-rollback).
+description: Chọn, bật, đặt lịch, thử khôi phục sao lưu dữ liệu. Dùng khi "sao lưu", "backup", "khôi phục thử". KHÔNG dùng quay bản cũ (flow-rollback).
 ---
 
 # Sao lưu

@@ -1,6 +1,6 @@
 ---
 name: flow-impact
-description: Bản đồ ảnh hưởng khi thêm/sửa thứ DÙNG CHUNG (provider, model AI, khoá API, gói/quyền, cài đặt, tool của agent, ngôn ngữ) — tìm tính năng anh em, hỏi user, gắn test đối chiếu. Dùng khi "thêm provider/model/gói/ngôn ngữ…" hoặc diff chạm registry dùng chung, kể cả cỡ S. KHÔNG dùng cho sửa nội bộ một tính năng.
+description: Rà ảnh hưởng khi sửa thứ dùng chung (provider, model, gói, quyền, ngôn ngữ). Dùng khi thêm/sửa registry dùng chung. KHÔNG dùng sửa nội bộ 1 tính năng.
 ---
 
 # Bản đồ ảnh hưởng — không bỏ sót tính năng anh em
@@ -14,19 +14,18 @@ bài test đối chiếu, để lần sau thêm thành viên mới mà quên m�
 
 ## 2. Dò mọi nơi tiêu thụ
 - MỘT lệnh `rg` nhiều `-e` theo tên các thành viên hiện có (vd `-e serper -e searlo -e dataforseo`) + tên registry,
-  loại test/fixture/bindings sinh tự động. Nhiều hơn ~30KB cần đọc ⇒ giao `recon`.
+  loại test/fixture/bindings sinh tự động. Nhiều hơn ~30KB cần đọc ⇒ giao `recon` khi hữu ích.
 - Máy có `codegraph` (MIT) ⇒ thêm `codegraph impact <symbol registry>` để bắt nơi gọi gián tiếp. KHÔNG dùng GitNexus
   cho dự án thương mại (license PolyForm Noncommercial).
 - Dự án có `docs/feature-map.md` ⇒ đọc trước, rồi mới dò bổ sung.
 
-## 3. Bảng ảnh hưởng ⇒ hỏi user ⇒ ghi vào SPEC
+## 3. Bảng ảnh hưởng ⇒ tự quyết hoặc hỏi gộp ⇒ ghi vào SPEC/plan
 
 | Tính năng tiêu thụ | Tự thấy thành viên mới? (đọc registry / danh sách cứng) | Chỗ phải sửa (`path:line`) | Đề xuất |
 |---|---|---|---|
 
-Hỏi user bằng ngôn ngữ app, MỘT câu cho mỗi tính năng chưa tự thấy: *"Provider mới có nên dùng được trong AI Agent
-luôn không?"* (đáp án khuyến nghị đứng đầu). Kết quả ghi vào SPEC: **làm luôn** / **để sau** (thành mục việc riêng) /
-**không áp dụng** (kèm lý do — sẽ vào danh sách ngoại lệ của test).
+- Tự đọc chuẩn, sổ chốt, tiền lệ dự án: nếu rõ ràng là tính năng anh em phải đồng bộ (mặc định nhất quán, dễ đảo) thì **tự quyết làm luôn** hoặc ghi **không áp dụng** (kèm lý do) vào SPEC/plan, không hỏi lắt nhắt.
+- **Chỉ hỏi gộp** (bằng ngôn ngữ app) khi còn **quyết định nghiệp vụ chưa rõ**, **rủi ro chưa duyệt** (vd bật provider tốn phí ở nơi nhạy cảm), hoặc **cần đổi/cắt yêu cầu rõ**. Kết quả ghi vào SPEC: **làm luôn** / **để sau** / **không áp dụng** (vào danh sách ngoại lệ của test).
 
 ## 4. Plan: để máy kiểm, không để trí nhớ kiểm
 Thêm vào PLAN.md (thành task có `accept`):

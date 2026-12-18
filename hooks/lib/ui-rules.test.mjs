@@ -252,7 +252,10 @@ describe('collectScript (chạy trong vm với DOM giả)', () => {
     assert.equal(typeof collectScript, 'string')
     assert.doesNotThrow(() => new vm.Script(collectScript))
     const s = collect(node('body', {}, []))
-    assert.deepEqual({ ...s, buttons: [...s.buttons], clickables: [...s.clickables], selects: [...s.selects] }, { route: '/don?a=1#x', viewport: 1280, dialogsOnLoad: 0, buttons: [], clickables: [], selects: [] })
+    assert.deepEqual(
+      { ...s, buttons: [...s.buttons], clickables: [...s.clickables], selects: [...s.selects], titlebars: [...s.titlebars], windowControls: [...s.windowControls] },
+      { route: '/don?a=1#x', viewport: 1280, dialogsOnLoad: 0, buttons: [], clickables: [], selects: [], titlebars: [], windowControls: [] },
+    )
   })
 
   test('chữ nhìn thấy / tên / icon-only / nút chính', () => {
@@ -407,5 +410,156 @@ describe('cursor-pointer và native-select', () => {
     assert.deepEqual([...s.selects.map((x) => x.label)], ['Tỉnh'])
     const f = audit(s)
     assert.deepEqual(rules(f).sort(), ['cursor-pointer', 'cursor-pointer', 'cursor-pointer', 'cursor-pointer', 'native-select'])
+  })
+
+  test('collect: tránh bắt nhầm <select> ẩn của thư viện (sr-only wrapper, clip/clipPath, inert, hidden, opacity:0+tabindex:-1); vẫn bắt <select> hiện thật hoặc phủ mờ bấm được', () => {
+    const P = { cursor: 'pointer' }
+    const body = node('body', {}, [
+      // Radix / React Aria / Base UI hidden selects
+      node('select', { 'aria-hidden': 'true', tabindex: '-1', name: 'radix' }, [], { box: SR_ONLY }),
+      node('div', {}, [node('select', { name: 'react-aria' }, [], { box: rect(140, 32, 0, 0) })], { box: SR_ONLY, style: { overflow: 'hidden' } }),
+      node('select', { name: 'clipped' }, [], { box: rect(120, 32, 0, 0), style: { clip: 'rect(0px, 0px, 0px, 0px)' } }),
+      node('select', { name: 'clip-path' }, [], { box: rect(120, 32, 0, 0), style: { clipPath: 'inset(50%)' } }),
+      node('div', { inert: '' }, [node('select', { name: 'inert-sel' })]),
+      node('div', { hidden: '' }, [node('select', { name: 'hidden-attr' })]),
+      node('select', { name: 'tab-neg-opacity', tabindex: '-1' }, [], { style: { opacity: '0' } }),
+      node('div', {}, [node('select', { name: 'hidden-parent' })], { style: { opacity: '0' } }),
+      // Thật sự bấm/chọn được: select trần + select phủ mờ tương tác (opacity: 0 nhưng bấm mở picker native)
+      node('select', { name: 'vai-tro' }, [], { box: rect(160, 36, 10, 10), style: P }),
+      node('select', { name: 'phu-mo' }, [], { box: rect(160, 36, 10, 60), style: { ...P, opacity: '0' } }),
+    ])
+    const s = collect(body)
+    assert.deepEqual([...s.selects.map((x) => x.label)], ['vai-tro', 'phu-mo'])
+    assert.deepEqual(rules(audit(s)), ['native-select', 'native-select'])
+  })
+})
+
+describe('duplicate-titlebar và duplicate-window-controls (không suy đoán chrome OS, không bắt nhầm app không có custom titlebar)', () => {
+  const P = { cursor: 'pointer' }
+
+  test('audit: 0 hoặc 1 thanh tiêu đề / 1 cụm nút cửa sổ ⇒ sạch; từ 2 ⇒ lỗi chặn, giữ đúng cấu trúc khoá cho mốc', () => {
+    assert.deepEqual(audit(snap([], { titlebars: [], windowControls: [] })), [])
+    assert.deepEqual(audit(snap([], { titlebars: [{ hint: '<header.titlebar>' }], windowControls: [{ hint: '<div[data-window-controls]>' }] })), [])
+    const dup = audit(snap([], {
+      titlebars: [{ hint: '<header[data-titlebar]>' }, { hint: '<div[data-titlebar]>' }],
+      windowControls: [{ hint: '<div[data-window-controls]>' }, { hint: '<div.wc>' }],
+    }))
+    assert.deepEqual(rules(dup).sort(), ['duplicate-titlebar', 'duplicate-titlebar', 'duplicate-window-controls', 'duplicate-window-controls'])
+    assert.ok(dup.every((x) => x.severity === 'error' && RULES.includes(x.rule) && x.fix.length > 15))
+    const base = countKeys(dup)
+    assert.deepEqual(base, { '/|1280|duplicate-titlebar|': 2, '/|1280|duplicate-window-controls|': 2 })
+    assert.equal(overBaseline(dup, base).blocking.length, 0)
+    const extra = audit(snap([], {
+      titlebars: [{ hint: 'a' }, { hint: 'b' }, { hint: 'c' }],
+      windowControls: [{ hint: '1' }, { hint: '2' }],
+    }))
+    const over = overBaseline(extra, base)
+    assert.equal(over.blocking.length, 1)
+    assert.equal(over.blocking[0].rule, 'duplicate-titlebar')
+    assert.equal(over.blocking[0].extra, 1)
+  })
+
+  test('app web bình thường (không có custom titlebar, nhiều card .titlebar, modal đóng, nút Thu nhỏ xa nút Đóng, kể cả khi outerHeight > innerHeight) ⇒ không báo nhầm', () => {
+    const body = node('body', {}, [
+      node('header', {}, [
+        node('nav', {}, [node('a', { href: '/' }, [tx('Trang chủ')], { style: P })]),
+        node('button', { 'aria-label': 'Đóng' }, [node('svg')], { box: rect(32, 32, 1200, 10), style: P }),
+      ], { box: rect(1280, 56, 0, 0) }),
+      node('main', {}, [
+        node('div', { class: 'titlebar' }, [tx('Thẻ 1')], { box: rect(320, 40, 20, 80) }),
+        node('div', { class: 'titlebar' }, [tx('Thẻ 2')], { box: rect(320, 40, 360, 80) }),
+        node('button', { 'aria-label': 'Thu nhỏ' }, [node('svg')], { box: rect(32, 32, 1200, 750), style: P }),
+      ], { box: rect(1280, 700, 0, 56) }),
+      node('div', { role: 'dialog' }, [
+        node('button', { 'aria-label': 'Đóng' }, [node('svg')], { style: P }),
+        node('button', {}, [tx('Lưu')], { style: P }),
+      ]),
+    ])
+    const ctx = fakeWindow(body)
+    ctx.outerHeight = 900
+    ctx.innerHeight = 800
+    const s = vm.runInContext(collectScript, ctx)
+    assert.equal(s.titlebars.length, 0)
+    assert.equal(s.windowControls.length, 0)
+    assert.deepEqual(audit(s).filter((f) => f.rule.startsWith('duplicate-')), [])
+  })
+
+  test('app có 1 custom titlebar chuẩn (gồm nhiều vùng kéo cùng hàng ngang + 1 cụm WindowControls icon-only có nhãn) ⇒ đạt 0 lỗi', () => {
+    const body = node('body', {}, [
+      node('header', { 'data-titlebar': '', class: 'titlebar' }, [
+        node('div', { 'data-tauri-drag-region': '' }, [tx('Tên App')], { box: rect(240, 40, 0, 0) }),
+        node('div', { 'data-tauri-drag-region': '' }, [], { box: rect(700, 40, 300, 0) }),
+        node('div', { 'data-window-controls': '' }, [
+          node('button', { 'aria-label': 'Thu nhỏ', title: 'Thu nhỏ' }, [node('svg')], { box: rect(36, 36, 1140, 2), style: P }),
+          node('button', { 'aria-label': 'Phóng to', title: 'Phóng to' }, [node('svg')], { box: rect(36, 36, 1180, 2), style: P }),
+          node('button', { 'aria-label': 'Đóng', title: 'Đóng' }, [node('svg')], { box: rect(36, 36, 1220, 2), style: P }),
+        ], { box: rect(120, 40, 1140, 0) }),
+      ], { box: rect(1280, 40, 0, 0), style: { '--wails-draggable': 'drag' } }),
+      node('main', {}, [node('button', { 'data-primary': '' }, [tx('Lưu')], { style: P })], { box: rect(1280, 760, 0, 40) }),
+    ])
+    const s = collect(body)
+    assert.equal(s.titlebars.length, 1)
+    assert.equal(s.windowControls.length, 1)
+    assert.deepEqual(audit(s), [])
+  })
+
+  test('app 2 cột (sidebar + main) cùng có vùng kéo ở hàng trên top 0..40 + 1 cụm nút tự nhận diện không cần data-* ⇒ vẫn tính 1 thanh tiêu đề', () => {
+    const body = node('body', {}, [
+      node('aside', {}, [
+        node('div', { 'data-tauri-drag-region': '' }, [tx('Menu')], { box: rect(240, 40, 0, 0) }),
+      ], { box: rect(240, 800, 0, 0) }),
+      node('main', {}, [
+        node('header', { style: '-webkit-app-region: drag' }, [
+          node('div', { class: 'controls' }, [
+            node('button', { 'aria-label': 'Minimize' }, [node('svg')], { box: rect(36, 36, 1140, 2), style: P }),
+            node('button', { 'aria-label': 'Maximize' }, [node('svg')], { box: rect(36, 36, 1180, 2), style: P }),
+            node('button', { 'aria-label': 'Close' }, [node('svg')], { box: rect(36, 36, 1220, 2), style: P }),
+          ], { box: rect(120, 40, 1140, 0) }),
+        ], { box: rect(1040, 40, 240, 0) }),
+      ], { box: rect(1040, 800, 240, 0) }),
+    ])
+    const s = collect(body)
+    assert.equal(s.titlebars.length, 1)
+    assert.equal(s.windowControls.length, 1)
+    assert.deepEqual(audit(s), [])
+  })
+
+  test('lặp Titlebar / vùng kéo / WindowControls ở màn con ⇒ bắt duplicate-titlebar & duplicate-window-controls', () => {
+    const body = node('body', {}, [
+      node('header', { 'data-titlebar': '', class: 'titlebar' }, [
+        node('div', { 'data-window-controls': '' }, [
+          node('button', { 'aria-label': 'Thu nhỏ' }, [node('svg')], { box: rect(36, 36, 1140, 2), style: P }),
+          node('button', { 'aria-label': 'Đóng' }, [node('svg')], { box: rect(36, 36, 1180, 2), style: P }),
+        ], { box: rect(80, 40, 1140, 0) }),
+      ], { box: rect(1280, 40, 0, 0) }),
+      node('main', {}, [
+        node('header', { class: 'app-titlebar', style: '--wails-draggable: drag' }, [
+          node('div', { class: 'wc-extra' }, [
+            node('button', { 'aria-label': 'Minimize' }, [node('svg')], { box: rect(36, 36, 1140, 42), style: P }),
+            node('button', { 'aria-label': 'Maximize' }, [node('svg')], { box: rect(36, 36, 1180, 42), style: P }),
+            node('button', { 'aria-label': 'Close' }, [node('svg')], { box: rect(36, 36, 1220, 42), style: P }),
+          ], { box: rect(120, 40, 1140, 40) }),
+        ], { box: rect(1280, 40, 0, 40) }),
+      ], { box: rect(1280, 760, 0, 40) }),
+    ])
+    const s = collect(body)
+    assert.equal(s.titlebars.length, 2)
+    assert.equal(s.windowControls.length, 2)
+    const f = audit(s)
+    assert.deepEqual(rules(f).sort(), ['duplicate-titlebar', 'duplicate-titlebar', 'duplicate-window-controls', 'duplicate-window-controls'])
+    assert.match(f[0].hint, /header\.titlebar\[data-titlebar\]/)
+    assert.match(f[1].hint, /header\.app-titlebar/)
+  })
+
+  test('nút cửa sổ thiếu tên vẫn bị bắt no-name; nút icon Phóng to đứng lẻ ngoài cụm cửa sổ vẫn bị bắt icon-only', () => {
+    const body = node('body', {}, [
+      node('div', { 'data-window-controls': '' }, [
+        node('button', { 'aria-label': 'Thu nhỏ' }, [node('svg')], { box: rect(36, 36, 1140, 2), style: P }),
+        node('button', {}, [node('svg')], { box: rect(36, 36, 1180, 2), style: P }),
+      ], { box: rect(80, 40, 1140, 0) }),
+      node('button', { 'aria-label': 'Phóng to' }, [node('svg')], { box: rect(36, 36, 20, 100), style: P }),
+    ])
+    const f = audit(collect(body))
+    assert.deepEqual(rules(f).sort(), ['icon-only', 'no-name'])
   })
 })

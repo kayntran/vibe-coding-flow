@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { classify, don, quet } from './don.mjs'
+import { classify, don, quet, sweepWorktrees } from './don.mjs'
 
 const tmp = () => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'don-')))
 const git = (dir, ...a) => {
@@ -425,5 +425,173 @@ describe('don --quet: đồ tạm cũ không ai đụng [12e1]', () => {
   test('số ngày dưới 1 ⇒ không chạy (tránh xoá đồ đang dùng)', () => {
     assert.throws(() => quet({ roots: [mixed()], cwd, days: 0 }), /từ 1 trở lên/)
     assert.throws(() => quet({ roots: [], cwd, days: Number.NaN }), /từ 1 trở lên/)
+  })
+})
+
+describe('don --worktrees: tự dọn worktree sạch đã gộp, giữ worktree đang dùng/chưa gộp/ngoài .claude/worktrees/có file ignored nhạy cảm', () => {
+  test('sweepWorktrees: dọn worktree đã gộp + leftover trong .claude/worktrees (kể cả có dist/), xoá nhánh bằng -d; giữ main, dirty, unmerged, locked, ngoài .claude/worktrees, có .env bị ignore và mới hoạt động', () => {
+    const repoDir = tmp()
+    git(repoDir, 'init', '-q', '-b', 'main')
+    fs.writeFileSync(path.join(repoDir, 'a.txt'), 'a\n')
+    fs.writeFileSync(path.join(repoDir, '.gitignore'), '.env\ndist/\n')
+    git(repoDir, 'add', 'a.txt', '.gitignore')
+    git(repoDir, 'commit', '-qm', 'init')
+
+    const wMergedOld = path.join(repoDir, '.claude', 'worktrees', 'merged-old')
+    const wBuildOnly = path.join(repoDir, '.claude', 'worktrees', 'build-only')
+    const wEnvIgnored = path.join(repoDir, '.claude', 'worktrees', 'has-env')
+    const wMergedFresh = path.join(repoDir, '.claude', 'worktrees', 'merged-fresh')
+    const wGitMetaFresh = path.join(repoDir, '.claude', 'worktrees', 'git-meta-fresh')
+    const wDirty = path.join(repoDir, '.claude', 'worktrees', 'dirty')
+    const wUnmerged = path.join(repoDir, '.claude', 'worktrees', 'unmerged')
+    const wLocked = path.join(repoDir, '.claude', 'worktrees', 'locked')
+    const wLeftover = path.join(repoDir, '.claude', 'worktrees', 'leftover-old')
+    const wOutside = path.join(tmp(), 'outside-wt')
+
+    for (const [dir, br] of [
+      [wMergedOld, 'feat/merged-old'],
+      [wBuildOnly, 'feat/build-only'],
+      [wEnvIgnored, 'feat/has-env'],
+      [wMergedFresh, 'feat/merged-fresh'],
+      [wGitMetaFresh, 'feat/git-meta-fresh'],
+      [wDirty, 'feat/dirty'],
+      [wUnmerged, 'feat/unmerged'],
+      [wLocked, 'feat/locked'],
+      [wOutside, 'feat/outside'],
+    ]) {
+      git(repoDir, 'worktree', 'add', '-q', '-b', br, dir)
+    }
+    fs.mkdirSync(path.join(wBuildOnly, 'dist'), { recursive: true })
+    fs.writeFileSync(path.join(wBuildOnly, 'dist', 'bundle.js'), 'console.log(1)\n')
+    fs.writeFileSync(path.join(wEnvIgnored, '.env'), 'SECRET=1\n')
+    fs.writeFileSync(path.join(wDirty, 'draft.txt'), 'do')
+    fs.writeFileSync(path.join(wUnmerged, 'b.txt'), 'b\n')
+    git(wUnmerged, 'add', 'b.txt')
+    git(wUnmerged, 'commit', '-qm', 'rieng')
+    git(repoDir, 'worktree', 'lock', wLocked)
+    fs.mkdirSync(wLeftover, { recursive: true })
+    fs.writeFileSync(path.join(wLeftover, 'cache.txt'), 'stale')
+
+    const now = Date.now()
+    const oldDate = new Date(now - 2 * 3600_000)
+    const freshDate = new Date(now - 2 * 60_000)
+    const setTreeTime = (dir, d) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const sub = path.join(dir, e.name)
+        if (e.isDirectory() && e.name === '.git') continue
+        if (e.isDirectory()) setTreeTime(sub, d)
+        else fs.utimesSync(sub, d, d)
+      }
+      fs.utimesSync(dir, d, d)
+    }
+    const setMetaTime = (name, d) => {
+      const gd = path.join(repoDir, '.git', 'worktrees', name)
+      if (!fs.existsSync(gd)) return
+      setTreeTime(gd, d)
+    }
+    for (const d of [wMergedOld, wBuildOnly, wEnvIgnored, wLeftover, wGitMetaFresh, wOutside]) setTreeTime(d, oldDate)
+    for (const name of ['merged-old', 'build-only', 'has-env', 'git-meta-fresh', 'outside-wt']) setMetaTime(name, oldDate)
+    setTreeTime(wMergedFresh, freshDate)
+    const metaIndex = path.join(repoDir, '.git', 'worktrees', 'git-meta-fresh', 'index')
+    fs.utimesSync(metaIndex, freshDate, freshDate)
+
+    const stampByMtime = (st) => st.mtimeMs
+    const dryRun = sweepWorktrees(repoDir, { dry: true, minAgeMin: 30, cwd: repoDir, now, stamp: stampByMtime })
+    assert.deepEqual(dryRun.removed.map((x) => path.basename(x.path)).sort(), ['build-only', 'leftover-old', 'merged-old'])
+    assert.equal(fs.existsSync(wMergedOld), true, '--thu không xoá')
+
+    const realRun = sweepWorktrees(repoDir, { dry: false, minAgeMin: 30, cwd: repoDir, now, stamp: stampByMtime })
+    assert.deepEqual(realRun.removed.map((x) => path.basename(x.path)).sort(), ['build-only', 'leftover-old', 'merged-old'])
+    assert.equal(realRun.removed.find((x) => path.basename(x.path) === 'merged-old').branchDeleted, true)
+    assert.equal(fs.existsSync(wMergedOld), false)
+    assert.equal(fs.existsSync(wBuildOnly), false)
+    assert.equal(fs.existsSync(wLeftover), false)
+
+    const keptByName = Object.fromEntries(realRun.kept.map((x) => [path.basename(x.path), x.why]))
+    assert.match(keptByName['merged-fresh'], /hoạt động.*phút gần đây/)
+    assert.match(keptByName['git-meta-fresh'], /hoạt động.*phút gần đây/)
+    assert.match(keptByName['has-env'], /ignored?|\.gitignore/i)
+    assert.match(keptByName['outside-wt'], /ngoài \.claude\/worktrees/)
+    assert.match(keptByName.dirty, /thay đổi chưa commit/)
+    assert.match(keptByName.unmerged, /chưa gộp/)
+    assert.match(keptByName.locked, /khoá/)
+    for (const stay of [repoDir, wEnvIgnored, wMergedFresh, wGitMetaFresh, wDirty, wUnmerged, wLocked, wOutside]) {
+      assert.equal(fs.existsSync(stay), true)
+    }
+
+    const withAll = sweepWorktrees(repoDir, { dry: false, minAgeMin: 30, all: true, cwd: repoDir, now, stamp: stampByMtime })
+    assert.deepEqual(withAll.removed.map((x) => path.basename(x.path)), ['outside-wt'])
+    assert.equal(fs.existsSync(wOutside), false)
+  })
+
+  test('CLI --worktrees [repo] [--thu] [--tuoi <phut>] [--tat-ca]: chạy thật và từ chối cờ/tuổi sai', () => {
+    const repoDir = tmp()
+    git(repoDir, 'init', '-q', '-b', 'main')
+    fs.writeFileSync(path.join(repoDir, 'a.txt'), 'a\n')
+    git(repoDir, 'add', 'a.txt')
+    git(repoDir, 'commit', '-qm', 'init')
+    const wt = path.join(repoDir, '.claude', 'worktrees', 'old-cli')
+    const wtOut = path.join(tmp(), 'cli-outside')
+    git(repoDir, 'worktree', 'add', '-q', '-b', 'feat/old-cli', wt)
+    git(repoDir, 'worktree', 'add', '-q', '-b', 'feat/cli-outside', wtOut)
+
+    const script = fileURLToPath(new URL('./don.mjs', import.meta.url))
+    const ok = spawnSync(process.execPath, [script, '--worktrees', repoDir, '--thu', '--tuoi', '0'], { encoding: 'utf8', windowsHide: true })
+    assert.equal(ok.status, 0, ok.stderr)
+    assert.match(ok.stdout, /sẽ dọn worktree:.*old-cli/)
+    assert.match(ok.stdout, /giữ:.*cli-outside.*ngoài \.claude\/worktrees/)
+    assert.equal(fs.existsSync(wt), true, '--thu không xoá')
+
+    const clean = spawnSync(process.execPath, [script, '--worktrees', repoDir, '--tuoi', '0'], { encoding: 'utf8', windowsHide: true })
+    assert.equal(clean.status, 0, clean.stderr)
+    assert.match(clean.stdout, /đã dọn worktree:.*old-cli/)
+    assert.equal(fs.existsSync(wt), false)
+    assert.equal(fs.existsSync(wtOut), true, 'mặc định giữ worktree ngoài .claude/worktrees')
+
+    const cleanAll = spawnSync(process.execPath, [script, '--worktrees', repoDir, '--tuoi', '0', '--tat-ca'], { encoding: 'utf8', windowsHide: true })
+    assert.equal(cleanAll.status, 0, cleanAll.stderr)
+    assert.match(cleanAll.stdout, /đã dọn worktree:.*cli-outside/)
+    assert.equal(fs.existsSync(wtOut), false)
+
+    const bad = spawnSync(process.execPath, [script, '--worktrees', repoDir, '--tuoi', '-1'], { encoding: 'utf8', windowsHide: true })
+    assert.equal(bad.status, 2)
+  })
+
+  test('nhận diện nhánh đã cherry-pick vào main (kể cả khi main đã đi tiếp) nhưng từ chối nếu vẫn còn commit chưa chép', () => {
+    const repoDir = tmp()
+    git(repoDir, 'init', '-q', '-b', 'main')
+    fs.writeFileSync(path.join(repoDir, 'a.txt'), 'a\n')
+    git(repoDir, 'add', 'a.txt')
+    git(repoDir, 'commit', '-qm', 'init')
+
+    const wCp = path.join(repoDir, '.claude', 'worktrees', 'cp-done')
+    const wExtra = path.join(repoDir, '.claude', 'worktrees', 'cp-partial')
+    git(repoDir, 'worktree', 'add', '-q', '-b', 'feat/cp-done', wCp)
+    git(repoDir, 'worktree', 'add', '-q', '-b', 'feat/cp-partial', wExtra)
+
+    fs.writeFileSync(path.join(wCp, 'cp.txt'), 'cherry\n')
+    git(wCp, 'add', 'cp.txt')
+    git(wCp, 'commit', '-qm', 'feat cherry')
+    const shaCp = git(wCp, 'rev-parse', 'HEAD').trim()
+
+    fs.writeFileSync(path.join(wExtra, 'p1.txt'), 'p1\n')
+    git(wExtra, 'add', 'p1.txt')
+    git(wExtra, 'commit', '-qm', 'p1')
+    const shaP1 = git(wExtra, 'rev-parse', 'HEAD').trim()
+    fs.writeFileSync(path.join(wExtra, 'p2.txt'), 'p2\n')
+    git(wExtra, 'add', 'p2.txt')
+    git(wExtra, 'commit', '-qm', 'p2')
+
+    git(repoDir, 'cherry-pick', shaCp, shaP1)
+    fs.writeFileSync(path.join(repoDir, 'other.txt'), 'khac\n')
+    git(repoDir, 'add', 'other.txt')
+    git(repoDir, 'commit', '-qm', 'main moved ahead')
+
+    const r = sweepWorktrees(repoDir, { dry: false, minAgeMin: 0, cwd: repoDir })
+    assert.deepEqual(r.removed.map((x) => path.basename(x.path)), ['cp-done'])
+    assert.equal(r.removed[0].branchDeleted, true)
+    assert.equal(fs.existsSync(wCp), false)
+    assert.equal(fs.existsSync(wExtra), true)
+    assert.match(r.kept.find((x) => path.basename(x.path) === 'cp-partial').why, /chưa gộp/)
   })
 })

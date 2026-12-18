@@ -25,7 +25,7 @@ import { normalize } from './lib/host.mjs'
 import { contextForBrief } from './lib/kho.mjs'
 import { getMode, judge, record } from './lib/be-lai.mjs'
 import { loadRoles, roleSet } from './lib/models.mjs'
-import { openProgress } from './lib/so-chot.mjs'
+import { contextForTask, openProgress } from './lib/so-chot.mjs'
 
 const HOOK_DIR = path.dirname(fileURLToPath(import.meta.url))
 const LOG_FILE = process.env.FLOW_DISPATCH_LOG || path.join(HOOK_DIR, 'flow-dispatch.log')
@@ -125,6 +125,16 @@ function steer(ti, cwd) {
   }
 }
 
+function agentDecisions(ti, cwd) {
+  const want = roleSet('writesCode').has(ti.subagent_type) || ['qa-tester', 'debugger', 'code-reviewer'].includes(ti.subagent_type)
+  if (!want) return null
+  const top = (git(cwd, ['rev-parse', '--show-toplevel']) ?? '').trim()
+  if (!top) return null
+  const branch = (git(cwd, ['symbolic-ref', '--short', '-q', 'HEAD']) ?? '').trim() || null
+  const text = contextForTask(path.resolve(top), ti.prompt, { limit: 6, maxChars: 1200, branch })
+  return text || null
+}
+
 function hookAgent(input) {
   const ti = input.tool_input
   if (typeof ti?.subagent_type !== 'string' || typeof ti.prompt !== 'string') return null
@@ -133,9 +143,9 @@ function hookAgent(input) {
   const s = steer(ti, cwd)
   if (s?.deny) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: s.text } }
   const out = roleChecks(ti, cwd)
-  if (!s) return out
-  const prev = out?.hookSpecificOutput?.additionalContext
-  return remind(prev ? `${s.text}\n\n${prev}` : s.text)
+  const dec = agentDecisions(ti, cwd)
+  const chunks = [s?.text, out?.hookSpecificOutput?.additionalContext, dec].filter(Boolean)
+  return chunks.length ? remind(chunks.join('\n\n')) : null
 }
 
 // ---------- chế độ stop ----------

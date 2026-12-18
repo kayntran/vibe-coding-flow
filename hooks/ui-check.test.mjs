@@ -8,6 +8,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import vm from 'node:vm'
 import { collectScript } from './lib/ui-rules.mjs'
 import { DEFAULT_PORT, loadConfig, loadPlaywright, run } from './ui-check.mjs'
 
@@ -40,7 +41,7 @@ const pathOf = (url) => new URL(url).pathname + new URL(url).search
 
 // snap(url, width) → mảng nút của trang đó. Ghi lại mọi lần mở trang để test kiểm "mở đủ route × khổ".
 // present(url, s) → trang có phần tử data-s="s" không (mặc định có).
-function fakePw({ snap = () => [], status = 200, gotoError = null, launchError = null, onGoto = null, readError = null, present = () => true } = {}) {
+function fakePw({ snap = () => [], fullSnap = null, status = 200, gotoError = null, launchError = null, onGoto = null, readError = null, present = () => true } = {}) {
   const log = { launches: 0, contexts: [], visits: [], browserClosed: 0 }
   const makePage = (width) => ({
     async goto(url) {
@@ -55,6 +56,7 @@ function fakePw({ snap = () => [], status = 200, gotoError = null, launchError =
       if (script !== collectScript) return undefined // đoạn chờ khung hình
       if (readError) throw new Error(readError)
       const url = log.visits.at(-1).url
+      if (fullSnap) return fullSnap(url, width)
       return { route: pathOf(url), viewport: width, dialogsOnLoad: 0, buttons: snap(url, width) }
     },
     async close() {},
@@ -579,5 +581,135 @@ describe('chạy như lệnh (exit code thật)', () => {
     assert.equal(r.status, 3, r.stdout + r.stderr)
     assert.match(r.stderr, /Thiếu Playwright/)
     assert.match(r.stderr, /npm i -D playwright/)
+  })
+})
+
+describe('luật mới: trùng thanh tiêu đề / nút cửa sổ / native-select + giữ mốc cũ', () => {
+  test('báo cáo duplicate-titlebar & duplicate-window-controls gộp hai khổ, hiện "Chỗ nào:" và bảo toàn baseline', async () => {
+    const fullSnap = (url, width) => ({
+      route: pathOf(url),
+      viewport: width,
+      dialogsOnLoad: 0,
+      buttons: [],
+      titlebars: isRoot(url) ? [{ hint: '<header.titlebar[data-titlebar]>' }, { hint: '<div[data-titlebar], trong main>' }] : [],
+      windowControls: isRoot(url) ? [{ hint: '<div[data-window-controls]>' }, { hint: '<div.wc>' }] : [],
+    })
+    const dir = project(CFG)
+    const r = await run(['--dir', dir], answering(fakePw({ fullSnap })))
+    assert.equal(r.code, 1, out(r))
+    assert.match(out(r), /Màn \/, khổ rộng và hẹp \(1280, 390\): Màn đang có 2 thanh tiêu đề tự làm[^\n]*Chỗ nào: <header\.titlebar\[data-titlebar\]>; <div\[data-titlebar\], trong main>\./)
+    assert.match(out(r), /Màn \/, khổ rộng và hẹp \(1280, 390\): Màn đang có 2 bộ nút điều khiển cửa sổ[^\n]*Chỗ nào: <div\[data-window-controls\]>; <div\.wc>\./)
+
+    // Chốt mốc: giữ nguyên lỗi cũ ⇒ đạt; thêm 1 thanh tiêu đề thứ 3 ⇒ vượt mốc ⇒ chặn
+    const b = await run(['--dir', dir, '--baseline'], answering(fakePw({ fullSnap })))
+    assert.equal(b.code, 0, out(b))
+    assert.equal((await run(['--dir', dir], answering(fakePw({ fullSnap })))).code, 0)
+    const extraSnap = (url, width) => {
+      const s = fullSnap(url, width)
+      if (isRoot(url)) s.titlebars.push({ hint: '<div.tb3>' })
+      return s
+    }
+    const over = await run(['--dir', dir], answering(fakePw({ fullSnap: extraSnap })))
+    assert.equal(over.code, 1, out(over))
+    assert.match(out(over), /\(thêm 1 so với mốc\)/)
+  })
+
+  test('chạy qua HTTP server thật + HTML thật + collectScript thật: phân biệt app sạch / web không custom titlebar / app trùng titlebar & select trần', async () => {
+    // Bộ dựng cây DOM tối thiểu từ HTML có data-box="l,t,w,h" để chạy chính collectScript trên HTML phục vụ qua HTTP thật.
+    const parseHtmlDom = (html) => {
+      const root = { nodeType: 1, tagName: 'BODY', attrs: {}, childNodes: [], parentElement: null, style: {}, getAttribute: () => null, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 800, right: 1280, bottom: 800 }), get textContent() { return this.childNodes.map((c) => c.textContent).join('') } }
+      const stack = [root]
+      const tokRe = /<(\/?)([a-zA-Z0-9-]+)([^>]*?)(\/?)>|([^<]+)/g
+      let m
+      while ((m = tokRe.exec(html))) {
+        if (m[5]) {
+          if (m[5].trim()) stack.at(-1).childNodes.push({ nodeType: 3, textContent: m[5], parentElement: stack.at(-1) })
+          continue
+        }
+        const [, close, rawTag, rawAttrs, selfClose] = m
+        const tag = rawTag.toUpperCase()
+        if (close) { if (stack.length > 1 && stack.at(-1).tagName === tag) stack.pop(); continue }
+        const attrs = {}
+        rawAttrs.replace(/([a-zA-Z0-9:-]+)(?:="([^"]*)")?/g, (_, k, v) => { attrs[k] = v ?? '' })
+        const [l, t, w, h] = (attrs['data-box'] ? attrs['data-box'].split(',').map(Number) : [0, 0, 120, 36])
+        const box = { left: l, top: t, width: w, height: h, right: l + w, bottom: t + h }
+        const style = {}
+        if (attrs.style) {
+          for (const part of attrs.style.split(';')) {
+            const idx = part.indexOf(':')
+            if (idx > 0) {
+              const k = part.slice(0, idx).trim()
+              const v = part.slice(idx + 1).trim()
+              style[k] = v
+              style[k.replace(/-([a-z])/g, (_, ch) => ch.toUpperCase())] = v
+            }
+          }
+        }
+        const el = {
+          nodeType: 1, tagName: tag, attrs, childNodes: [], parentElement: stack.at(-1), style,
+          getAttribute: (k) => (k in attrs ? String(attrs[k]) : null),
+          getBoundingClientRect: () => box,
+          get textContent() { return this.childNodes.map((c) => c.textContent).join('') },
+        }
+        stack.at(-1).childNodes.push(el)
+        if (!selfClose && !['INPUT', 'IMG'].includes(tag)) stack.push(el)
+      }
+      return root
+    }
+    const evalHtml = (html, url, width) => {
+      const body = parseHtmlDom(html)
+      const all = []
+      const walk = (n) => { if (n.nodeType === 1) { all.push(n); n.childNodes.forEach(walk) } }
+      walk(body)
+      const matcher = (sel) => {
+        const mm = /^([a-z]*)(?:\[([a-z-]+)(?:="([^"]*)")?\])?$/.exec(sel)
+        const [, tag, attr, val] = mm
+        return (el) => (!tag || el.tagName.toLowerCase() === tag) && (!attr || (val === undefined ? el.getAttribute(attr) !== null : el.getAttribute(attr) === val))
+      }
+      const document = {
+        querySelectorAll: (sel) => { const ms = sel.split(',').map(matcher); return all.filter((el) => ms.some((fn) => fn(el))) },
+        getElementById: (id) => all.find((el) => el.attrs.id === id) ?? null,
+      }
+      const u = new URL(url)
+      return vm.runInContext(collectScript, vm.createContext({
+        document,
+        getComputedStyle: (el) => ({ display: 'block', visibility: 'visible', ...el.style }),
+        innerWidth: width,
+        location: { pathname: u.pathname, search: u.search, hash: u.hash },
+      }))
+    }
+
+    const pages = {
+      // 1) App desktop chuẩn: 1 custom titlebar + window controls + hidden select của Radix/React Aria ⇒ sạch
+      '/': '<header data-titlebar data-box="0,0,1280,40"><div data-window-controls data-box="250,0,120,40"><button aria-label="Thu nhỏ" style="cursor:pointer" data-box="250,2,36,36"><svg></svg></button><button aria-label="Đóng" style="cursor:pointer" data-box="290,2,36,36"><svg></svg></button></div></header><main data-box="0,40,1280,760"><select aria-hidden="true" tabindex="-1" data-box="0,0,1,1"></select><div style="overflow:hidden" data-box="0,0,1,1"><select data-box="0,0,120,32"></select></div><button data-primary style="cursor:pointer" data-box="20,60,80,36">Lưu</button></main>',
+      // 2) Web app bình thường: không có custom titlebar, có card .titlebar ⇒ sạch
+      '/web': '<header data-box="0,0,1280,56"><a href="/" style="cursor:pointer" data-box="20,10,90,32">Trang chủ</a></header><main data-box="0,56,1280,744"><div class="titlebar" data-box="20,80,300,36">Thẻ A</div><div class="titlebar" data-box="340,80,300,36">Thẻ B</div></main>',
+      // 3) Vi phạm: lặp titlebar ở màn con + select trần hiển thị thật
+      '/bad': '<header data-titlebar data-box="0,0,1280,40"></header><main data-box="0,40,1280,760"><div data-titlebar data-box="0,40,1280,40"></div><select aria-label="Khu vực" style="cursor:pointer" data-box="20,100,160,36"></select></main>',
+    }
+    const serverScript = `import http from 'node:http'\nconst pages = ${JSON.stringify(pages)}\nhttp.createServer((req, res) => { res.end(pages[req.url] || '') }).listen(Number(process.argv[2]), '127.0.0.1')\n`
+    const s = net.createServer()
+    const port = await new Promise((resolve) => s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)) }))
+    const makeHtmlPw = () => {
+      const htmlMap = new Map()
+      let current = null
+      const makePage = (width) => ({
+        async goto(url) { current = { url, html: await (await fetch(url)).text() }; htmlMap.set(url, current.html); return { status: () => 200 } },
+        async waitForLoadState() {},
+        async evaluate(script) { return script === collectScript ? evalHtml(current.html, current.url, width) : undefined },
+        async close() {},
+      })
+      return { loadPlaywright: () => ({ chromium: { async launch() { return { async newContext({ viewport }) { return { newPage: async () => makePage(viewport.width), close: async () => {} } }, async close() {} } } } }) }
+    }
+
+    const cleanDir = project({ url: `http://127.0.0.1:${port}`, routes: ['/', '/web'], start: `node server.mjs ${port}` }, { 'server.mjs': serverScript })
+    const clean = await run(['--dir', cleanDir], makeHtmlPw())
+    assert.equal(clean.code, 0, out(clean))
+
+    const badDir = project({ url: `http://127.0.0.1:${port}`, routes: ['/bad'], start: `node server.mjs ${port}` }, { 'server.mjs': serverScript })
+    const bad = await run(['--dir', badDir], makeHtmlPw())
+    assert.equal(bad.code, 1, out(bad))
+    assert.match(out(bad), /thanh tiêu đề tự làm/)
+    assert.match(out(bad), /Ô chọn "Khu vực"/)
   })
 })

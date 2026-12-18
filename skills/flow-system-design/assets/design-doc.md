@@ -1,6 +1,6 @@
 # Thiết kế: <tên tính năng / app>
 
-<!-- Mục có (M) là bắt buộc cả cỡ M; cỡ L và app mới viết đủ mọi mục. Mỗi con số ghi nguồn trong ngoặc:
+<!-- Mục có (M) dùng khi viết DESIGN gọn (Standard chỉ làm khi hữu ích); Critical và app mới viết đủ mọi mục. Mỗi con số ghi nguồn trong ngoặc:
      (SPEC) · (user nói) · (đo ngày …) · (tra <trang> ngày …) · (giả định). -->
 
 **Hạng quy mô (M):** prototype | MVP | đang tăng | quy mô lớn — vì sao xếp hạng này, một dòng.

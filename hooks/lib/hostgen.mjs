@@ -15,25 +15,18 @@ const MAX_AGENTS_BYTES = 24 * 1024
 const EFFORTS = new Set(['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'])
 const TOOL_DICTIONARY = `## Từ điển công cụ Claude → Codex
 
-Tên công cụ trong luật/skill/agent nguồn là tên Claude; trên Codex làm tương đương như sau:
-- Agent / Task → spawn_agent (có thể hiện là collaboration.spawn_agent); dùng đúng vai, brief và scope.
-- AskUserQuestion → hỏi thẳng trong chat, chờ câu trả lời khi quyết định cần user; không giả định có tool này. Gom các câu vào
-  một tin; mỗi câu đánh số, phương án dạng 1a/1b/1c kèm một câu lý do, đúng một phương án ghi "(Khuyên dùng)".
-- mcp__so-chot__* → \`node ~/.claude/hooks/lib/so-chot.mjs <ghi|tim|y-tuong|da-xem> <gốc dự án> '<json>'\` (cùng trường với tool).
-- mcp__kho-khoa__* → \`node ~/.claude/hooks/khoa.mjs ds | luu <TÊN> - (giá trị qua stdin) | lay <TÊN> [thư mục dự án] [--as TÊN_ENV] | thay <TÊN> <TÊN_2>\`.
-  User dán khoá ⇒ cất bằng \`luu\` (máy có VaultDock thì vào VaultDock), báo bằng tên; không in giá trị khoá ra câu trả lời, không đọc hay in giá trị trong .env.
-  Cần dùng khoá: máy có VaultDock ⇒ hub__request_secret rồi chạy lệnh bằng \`vaultdock hub run -- <lệnh>\` (lay khi đó không ghi .env); không thì \`lay\`.
-- EnterWorktree / isolation: worktree → git worktree add rồi làm trong đó; không có cô lập worktree tự động theo agent.
-- ExitPlanMode → trình plan rồi chờ user duyệt trước khi làm bước cần duyệt.
-- Bash → exec_command; Read / Glob / Grep → lệnh đọc và rg / rg --files.
-- Edit / Write / NotebookEdit → apply_patch hoặc công cụ sửa được host cung cấp, giữ nguyên scope và cổng hook.
-- run_in_background → chạy nền của Codex: exec_command với yield_time_ms, giữ session_id rồi dùng write_stdin;
-  với code mode, giữ cell_id và dùng wait của host. Không truyền run_in_background như tham số Codex.
+Đổi tên công cụ Claude sang tương đương trên Codex:
+- Agent / Task → spawn_agent (hoặc collaboration.spawn_agent); giữ đúng vai, brief, scope.
+- AskUserQuestion → hỏi thẳng trong chat (1 tin, đánh số, 1a/1b/1c + lý do, 1 mục "(Khuyên dùng)").
+- mcp__so-chot__* → \`node ~/.claude/hooks/lib/so-chot.mjs <ghi|tim|y-tuong|da-xem> <gốc dự án> '<json>'\`.
+- mcp__kho-khoa__* → \`node ~/.claude/hooks/khoa.mjs ds | luu <TÊN> - | lay <TÊN> [dự án] [--as TÊN_ENV] | thay <TÊN> <TÊN_2>\` (VaultDock: \`hub__request_secret\` rồi \`vaultdock hub run -- <lệnh>\`; không lộ giá trị khoá).
+- EnterWorktree / isolation: worktree → \`git worktree add\` chỉ khi sửa chồng file/build; không tự cô lập theo agent.
+- ExitPlanMode → trình plan rồi chờ user duyệt khi bước cần duyệt.
+- Bash → exec_command; Read / Glob / Grep → đọc + \`rg\` / \`rg --files\`.
+- Edit / Write / NotebookEdit → apply_patch (hoặc tool sửa của host), giữ scope và hook.
+- run_in_background → exec_command + yield_time_ms + write_stdin (code mode: cell_id + wait). Không truyền run_in_background.
 
-Codex không hỗ trợ @import: luật đã được nhúng trong khối này. Skill chung ở ~/.agents/skills;
-agent Codex ở ~/.codex/agents/*.toml. Luật dự án vẫn thắng luật của kit.
-Hook không do admin quản cần user trust qua /hooks. Không coi hook spawn là ranh giới cưỡng chế:
-research chưa xác nhận PreToolUse bắt spawn trên mọi bản; vai chỉ đọc dùng sandbox read-only và lời dặn.
+Codex không hỗ trợ @import (luật đã nhúng ở đây). Skill: ~/.agents/skills; agent: ~/.codex/agents/*.toml. Luật dự án thắng kit. Hook cần trust qua /hooks; vai chỉ đọc dùng sandbox read-only.
 `
 
 function text(value, label) {
@@ -211,30 +204,27 @@ const AGY_BUILTIN_AGENTS = new Set(['self', 'browser', 'research', 'deepagent', 
 
 const AGY_TOOL_DICTIONARY = `## Từ điển công cụ Claude → Antigravity (agy)
 
-Tên công cụ trong luật/skill/agent nguồn là tên Claude Code; trên Antigravity làm tương đương như sau (không có công cụ nào khác ngoài danh sách công cụ bạn đang được cấp):
-- Read / Glob / Grep → công cụ đọc file của agy (read_file); tìm trong thư mục dùng rg qua run_command (\`rg -n …\`, \`rg --files\`), thư mục bị git bỏ qua thêm \`-uu\`.
-- Edit / MultiEdit / Write / NotebookEdit → công cụ sửa và ghi file của agy (edit_file, write_file); giữ nguyên scope được giao.
-- Bash / PowerShell → run_command (shell của Windows: viết đường dẫn đầy đủ, không dựa vào cd rồi dùng ký tự đại diện).
-- run_in_background → chạy lệnh dài ở chế độ nền của run_command nếu có; nếu không thì để lệnh chạy xong rồi đọc kết quả, không bỏ dở.
-- Agent / Task → invoke_subagent (hoặc \`@<vai>\` trong lời nhắc) với vai ở ~/.gemini/config/agents/<vai>.md; brief theo khuôn outcome/scope/constraints/accept. isolation: worktree → git worktree add rồi làm trong thư mục đó.
-- AskUserQuestion → hỏi thẳng trong chat, chờ trả lời khi quyết định cần user; không giả định có công cụ này. Gom các câu vào một tin; mỗi câu đánh số, phương án dạng 1a/1b/1c kèm một câu lý do, đúng một phương án ghi "(Khuyên dùng)".
+Tên Claude tương ứng trên Antigravity:
+- Read / Glob / Grep → read_file; tìm bằng run_command (\`rg -n\`, \`rg --files\`, thêm \`-uu\` khi git ignore).
+- Edit / MultiEdit / Write / NotebookEdit → edit_file, write_file (đúng scope).
+- Bash / PowerShell → run_command (viết đường dẫn đầy đủ).
+- run_in_background → chạy nền của run_command nếu có, không thì chờ xong.
+- Agent / Task → invoke_subagent (\`@<vai>\` ở ~/.gemini/config/agents/<vai>.md); brief 4 dòng outcome/scope/constraints/accept.
+- EnterWorktree / isolation: worktree → \`git worktree add\` chỉ khi sửa chồng file/build; mặc định làm chung/shared.
+- AskUserQuestion → hỏi thẳng trong chat (1 tin, đánh số, 1a/1b/1c + lý do, 1 mục "(Khuyên dùng)").
 - TaskCreate / TodoWrite → manage_task.
-- WebSearch / WebFetch → search_web (và công cụ đọc URL của agy).
-- ExitPlanMode → trình plan rồi chờ user duyệt trước khi làm bước cần duyệt.
-- mcp__so-chot__* → máy chủ MCP \`so-chot\` với năm công cụ ghi_chot, tim_chot, ghi_y_tuong, da_xem, ghi_so (cùng trường như bản Claude); luôn điền \`du_an\` = đường dẫn tuyệt đối của thư mục dự án đang làm. Cùng một sổ với Claude: \`node ~/.claude/hooks/lib/so-chot.mjs <ghi|tim|y-tuong|da-xem|ghi-so> <gốc dự án> '<json>'\` cho kết quả như nhau.
-- mcp__kho-khoa__* → \`node ~/.claude/hooks/khoa.mjs ds | luu <TÊN> - (giá trị qua stdin) | lay <TÊN> [thư mục dự án] [--as TÊN_ENV] | thay <TÊN> <TÊN_2>\`. User dán khoá ⇒ cất bằng \`luu\` (máy có VaultDock thì vào VaultDock), báo bằng tên; không in giá trị khoá, không đọc hay in giá trị trong .env. Cần dùng khoá: máy có VaultDock ⇒ hub__request_secret rồi chạy lệnh bằng \`vaultdock hub run -- <lệnh>\`; không thì \`lay\`.
-- Hook của Claude (UserPromptSubmit, SubagentStop…) không có ở agy: các phần luật nhắc qua hook đó thì tự giữ kỷ luật theo luật; việc cổng chặn làm (xoá thư mục hệ thống/cá nhân/.git, push ép nhánh chính, xoá database, lộ khoá khi commit/ghi file) vẫn chạy ở agy qua hook PreToolUse của kit: bị chặn (deny) ⇒ đọc lý do, làm cách khác, không lách; user đã gật bằng lời thì chạy lại lệnh với tiền tố FLOW_OK=1 (PowerShell: \`$env:FLOW_OK=1;\`) đúng một lần — ở agy lệnh đó còn hiện hộp hỏi user duyệt (ask), không tự chạy. Riêng cấu hình gác chính bộ chặn (~/.gemini/config/hooks.json, mcp_config.json, agents/, ~/.gemini/antigravity-cli/settings.json, ~/.gemini/settings.json, ~/.gemini/AGENTS.md, ~/.claude/hooks, ~/.claude/kit, ~/.claude/settings.json) AI không được ghi/sửa/xoá/di chuyển, cả bằng công cụ ghi file lẫn lệnh shell, FLOW_OK cũng không mở được: cần đổi thì nhờ user chạy lại bộ cài.
+- WebSearch / WebFetch → search_web.
+- ExitPlanMode → trình plan rồi chờ user duyệt khi bước cần duyệt.
+- mcp__so-chot__* → MCP \`so-chot\` (ghi_chot, tim_chot, ghi_y_tuong, da_xem, ghi_so; luôn điền \`du_an\` = gốc dự án) hoặc \`node ~/.claude/hooks/lib/so-chot.mjs\`.
+- mcp__kho-khoa__* → VaultDock (\`hub__request_secret\`, \`vaultdock hub run -- <lệnh>\`) hoặc \`khoa.mjs ds|luu|lay|thay\`; không lộ giá trị khoá.
+- Hook PreToolUse: bị deny thì làm cách khác; user gật chạy 1 lần với \`FLOW_OK=1\` (hiện ask; riêng gộp thiếu bằng chứng theo flow-merge / flow.approvedMissing). Không sửa ~/.gemini/config/{hooks.json,mcp_config.json,agents/}, ~/.claude/{hooks,kit,settings.json}.
 
-### Giao việc cho worker (bảng chia việc ở skill flow-team; chọn model theo HẠNG của vai, không ghi cứng id)
-- Trước khi gọi CLI ngoài: \`node ~/.claude/hooks/cli-check.mjs <tên>\` (codex, claude, agy…); chưa sẵn sàng/hỏng ⇒ sang CLI ngoài kế còn dùng được, báo user 1 dòng; hết sạch mới dùng vai ở ~/.gemini/config/agents hoặc tự làm [f232].
-- Codex: \`node ~/.claude/hooks/codex-run.mjs exec --sandbox read-only --vai <vai> -C "<thư mục>" -o "<kết quả.md>" - < brief.md\` (vai ghi được code thì bỏ --sandbox read-only và giao trong worktree riêng); đọc kết quả ở file -o.
-- Claude: chạy trong thư mục (worktree) của việc: \`claude -p "<brief>" --model <opus|sonnet|haiku>\` (dòng theo vai: \`node ~/.claude/hooks/models.mjs pick claude <vai>\`); đọc câu trả lời ở stdout.
-- agy (chính nó): vai trong ~/.gemini/config/agents qua invoke_subagent; cần phiên riêng thì \`agy -p "<brief>" --model "$(node ~/.claude/hooks/models.mjs pick agy <vai>)"\` chạy trong thư mục của việc.
-- Mọi worker trả receipt \`return=…; paths=…; checks=…\` ngắn gọn; captain đọc diff rồi mới gộp. Không giao việc ghi file cho vai chỉ đọc.
-
-### Phạm vi của Antigravity
-- Skill flow-* của kit nằm ở ~/.gemini/config/skills/ (gõ /<tên-skill> hoặc để agent tự kích hoạt khi mô tả khớp); skill nào vượt 24 KB bị agy cắt/cảnh báo — đọc thêm file trong references/ của skill đó khi cần.
-- Luật này ở ~/.gemini/AGENTS.md và cộng dồn với luật của dự án đang mở (GEMINI.md/AGENTS.md trong dự án). Luật dự án vẫn thắng luật của kit.
+### Worker & phạm vi agy
+- Kiểm CLI ngoài trước: \`node ~/.claude/hooks/cli-check.mjs <tên>\`; hỏng ⇒ AI kế tiếp, hết sạch mới worker ở ~/.gemini/config/agents [f232].
+- Codex: \`node ~/.claude/hooks/codex-run.mjs exec --sandbox read-only --vai <vai> -C "<thư mục>" -o "<kq.md>" - < brief.md\` (vai sửa code bỏ \`--sandbox read-only\`).
+- Claude: \`claude -p "<brief>" --model <opus|sonnet|haiku>\` (\`models.mjs pick claude <vai>\`).
+- agy: \`invoke_subagent\`, hoặc \`agy -p "<brief>" --model "$(node ~/.claude/hooks/models.mjs pick agy <vai>)"\`. Receipt: \`return=…; paths=…; checks=…\`.
+- Skill ở ~/.gemini/config/skills/ (đọc thêm references/ nếu > 24 KB). Luật dự án thắng kit.
 `
 
 /** Gộp CLAUDE.md + rules/*.md (bỏ frontmatter paths: agy không nạp luật theo loại file ở cấp toàn cục) thành một đoạn luật. */

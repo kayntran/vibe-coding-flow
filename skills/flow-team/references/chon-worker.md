@@ -10,7 +10,7 @@
 | Đọc nhiều file trả lời một câu, dò ảnh hưởng | `recon` | Gemini 4 Hydrogen (agy) | GPT-6.2 Sol (Codex TK2) → Sonnet 5.5 (Claude) |
 | Thiết kế hệ thống, kiến trúc | `architect` | Gemini 4 Neon (agy) | GPT-6.2 Astra (Codex TK2) → Opus 5.5 (Claude) |
 | Viết kế hoạch | `planner` | Gemini 4 Neon (agy) | Opus 5.5 (người điều phối tự viết) |
-| Soát kế hoạch cỡ L | `plan-reviewer` | GPT-6.2 Astra (Codex TK2) | Gemini 4 Hydrogen (agy) → Opus 5.5 (Claude) |
+| Soát kế hoạch Critical | `plan-reviewer` | GPT-6.2 Astra (Codex TK2) | Gemini 4 Hydrogen (agy) → Opus 5.5 (Claude) |
 | Luồng màn, demo, làm và soát giao diện | `ui` | Opus 5.5 (Claude) | — |
 | Database, bảo mật, logic mới | `coder` | GPT-6.2 Sol (Codex TK2) | Gemini 4 Hydrogen (Factory) → Sonnet 5.5 (Claude) |
 | Code có mẫu, tạo app từ mẫu, đo tải | `coder-lite` | GPT-6.2 Sol (Codex TK2) | Gemini 4 Hydrogen (Factory) → Sonnet 5.5 (Claude) |
@@ -25,7 +25,7 @@
 | Khám sức khoẻ app, dọn nợ kỹ thuật | `health` | GPT-6.2 Sol (Codex TK2) | Gemini 4 Hydrogen (agy) |
 | Lục tìm nhanh trong code | `explore` | Haiku 5.5 (Claude, ghi rõ `model: "haiku"`) | Gemini 4 Hydrogen (agy) |
 
-Việc nhỏ hoặc các bước phụ thuộc nhau ⇒ người điều phối tự làm. `researcher` và `recon` trả bằng chứng, quyết định thuộc người điều phối.
+Việc nhỏ, Fast, Standard gọn hoặc các bước phụ thuộc nhau ⇒ người điều phối tự làm (worker chỉ gọi khi hữu ích). `researcher` và `recon` trả bằng chứng, quyết định thuộc người điều phối.
 `coder-lite` và `coder-mini` giữ việc có mẫu, logic mới khó giao `coder`, UI giao `ui`. `test-runner` chỉ báo phần đỏ, `qa-tester` thử app
 theo QA charter. Soát code một lượt cho cả tính năng, theo `flow-review`. Ưu tiên khác họ model giữa người viết và người soát.
 

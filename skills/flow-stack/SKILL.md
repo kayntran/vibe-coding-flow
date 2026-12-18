@@ -1,6 +1,6 @@
 ---
 name: flow-stack
-description: Buổi hỏi công nghệ đầu dự án sau flow-business (gói nền, loại app, cơ sở dữ liệu, đăng nhập, nơi chạy…), lưu docs/STACK.md. Dùng khi app mới, app chưa có docs/STACK.md, hoặc "chọn công nghệ", "đổi cơ sở dữ liệu", "đổi nơi chạy". KHÔNG dùng cho business (flow-business), thiết kế một tính năng (flow-system-design), thêm một thư viện lẻ.
+description: Chọn công nghệ nền đầu dự án (gói, DB, nơi chạy), lưu docs/STACK.md. Dùng khi app mới, "chọn công nghệ", "đổi cơ sở dữ liệu". KHÔNG dùng cho business.
 ---
 
 # Buổi hỏi công nghệ đầu dự án

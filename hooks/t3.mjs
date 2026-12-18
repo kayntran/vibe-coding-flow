@@ -3,7 +3,7 @@
 //   node ~/.claude/hooks/t3.mjs giao <vai> [--lan n] [--bac n]
 //     --lan n   số thứ tự làn chạy song song (1, 2, 3…): làn lẻ = bên chính của vai, làn chẵn = bên còn lại (Codex ⇄ Gemini), tài khoản xoay theo làn
 //     --bac n   bỏ n bậc đầu của thang (đã thử và hỏng)
-// In JSON: { vai, lan, buoc: [{ label, target, note? }] } — gọi delegate_task với buoc[0].target, isolation "worktree";
+// In JSON: { vai, lan, buoc: [{ label, target, note? }] } — gọi delegate_task với buoc[0].target, mặc định isolation "shared" (chỉ "worktree" khi sửa chồng file/build);
 // bước đó lỗi / hết lượt / không gọi được ⇒ buoc[1]… (Claude luôn cuối).
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

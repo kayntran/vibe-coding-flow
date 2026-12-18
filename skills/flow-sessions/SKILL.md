@@ -1,6 +1,6 @@
 ---
 name: flow-sessions
-description: Nhắn giữa các phiên Claude song song và bàn giao sang phiên mới (ListAgents, SendMessage, tin bị held). Dùng khi sắp sửa file phiên khác đang sửa, vừa đổi thứ dùng chung phiên khác gọi tới, cần kết quả phiên khác, nhận tin từ phiên khác. KHÔNG dùng để giao việc cho worker (flow-team).
+description: Nhắn giữa phiên song song và bàn giao phiên mới. Dùng khi chạm file phiên khác, đổi thứ dùng chung, tin held. KHÔNG dùng giao worker (flow-team).
 user-invocable: false
 ---
 

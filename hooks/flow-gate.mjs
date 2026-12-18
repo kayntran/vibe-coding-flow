@@ -1,10 +1,8 @@
 // flow-gate: cổng review/qa/test cho flow captain + worker. Một script, chế độ chọn bằng argv[2].
 //   hook : bash (PreToolUse Bash: chỉ CHẶN vài việc thật nguy hiểm — commit/push có secret, push ép/xoá nhánh chính, lệnh phá huỷ trên nhánh chính,
-//          xoá cả thư mục; mọi thứ còn lại chỉ NHẮC AI (additionalContext): git merge vào nhánh chính thiếu dấu
-//          review/qa/test, thư viện mới lạ/có lỗ hổng/không kiểm được, diff quá lớn không quét hết).
+//          xoá cả thư mục, thiếu dấu bắt buộc khi gộp vào nhánh chính. Thư viện mới và giới hạn quét chỉ nhắc.
 //          KHÔNG hộp hỏi (ask) nào [chốt 2026-10-14: user no code luôn bấm Allow]; push thường lên nhánh chính cho qua.
-//          Mọi lời chặn có LỐI RA [chốt 2026-11-07: kit không bao giờ làm việc đứng lại]: user gật trong chat ⇒ AI chạy lại đúng lệnh với tiền tố
-//          FLOW_OK=1 (PowerShell: $env:FLOW_OK=1;) ⇒ cho qua mọi cổng và ghi một dòng vào flow-approvals.log cạnh flow-gate.log (xem EXIT_LINE, hookBash)) ·
+//          FLOW_OK chỉ cho ngoại lệ an toàn cũ đã duyệt. Merge dùng ngoại lệ riêng gắn với hai commit và danh sách thiếu.
 //          stop (Stop: nhắc MỘT lần khi thiếu dấu) · subagent-stop (SubagentStop: receipt + 3 mục shared/decided/unchecked của vai receipt3 + audit phạm vi làn,
 //          chặn MỘT lần; xong thì ghi chi phí worker Claude vào lib/chi-phi.mjs nếu có)
 //          Sửa file thẳng vào thư mục chính của repo KHÔNG bị chặn [chốt 2026-11-08, sổ chốt 8kxf6ad3: như AgentKit, dùng worktree chỉ là lời dặn trong skill
@@ -39,12 +37,21 @@ const TEMPLATE_SCAFFOLD = /^kit\/templates\// // màn giàn giáo của mẫu t�
 const DEPS_BUDGET_MS = 8000 // tổng thời gian kiểm thư viện mới (hook bash có 15 s); quá hạn ⇒ unknown, không chặn
 const COST_LIB = process.env.FLOW_GATE_COST_LIB || path.join(HOOK_DIR, 'lib', 'chi-phi.mjs') // nơi ghi chi phí worker Claude; biến môi trường chỉ để kiểm thử tiêm bản giả
 const NA_RE = /^\uFEFF?\s*N\/A/i
-// B\u00E1o c\u00E1o QA c\u1EE7a diff c\u00F3 UI ph\u1EA3i ghi user \u0111\u00E3 xem v\u00E0 g\u1EADt giao di\u1EC7n (AI d\u1EEBng h\u1ECFi "\u0111\u00E3 \u1ED5n ch\u01B0a?" tr\u01B0\u1EDBc khi review/g\u1ED9p).
+// UI có thể dùng bằng chứng QA tự kiểm, hoặc lời duyệt thật khi có yêu cầu xem trước.
 // Sau l\u1EDDi g\u1EADt ch\u1EC9 \u0111\u01B0\u1EE3c h\u1EBFt d\u00F2ng ho\u1EB7c k\u00FD t\u1EF1 kh\u00F4ng ph\u1EA3i ch\u1EEF (vd "c\u00F3 (ng\u00E0y, xem g\u00EC)"); "c\u00F3 th\u1EC3\u2026", "ok kh\u00F4ng" kh\u00F4ng t\u00EDnh. So tr\u00EAn b\u1EA3n NFC.
 const UI_OK_RE = /^[ \t>*_-]*User duy\u1EC7t giao di\u1EC7n[ \t*_]*[:\uFF1A][ \t*_]*(c\u00F3|r\u1ED3i|ok|\u0111\u1ED3ng \u00FD)(?![ \t]*[\p{L}\p{N}])/imu
 // Sửa rất nhỏ (một nhãn, một màu) không dừng chờ [rofm]: AI ghi đã gửi ảnh trước/sau thay cho lời gật.
 const UI_SMALL_RE = /^[ 	>*_-]*Sửa giao diện rất nhỏ[ 	*_]*[:：][ 	*_]*đã gửi ảnh/imu
-const uiApproved = (text) => { const t = String(text).normalize('NFC'); return UI_OK_RE.test(t) || UI_SMALL_RE.test(t) }
+// Dòng "UI tự kiểm: đạt — <luồng> | <kết quả quan sát> | <ảnh/test>" không mạo nhận user duyệt.
+const UI_EVIDENCE_RE = /^[ \t]*UI tự kiểm:[ \t]*đạt[ \t]*—[ \t]*([^|\r\n]+)\|([^|\r\n]+)\|([^|\r\n]+)$/imu
+function uiApproved(text) {
+  const t = String(text).normalize('NFC')
+  if (UI_OK_RE.test(t)) return true
+  if (/^[ \t]*(?:Chờ user duyệt|Cần user duyệt|User duyệt giao diện:[ \t]*(?:chưa|không))/imu.test(t)) return false
+  if (UI_SMALL_RE.test(t)) return true
+  const evidence = UI_EVIDENCE_RE.exec(t)
+  return !!evidence && evidence.slice(1).every((v) => /[\p{L}\p{N}]/u.test(v) && !/^(?:n\/a|chưa|không|todo|tbd)$/iu.test(v.trim()))
+}
 // SPEC đang mở của nhánh có mã quyền P-nn (mục "Ai thấy/sửa được dữ liệu gì") ⇒ báo cáo QA phải có MỖI mã một dòng bằng chứng
 // `P-01: đỏ khi tắt: có — <file test>` (test chặn quyền đỏ khi tắt chặn quyền). Như UI_OK_RE: đầu dòng, bỏ dấu markdown bao quanh, "có" không dính chữ
 // khác (loại "có thể…"), so trên bản NFC; thêm: sau "có" phải có gạch ngang rồi một chữ (tên file test) — dòng cụt không tính. Mã là P-<số> (từ parseSpec) nên ghép vào regex an toàn.
@@ -233,16 +240,26 @@ const unreadableNote = (list) => `không đọc được SPEC để kiểm mã q
 // Trạng thái dấu của diff base...head. null = không có diff (không gate). Ném lỗi nếu không đọc nổi dấu.
 // pReq = { codes, unreadable } của requiredPCodes: dấu QA thiếu dòng bằng chứng của mã nào ⇒ coi như chưa có qa, pMissing nêu mã đó;
 // SPEC đang mở không đọc được ⇒ cũng coi như chưa có qa, pUnreadable nêu SPEC nào.
+function reviewPassed(text) {
+  try {
+    const { findings } = JSON.parse(text.replace(/^\uFEFF/, ''))
+    return Array.isArray(findings) && findings.every(f => f && typeof f === 'object' &&
+      (!/^(blocker|critical|major|high|p[01])$/i.test(f.severity ?? f.level ?? '') ||
+       /^(fixed|resolved|dismissed|rejected|false_positive|đã sửa|bác)$/iu.test(f.status ?? f.resolution ?? '')))
+  } catch { return false }
+}
+
 function gateState(info, base, head, pReq = { codes: [], unreadable: [] }) {
   const pid = patchId(info.dir, base, head)
   if (!pid) return null
   const ui = uiTouched(info, base, head)
-  const hasReview = readMark(path.join(info.gatesDir, `review-${pid}.json`)) !== null
+  const review = readMark(path.join(info.gatesDir, `review-${pid}.json`))
+  const hasReview = review !== null && reviewPassed(review)
   const qa = readMark(path.join(info.gatesDir, `qa-${pid}.md`))
   const naOnUi = qa !== null && ui && NA_RE.test(qa)
   const pMissing = qa === null ? [] : pEvidenceMissing(qa, pReq.codes)
   const pUnreadable = pReq.unreadable
-  const hasQa = qa !== null && !naOnUi && (!ui || uiApproved(qa)) && pMissing.length === 0 && pUnreadable.length === 0 // diff có UI ⇒ dấu QA phải ghi user đã duyệt giao diện
+  const hasQa = !!qa?.trim() && !naOnUi && (!ui || uiApproved(qa)) && pMissing.length === 0 && pUnreadable.length === 0 // UI cần bằng chứng, không mặc định hỏi duyệt
   const testExempt = testExemption(info, base, head)
   const hasTest = readMark(path.join(info.gatesDir, `test-${pid}.json`)) !== null
   const missing = []
@@ -338,12 +355,17 @@ function parseGitSub(tokens, cwd) {
   if (!/(^|[\\/])git(\.exe)?$/i.test(tokens[i] ?? '')) return null
   i++
   let dir = cwd
+  let approvedMissing
   while (i < tokens.length && tokens[i].startsWith('-')) {
     if (tokens[i] === '-C') { dir = path.resolve(dir, toNative(tokens[i + 1] ?? '.')); i += 2 }
-    else if (tokens[i] === '-c') i += 2
+    else if (tokens[i] === '-c') {
+      const value = tokens[i + 1] ?? ''
+      if (value.startsWith('flow.approvedMissing=')) approvedMissing = value.slice('flow.approvedMissing='.length)
+      i += 2
+    }
     else i++
   }
-  return tokens[i] ? { dir, sub: tokens[i], rest: tokens.slice(i + 1) } : null
+  return tokens[i] ? { dir, sub: tokens[i], rest: tokens.slice(i + 1), approvedMissing } : null
 }
 
 // g = kết quả parseGitSub. Trả { dir, targets } nếu là `git [-C p] merge ... <branch>...`, ngược lại null.
@@ -359,7 +381,8 @@ function parseGitMerge(g) {
     else if (!onlyPositional && t.startsWith('-')) { if (MERGE_VALUE_FLAGS.has(t)) j++ }
     else targets.push(t)
   }
-  return targets.length ? { dir, targets } : null
+  if (rest.some(t => ['--help', '-h'].includes(t))) return null
+  return { dir, targets, approvedMissing: g.approvedMissing }
 }
 
 // gateState cho hook: không đọc nổi dấu (lỗi khác ENOENT) thì ghi log và coi như không gate (cho qua).
@@ -696,19 +719,50 @@ function gateDestructive(g) {
   }
 }
 
-// ---------- git merge vào nhánh chính: thiếu dấu thì nhắc, không chặn ----------
-
-// m = parseGitMerge. Đang đứng ở nhánh chính mà đích nào thiếu dấu review/qa/test ⇒ nhắc MỘT dòng (additionalContext), không chặn. Đủ dấu ⇒ im.
-async function gateMerge(m) {
-  const info = repoInfo(m.dir)
-  if (!info) return null
-  const base = mainBranch(info)
-  if (info.branch !== base) return null
-  const missing = new Set()
-  for (const target of m.targets) for (const k of (await tryGateState(info, base, target))?.missing ?? []) missing.add(k)
-  if (missing.size === 0) return null
-  return remind(`Gộp khi còn thiếu: ${['review', 'qa', 'test'].filter((k) => missing.has(k)).join(', ')}. ` +
-    'Làm nốt nếu làm được; không được thì báo user một dòng phần chưa kiểm.')
+// ---------- git merge vào nhánh chính ----------
+// Kiểm cùng một đường cho hook và CLI verify. Ngoại lệ chỉ có hiệu lực trên đúng cặp
+// commit và tập kiểm tra được user miễn. Không thay đổi dấu, quyền hay cổng an toàn.
+async function gateMerge({ dir, targets, approvedMissing }, verify = false) {
+  const block = reason => permission('deny', reason)
+  try {
+    const info = repoInfo(dir)
+    if (!info) return verify ? block('Không tìm thấy repo để kiểm tra.') : null
+    const base = mainBranch(info)
+    if (info.branch !== base) return verify ? block('Chạy verify tại nhánh chính.') : null
+    if (targets.length !== 1) return block('Gộp vào nhánh chính cần một đích rõ ràng. Tích hợp các làn trên cùng một nhánh và kiểm bản cuối.')
+    const [ref] = targets
+    const rev = name => git(dir, ['rev-parse', '--verify', '--end-of-options', name])?.trim()
+    const head = rev(ref + '^{commit}')
+    const from = rev('HEAD')
+    if (!head || !from) return block('Không xác định được commit cần gộp. Kiểm lại tên nhánh.')
+    const ancestor = git(dir, ['merge-base', from, head])?.trim()
+    if (ancestor === head) return null
+    if (ancestor !== from) return block('Nền đã đổi. Cập nhật nhánh làm việc và kiểm lại bản tích hợp trước khi gộp.')
+    const tree = rev(head + '^{tree}')
+    if (!tree) return block('Không đọc được cây mã cần kiểm.')
+    if (tree === rev(from + '^{tree}')) return null
+    const st = await gateStateOf(info, base, head)
+    if (!st) return block('Không xác định được thay đổi để kiểm. Chưa gộp.')
+    const { missing, pid } = st
+    if (!st.testExempt && st.hasTest) {
+      const test = JSON.parse(readMark(path.join(info.gatesDir, `test-${pid}.json`)))
+      if (test?.tree !== tree) missing.push('test')
+    }
+    if (!missing.length) return null
+    const key = [from, head, ...missing].join('.')
+    const protectedCheck = st.pMissing.length || st.pUnreadable.length ||
+      (missing.includes('review') && readMark(path.join(info.gatesDir, `review-${pid}.json`)) !== null)
+    if (!protectedCheck && approvedMissing === key) {
+      if (!verify) logApproval('merge ' + key)
+      return null
+    }
+    return block(`Gộp khi còn thiếu: ${missing.join(', ')}. Tự chạy và khắc phục trước khi gộp. ` +
+      (protectedCheck ? 'Phải xử lý lỗi review hoặc bằng chứng phân quyền.' :
+       `Nếu vẫn kẹt và user đã duyệt đúng ngoại lệ này, dùng git -c flow.approvedMissing=${key} merge --ff-only ${head}`))
+  } catch (e) {
+    log('gateMerge: ' + e.message)
+    return block('Không đọc được bằng chứng kiểm tra. Khắc phục rồi kiểm lại trước khi gộp.')
+  }
 }
 
 // ---------- thư viện mới khi commit (AC-38) ----------
@@ -1034,8 +1088,8 @@ export async function hookBash(input, { strict = false } = {}) {
   const n = normalize(input, process.env)
   const cmd = n.command ?? input.tool_input?.command
   if (typeof cmd !== 'string') return null
-  // Lối ra của mọi lời chặn: user đã gật trong chat ⇒ AI chạy lại lệnh với tiền tố FLOW_OK=1 ⇒ cho qua mọi cổng, chỉ ghi dấu vết.
-  if (/\bFLOW_OK=/.test(cmd)) { logApproval(cmd); return null }
+  // Miễn kiểm an toàn cũ không miễn kiểm chất lượng gộp, kể cả khi ghép lệnh.
+  if (/\bFLOW_OK=/.test(cmd) && !tokenize(cmd).some(t => parseGitSub(t, '.')?.sub === 'merge')) { logApproval(cmd); return null }
   const vague = guard('varDelete', () => unresolvedInLine(cmd))
   if (vague) return VAR_DELETE_DENY(vague)
   const del = guard('dirDelete', () => tokenize(expandSetVars(cmd)).map((t) => deletesDir(t, 0, n.cwd ? toNative(n.cwd) : null)).find(Boolean))
@@ -1046,6 +1100,7 @@ export async function hookBash(input, { strict = false } = {}) {
   if (!GIT_WORDS.test(cmd)) return nudge
   let cwd = path.resolve(toNative(n.cwd))
   const notes = [] // lời nhắc không chặn (vd thư viện mới chưa kiểm được, merge thiếu dấu); trả khi không có deny
+  let mergeDenied = null
   let sawAdd = false // đã có `git add` đứng trước trong cùng lệnh: index lúc này chưa phản ánh commit sắp tạo
   for (const toks of tokenize(cmd)) {
     if (/^(cd|pushd|popd)$/.test(toks[0] ?? '')) {
@@ -1060,7 +1115,7 @@ export async function hookBash(input, { strict = false } = {}) {
       sawAdd = true
     } else if (g.sub === 'merge') {
       const m = parseGitMerge(g)
-      if (m) gates.push(() => safelyAsync('gateMerge', () => gateMerge(m)))
+      if (m) mergeDenied ??= await gateMerge(m)
     } else if (g.sub === 'commit') {
       gates.push(() => guard(`gateSecrets ${g.sub}`, () => gateSecrets(g)), () => safelyAsync('gateDeps', () => gateDeps(g, sawAdd)))
     } else if (g.sub === 'push') {
@@ -1076,6 +1131,7 @@ export async function hookBash(input, { strict = false } = {}) {
       if (out) notes.push(out.hookSpecificOutput.additionalContext)
     }
   }
+  if (mergeDenied) return mergeDenied
   if (nudge) notes.push(nudge.hookSpecificOutput.additionalContext)
   return notes.length > 0 ? remind(notes.join('\n')) : null
 }
@@ -1465,13 +1521,13 @@ async function cliStamp(kind, file) {
     let json
     try { json = JSON.parse(text.replace(/^\uFEFF/, '')) } catch (e) { return fail(`${file} không phải JSON hợp lệ: ${e.message}`) }
     if (!json || !Array.isArray(json.findings)) return fail(`${file} thiếu mảng "findings".`)
+    if (!reviewPassed(text)) return fail('Review còn lỗi nặng chưa xử lý hoặc phát hiện sai định dạng. Sửa, kiểm lại và ghi trạng thái từng lỗi.')
   } else {
     if (!text.trim()) return fail(`${file} rỗng.`)
     const ui = uiTouched(info, base, 'HEAD')
     if (NA_RE.test(text) && ui) return fail(`${file} ghi N/A nhưng diff có file UI; cần QA thật.`)
     if (ui && !uiApproved(text)) {
-      return fail(`${file} thiếu dòng "User duyệt giao diện: có" (sửa rất nhỏ: "Sửa giao diện rất nhỏ: đã gửi ảnh"). Diff có file UI ⇒ trước khi đóng dấu QA, mở app/ảnh chụp cho user xem và hỏi ` +
-        '"giao diện đã ổn chưa?" (AskUserQuestion); user gật thì ghi dòng đó vào báo cáo, chưa ưng thì sửa rồi hỏi lại.')
+      return fail(`${file} thiếu bằng chứng UI. Chạy luồng chính, ghi "UI tự kiểm: đạt — <luồng> | <kết quả quan sát> | <ảnh/test>". Nếu user yêu cầu xem trước, đợi duyệt thật rồi ghi "User duyệt giao diện: có". Sửa rất nhỏ được ghi "Sửa giao diện rất nhỏ: đã gửi ảnh".`)
     }
     // SPEC đang mở của nhánh có mã quyền P-nn ⇒ mỗi mã một dòng bằng chứng (PLAN đợt 3 mục 5)
     const { codes: pReq, unreadable } = await requiredPCodes(info, base, 'HEAD')
@@ -1529,8 +1585,12 @@ if (!isEntry) {
   await cliStampTest(process.argv.slice(process.argv[4] === '--' ? 5 : 4))
 } else if (mode === 'stamp') {
   await cliStamp(arg1, arg2)
+} else if (mode === 'verify') {
+  const denied = await gateMerge({ dir: process.cwd(), targets: process.argv.slice(3) }, true)
+  if (denied) fail(denied.hookSpecificOutput.permissionDecisionReason)
+  else console.log('Đủ bằng chứng để gộp.')
 } else if (mode === 'status') {
   await cliStatus()
 } else {
-  fail('Dùng: flow-gate.mjs bash|stop|subagent-stop (hook) · stamp review <file.json> · stamp qa <file.md> · stamp test -- <lệnh> · status')
+  fail('Dùng: flow-gate.mjs bash|stop|subagent-stop (hook) · stamp review <file.json> · stamp qa <file.md> · stamp test -- <lệnh> · status · verify <nhánh>')
 }

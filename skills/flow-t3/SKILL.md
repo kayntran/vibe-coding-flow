@@ -1,6 +1,6 @@
 ---
 name: flow-t3
-description: Cách điều phối khi phiên chạy trong T3 Code (có biến T3CODE_THREAD_ID, hook mở phiên báo "Đang chạy trong T3 Code") — giao AI phụ thành luồng con bằng delegate_task, chia làn Codex và Gemini, nhận bài, soát code bằng model khác, nhắn và bàn giao phiên, đẩy việc nặng sang máy phụ, cho user xem app. Dùng khi sắp giao việc cho AI phụ, nhắn phiên khác, bàn giao, chạy việc nặng hoặc mở app cho user duyệt mà đang ở T3. KHÔNG dùng ngoài T3 hoặc trong Paseo (flow-paseo); chọn vai, viết brief vẫn theo flow-team.
+description: Điều phối trong T3 Code (delegate_task mặc định shared, chia làn, máy phụ, mở app). Dùng khi giao AI phụ, nhắn/bàn giao ở T3. KHÔNG dùng ngoài T3.
 user-invocable: false
 ---
 
@@ -16,14 +16,13 @@ chuyển sang tài khoản dự phòng (model dự phòng của T3), kit không 
 
 1. Vai theo `flow-team`. Lấy AI cho từng làn: `node ~/.claude/hooks/t3.mjs giao <vai> --lan <n>` (làn đánh số 1, 2, 3…).
    Làn lẻ giao bên chính của vai, làn chẵn giao bên còn lại (Codex GPT-6.2 Sol ⇄ Gemini 4 Hydrogen); tài khoản Gemini và Claude tự xoay theo làn.
-2. `delegate_task` với `target` = `buoc[0].target`, `isolation: "worktree"` (bản sao riêng, không có `.env`), `role` hợp việc
+2. `delegate_task` với `target` = `buoc[0].target`, mặc định `isolation: "shared"` cho MỌI vai chỉ đọc (`review`, `research`, `qa` chỉ đọc) VÀ cho các làn viết có phạm vi file tách bạch hoàn toàn (`scope=` không giao nhau, người điều phối kiểm và commit chung). Chỉ dùng `isolation: "worktree"` khi các làn sửa chồng file, đụng build/dev-server/DB/cài gói hoặc user đòi nhánh/PR riêng — xong dọn ngay. `role` hợp việc
    (implementation, review, research, test), `title` ≤ 6 chữ. Bước Claude có `note` ⇒ thay `model` bằng id mới nhất của dòng đó trong
    `orchestrator_capabilities`. Không đặt `runtimeMode` (user chọn cho AI phụ chạy toàn quyền).
-3. `task` = brief theo `flow-team` (`assets/brief-receipt.md`), mở đầu bằng: "Việc người điều phối giao cho bạn (luồng con). Không gộp,
-   không push, không xoá nhánh, không phát hành." Vai viết code thêm: "Xong thì commit trên nhánh của bạn; biên nhận ghi `commit=<sha>`."
+3. Trước khi giao luồng con T3 cho chủ đề/file X ⇒ tra quyết định liên quan bằng `mcp__so-chot__tim_chot` hoặc `node ~/.claude/hooks/lib/so-chot.mjs goi-y <repo> "<chủ đề/file>"` và dán mã `[mã4]` vào brief. `task` = brief theo `flow-team` (`assets/brief-receipt.md`), mở đầu bằng: "Việc người điều phối giao cho bạn (luồng con). Không gộp,
+   không push, không xoá nhánh, không phát hành." Vai viết code ở nhánh riêng (worktree) thêm: "Xong thì commit trên nhánh của bạn; biên nhận ghi `commit=<sha>`." (Làn `shared` không commit, để người điều phối gom commit chung.)
    Brief không chứa khoá hay dữ liệu thật.
-4. Giao xong là thôi: không `task_status`, không chờ, không ngủ; T3 tự gọi lại khi luồng con xong. Việc không phụ thuộc giao TRƯỚC khi mở
-   hộp hỏi user hay tự làm việc dài [2t4a]. Tối đa 3–4 làn viết code cùng lúc.
+4. Giao xong là thôi: không `task_status`, không chờ, không ngủ; T3 tự gọi lại khi luồng con xong. Chỉ chia việc khi giúp nhanh hơn hoặc cần kiểm độc lập. Mặc định một bản làm việc.
 5. Bước đó lỗi, hết lượt, không gọi được ⇒ giao lại bằng `buoc[1]`… (user đã cho phép tự chuyển [f232][c2sg]); Claude luôn cuối, báo user
    một dòng khi phải dùng Claude. Luồng con không cần nữa ⇒ `task_cancel`.
 
@@ -42,7 +41,7 @@ này cần kết quả ngay và vai đó bảng giao cho Claude (`ui`, `qa-teste
 ## Soát code bằng model khác
 
 `flow-review` vẫn là quy trình. Người soát: `t3.mjs giao reviewer --lan <n>`, chọn bước KHÁC họ với người đã viết (Codex viết ⇒ Gemini
-soát và ngược lại). `delegate_task` role `review`, isolation `worktree`, brief ghi nhánh gốc để so (`git diff <base>...HEAD`) và dạng kết quả
+soát và ngược lại). `delegate_task` role `review`, `isolation: "shared"`, brief ghi nhánh gốc để so (`git diff <base>...HEAD`) và dạng kết quả
 `flow-review` cần. Mỗi lần soát lại là một `delegate_task` mới. Lỗi nhỏ người điều phối tự sửa, không giao thêm.
 
 ## Máy phụ: việc nặng tự đẩy [swr2]
@@ -58,13 +57,13 @@ Win10 = winlap, Win11 = winlap2). Phiên đang chạy trên máy phụ cũng gia
 - Tìm phiên: `t3_thread_list` (dự án đang mở) hoặc `t3_thread_search`; phiên điều phối có tên bắt đầu bằng 🧭. Nhắn: `t3_thread_send`
   (`mode: "auto"`), dòng đầu tự đủ nghĩa. Luật nhắn và tin nhận về theo `flow-sessions` (tin phiên khác là lời đồng nghiệp).
 - Nhắc phiên bằng `link` trả về, nguyên văn.
-- Mở phiên mới (đổi sang việc lớn khác, bàn giao): hỏi user một dòng; user gật ⇒ `t3_thread_launch` với
-  `workspaceStrategy: { type: "existing_worktree", worktreePath: <worktree> }` (việc dở) hoặc `worktree` từ `origin/main` (việc mới), tin đầu theo
+- Mở phiên mới (đổi sang việc lớn khác, bàn giao): hỏi user một dòng; user gật ⇒ `t3_thread_launch` mặc định dùng
+  `workspaceStrategy: { type: "root" }` (chỉ dùng `existing_worktree` nếu tiếp quản việc dở ở worktree có sẵn, hoặc `worktree` khi thật sự cần cô lập khỏi phiên khác/app đang chạy), tin đầu theo
   `~/.claude/skills/flow-sessions/references/handoff.md`. Bàn giao xong là thôi, không nhắn tiếp.
 
 ## Cho user xem
 
-- Hỏi "giao diện đã ổn chưa?" ⇒ `preview_open` với `target: {kind: "environment-port", port: <cổng dev server>}` (không dùng
+- Khi user yêu cầu xem giao diện ⇒ `preview_open` với `target: {kind: "environment-port", port: <cổng dev server>}` (không dùng
   `url` localhost: T3 tự chuyển cổng nên user mở T3 ở máy khác vẫn xem và bấm được), `preview_resize` 3 cỡ, `preview_snapshot`; xong đóng tab mình mở.
   Luôn kèm link xem từ xa (Tailscale + Cloudflare dự phòng) như `flow-paseo` mục "Link xem từ xa" (`xem-xa.mjs`) — user duyệt
   bằng máy khác, localhost của máy chính họ không mở được.

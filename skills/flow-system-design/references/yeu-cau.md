@@ -18,10 +18,10 @@ Dùng ở bước 1 của `flow-system-design`.
 - **Hỏi hết câu đã đủ điều kiện hỏi** trong vòng đó, không nhỏ giọt từng câu. Xong vòng ⇒ xem câu nào vừa mở ra
   (vd user nói có thu tiền ⇒ giờ mới hỏi hoàn tiền) rồi mới mở vòng sau.
 - **Thứ tự vòng:** vòng 1 = câu quyết định hạng quy mô và rào pháp lý (N1, N7, N10, N11); vòng 2 = chịu đựng sự cố
-  (N4, N5, N6) và người/thời hạn (N8, N9); vòng 3 chỉ cho cỡ L hoặc app mới.
-- **Trần số vòng:** cỡ M 2 vòng, cỡ L/app mới 3 vòng (kinh nghiệm, không phải số đo). Hết vòng còn thiếu ⇒ dùng cột mặc định, ghi **(giả định)**.
-- **User nói "không biết"** ⇒ không ép, lấy mặc định, đánh dấu (giả định) để user thấy trong tóm tắt và sửa được sau.
-- **Chốt lại:** cuối vòng chót nhắc 3–5 con số đã chốt trong một câu, xin gật. Chưa gật ⇒ chưa sang bước 2.
+  (N4, N5, N6) và người/thời hạn (N8, N9); vòng 3 chỉ cho Critical hoặc app mới.
+- **Trần số vòng:** Standard (khi hữu ích) tối đa 1–2 vòng, Critical/app mới tối đa 3 vòng. Hết vòng hoặc chưa cần hỏi ⇒ dùng mặc định dễ đảo, ghi **(giả định)**.
+- **User nói "không biết"** ⇒ không ép, lấy mặc định, đánh dấu (giả định).
+- **Không hỏi duyệt thiết kế thường:** đủ căn cứ hoặc đã chọn mặc định dễ đảo thì ghi vào DESIGN.md và sang bước 2 ngay; chỉ hỏi gộp khi thiếu quyết định nghiệp vụ/rủi ro chưa duyệt.
 - **Cấm hỏi kỹ thuật thuần** ("dùng Redis không?", "queue hay cron?"). AI tự quyết, ghi lý do.
 
 ## Lấy từ BUSINESS.md trước

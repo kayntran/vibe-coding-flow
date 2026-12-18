@@ -1,6 +1,7 @@
 // don: dọn thư mục có kiểm tra trước, thay cho lệnh xoá đệ quy (bị flow-gate + mod chan-nguy-hiem chặn, và làm app bật hộp hỏi) [psic].
 //   node ~/.claude/hooks/don.mjs <đường dẫn>…     mỗi đường dẫn in một dòng "đã dọn" / "từ chối: lý do"; có từ chối ⇒ exit 1.
 //   node ~/.claude/hooks/don.mjs --quet [--thu] [--ngay <n>] [--tu <mốc ms>]   quét đồ tạm cũ không ai đụng (xem cuối file) [12e1].
+//   node ~/.claude/hooks/don.mjs --worktrees [repo] [--thu] [--tuoi <phut>] [--tat-ca]   tự dọn worktree phụ sạch đã gộp trong .claude/worktrees (mặc định ≥ 30 phút không hoạt động; giữ file .env/DB bị ignore).
 // Chỉ dọn 3 loại, còn lại từ chối:
 //   1. Bên trong thư mục tạm: thư mục tạm hệ thống, <ổ đĩa>:\tmp, /tmp (không phải chính thư mục tạm), và không chứa repo git độc lập.
 //   2. Thư mục build trong một git repo (BUILD_NAMES) mà git đang bỏ qua (.gitignore) và không theo dõi file nào trong đó.
@@ -38,7 +39,7 @@ function tempRoots(env = process.env) {
   return [...new Set(roots.map(real))]
 }
 
-// Đường dẫn này là worktree phụ của repo nào? Trả { common, branch, locked } hoặc null. Hỏi từ chính thư mục đó nên repo nào cũng được.
+// Đường dẫn này là worktree phụ của repo nào? Trả { common, gitDir, branch, locked } hoặc null. Hỏi từ chính thư mục đó nên repo nào cũng được.
 function linkedWorktree(target) {
   const out = git(target, 'rev-parse', '--show-toplevel', '--git-dir', '--git-common-dir')
   if (!out) return null
@@ -48,25 +49,39 @@ function linkedWorktree(target) {
   const common = path.resolve(target, cd)
   if (same(gitDir, common)) return null
   const branch = (git(target, 'symbolic-ref', '--short', '-q', 'HEAD') ?? '').trim() || null
-  return { common, branch, locked: fs.existsSync(path.join(gitDir, 'locked')) }
+  return { common, gitDir, branch, locked: fs.existsSync(path.join(gitDir, 'locked')) }
+}
+
+function mainBranchOf(commonDir) {
+  const hasBranch = (b) => git(commonDir, 'show-ref', '--verify', '--quiet', `refs/heads/${b}`) !== null
+  const remoteHead = (git(commonDir, 'symbolic-ref', '--short', '-q', 'refs/remotes/origin/HEAD') ?? '').trim().replace(/^origin\//, '')
+  const known = remoteHead && hasBranch(remoteHead)
+  if (!known && hasBranch('main') && hasBranch('master')) return { error: 'repo có cả main lẫn master, không biết chắc nhánh chính là nhánh nào' }
+  const main = known ? remoteHead : ['main', 'master'].find(hasBranch)
+  return main ? { main } : { error: 'repo không có nhánh main/master để đối chiếu' }
+}
+
+function allCherryPicked(dir, base, head = 'HEAD') {
+  const out = git(dir, 'cherry', base, head)
+  if (out === null) return false
+  const lines = out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  return lines.length > 0 && lines.every((l) => l.startsWith('- '))
 }
 
 function checkWorktree(target, wt) {
   if (wt.locked) return 'worktree đang bị khoá (phiên khác đang dùng)'
-  const status = git(target, 'status', '--porcelain')
+  const status = git(target, '--no-optional-locks', 'status', '--porcelain')
   if (status === null) return 'không đọc được trạng thái worktree'
   if (status.trim()) return 'worktree còn thay đổi chưa commit'
   // git status bỏ qua phần bị ignore: repo hoặc worktree lồng trong đó (vd .claude/worktrees) sẽ mất cùng khi gỡ.
   const inner = fs.readdirSync(target, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== '.git' && e.name !== 'node_modules')
   if (inner.some((e) => holdsRepo(path.join(target, e.name)))) return 'trong worktree có repo hoặc worktree lồng bên trong'
-  const hasBranch = (b) => git(wt.common, 'show-ref', '--verify', '--quiet', `refs/heads/${b}`) !== null
-  const remoteHead = (git(wt.common, 'symbolic-ref', '--short', '-q', 'refs/remotes/origin/HEAD') ?? '').trim().replace(/^origin\//, '')
-  const known = remoteHead && hasBranch(remoteHead)
-  if (!known && hasBranch('main') && hasBranch('master')) return 'repo có cả main lẫn master, không biết chắc nhánh chính là nhánh nào'
-  const main = known ? remoteHead : ['main', 'master'].find(hasBranch)
-  if (!main) return 'repo không có nhánh main/master để đối chiếu'
+  const found = mainBranchOf(wt.common)
+  if (found.error) return found.error
+  const { main } = found
   if (spawnSync('git', ['-C', target, 'merge-base', '--is-ancestor', 'HEAD', main], { windowsHide: true }).status === 0) return null
   if (spawnSync('git', ['-C', target, 'diff', '--quiet', main, 'HEAD', '--'], { windowsHide: true }).status === 0) return null
+  if (allCherryPicked(target, main, 'HEAD')) return null
   return `nhánh ${wt.branch ?? '(không tên)'} còn commit chưa gộp vào ${main}`
 }
 
@@ -322,14 +337,196 @@ function cliQuet(args) {
   } catch { /* không ghi được nhật ký thì thôi: việc dọn đã xong */ }
 }
 
+function parseWorktreeList(raw) {
+  const out = []
+  for (const block of String(raw ?? '').trim().split(/\r?\n\r?\n/)) {
+    const entry = { path: '', branch: null, locked: false, bare: false, prunable: false }
+    for (const line of block.split(/\r?\n/)) {
+      if (line.startsWith('worktree ')) entry.path = line.slice(9).trim()
+      else if (line.startsWith('branch ')) entry.branch = line.slice(7).trim().replace(/^refs\/heads\//, '')
+      else if (line === 'locked' || line.startsWith('locked ')) entry.locked = true
+      else if (line === 'bare') entry.bare = true
+      else if (line === 'prunable' || line.startsWith('prunable ')) entry.prunable = true
+    }
+    if (entry.path) out.push(entry)
+  }
+  return out
+}
+
+const GIT_META_ACTIVE = ['HEAD', 'index', 'ORIG_HEAD', 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REBASE_HEAD', 'logs/HEAD']
+
+function gitMetaFresh(gitDir, cutoff, stamp) {
+  if (!gitDir || !Number.isFinite(cutoff)) return false
+  for (const rel of GIT_META_ACTIVE) {
+    try {
+      const st = fs.lstatSync(path.join(gitDir, rel))
+      if (stamp(st) > cutoff) return true
+    } catch { /* file trạng thái không tồn tại thì bỏ qua */ }
+  }
+  return false
+}
+
+// Trả danh sách file/thư mục bị .gitignore KHÔNG nằm trong nhóm build/tạm an toàn (vd .env, SQLite DB thử); null nếu không hỏi được git.
+function nonBuildIgnored(target) {
+  const out = git(target, '--no-optional-locks', 'status', '--porcelain', '--ignored=matching')
+  if (out === null) return null
+  const keep = []
+  for (const line of out.split(/\r?\n/)) {
+    if (!line.startsWith('!! ')) continue
+    const rel = line.slice(3).trim().replace(/^"(.*)"$/, '$1').replace(/\\/g, '/')
+    if (!rel) continue
+    const top = rel.split('/')[0]
+    const topLow = top.toLowerCase()
+    if (BUILD_NAMES.has(topLow) || top === '.claude' || rel === '.DS_Store' || rel === 'Thumbs.db' || /\.tsbuildinfo$/i.test(rel)) continue
+    keep.push(rel)
+  }
+  return keep
+}
+
+// Tự dọn các worktree phụ sạch đã gộp vào nhánh chính và quá `minAgeMin` phút không hoạt động (mặc định 30 phút, chỉ quét `.claude/worktrees` trừ khi `all: true`).
+// Luôn bỏ qua main checkout; giữ nguyên worktree đang khoá, còn thay đổi, còn file bị .gitignore ngoài build (.env/DB), chưa gộp, vừa hoạt động, có repo lồng hoặc đang đứng bên trong.
+export function sweepWorktrees(repoDir, { dry = false, minAgeMin = 30, all = false, cwd = process.cwd(), now = Date.now(), stamp = touchedAt } = {}) {
+  if (!Number.isFinite(minAgeMin) || minAgeMin < 0) throw new Error('số phút --tuoi phải từ 0 trở lên')
+  const topRaw = (git(repoDir, 'rev-parse', '--show-toplevel') ?? '').trim()
+  if (!topRaw) throw new Error('không phải thư mục git repo')
+  const listRaw = git(topRaw, 'worktree', 'list', '--porcelain')
+  if (listRaw === null) throw new Error('không đọc được danh sách worktree')
+  const entries = parseWorktreeList(listRaw)
+  const mainTop = real(native(entries[0]?.path ?? topRaw))
+  const wtRootRaw = path.join(mainTop, '.claude', 'worktrees')
+  const wtRoot = real(wtRootRaw)
+  const cutoff = minAgeMin > 0 ? now - minAgeMin * 60_000 : Number.POSITIVE_INFINITY
+  const removed = []
+  const kept = []
+  let bytes = 0
+  const seen = new Set()
+
+  for (const e of entries.slice(1)) {
+    const abs = path.resolve(native(e.path))
+    if (!fs.existsSync(abs)) continue
+    const p = real(abs)
+    seen.add(low(p))
+    const totalBytes = scan(p, Number.POSITIVE_INFINITY, stamp).bytes
+    if (!all && !under(wtRoot, p)) {
+      kept.push({ path: p, branch: e.branch, bytes: totalBytes, why: 'worktree ngoài .claude/worktrees (T3 hoặc công cụ khác quản lý — dùng --tat-ca hoặc chỉ định thẳng đường dẫn nếu muốn dọn)' })
+      continue
+    }
+    const c = classify(p, { cwd })
+    if (c.refuse) { kept.push({ path: p, branch: e.branch, bytes: totalBytes, why: c.refuse }); continue }
+    if (c.kind !== 'worktree') { kept.push({ path: p, branch: e.branch, bytes: totalBytes, why: 'không phải worktree phụ an toàn để dọn' }); continue }
+    const wtMeta = linkedWorktree(p)
+    if (minAgeMin > 0 && (scan(p, cutoff, stamp).fresh || gitMetaFresh(wtMeta?.gitDir, cutoff, stamp))) {
+      kept.push({ path: p, branch: e.branch, bytes: totalBytes, why: `vừa hoạt động trong ${minAgeMin} phút gần đây (có thể còn phiên đang dùng)` })
+      continue
+    }
+    const extraIgnored = nonBuildIgnored(p)
+    if (extraIgnored === null) {
+      kept.push({ path: p, branch: e.branch, bytes: totalBytes, why: 'không kiểm được file bị .gitignore trong worktree' })
+      continue
+    }
+    if (extraIgnored.length > 0) {
+      kept.push({ path: p, branch: e.branch, bytes: totalBytes, why: `worktree còn file bị .gitignore ngoài thư mục build (${extraIgnored.slice(0, 3).join(', ')})` })
+      continue
+    }
+    if (dry) { removed.push({ path: p, branch: e.branch, bytes: totalBytes, branchDeleted: false }); bytes += totalBytes; continue }
+    const r = don(p, { cwd })
+    if (!r.ok) { kept.push({ path: p, branch: e.branch, bytes: totalBytes, why: r.line }); continue }
+    let branchDeleted = false
+    if (e.branch && e.branch !== 'main' && e.branch !== 'master') {
+      branchDeleted = git(mainTop, 'branch', '-d', e.branch) !== null
+      if (!branchDeleted) {
+        const ref = mainBranchOf(mainTop).main
+        if (ref && allCherryPicked(mainTop, ref, e.branch)) branchDeleted = git(mainTop, 'branch', '-D', e.branch) !== null
+      }
+    }
+    removed.push({ path: p, branch: e.branch, bytes: totalBytes, branchDeleted })
+    bytes += totalBytes
+  }
+
+  if (fs.existsSync(wtRoot)) {
+    let subs = []
+    try { subs = fs.readdirSync(wtRoot, { withFileTypes: true }) } catch { /* bỏ qua nếu không đọc được */ }
+    for (const sub of subs) {
+      if (!sub.isDirectory()) continue
+      const p = real(path.join(wtRoot, sub.name))
+      if (seen.has(low(p))) continue
+      const totalBytes = scan(p, Number.POSITIVE_INFINITY, stamp).bytes
+      const c = classify(p, { cwd })
+      if (c.kind !== 'leftover') {
+        if (c.refuse) kept.push({ path: p, branch: null, bytes: totalBytes, why: c.refuse })
+        continue
+      }
+      if (minAgeMin > 0 && scan(p, cutoff, stamp).fresh) {
+        kept.push({ path: p, branch: null, bytes: totalBytes, why: `vừa hoạt động trong ${minAgeMin} phút gần đây (có thể còn phiên đang dùng)` })
+        continue
+      }
+      if (dry) { removed.push({ path: p, branch: null, bytes: totalBytes, branchDeleted: false, leftover: true }); bytes += totalBytes; continue }
+      const r = don(p, { cwd })
+      if (!r.ok) { kept.push({ path: p, branch: null, bytes: totalBytes, why: r.line }); continue }
+      removed.push({ path: p, branch: null, bytes: totalBytes, branchDeleted: false, leftover: true })
+      bytes += totalBytes
+    }
+  }
+
+  if (!dry) git(mainTop, 'worktree', 'prune')
+  return { removed, kept, bytes }
+}
+
+function cliWorktrees(args) {
+  let dry = false
+  let all = false
+  let minAgeMin = 30
+  let repoDir = null
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]
+    if (a === '--thu') dry = true
+    else if (a === '--tat-ca') all = true
+    else if (a === '--tuoi') {
+      const raw = args[++i]
+      if (!/^\d+(?:\.\d+)?$/.test(raw ?? '')) {
+        console.error('Dùng: node ~/.claude/hooks/don.mjs --worktrees [repo] [--thu] [--tuoi <phut >= 0>] [--tat-ca]')
+        process.exitCode = 2
+        return
+      }
+      minAgeMin = Number(raw)
+    } else if (a.startsWith('--')) {
+      console.error(`Dùng: node ~/.claude/hooks/don.mjs --worktrees [repo] [--thu] [--tuoi <phut >= 0>] [--tat-ca] — cờ lạ ${a}`)
+      process.exitCode = 2
+      return
+    } else if (repoDir === null) repoDir = a
+    else {
+      console.error('Dùng: node ~/.claude/hooks/don.mjs --worktrees [repo] [--thu] [--tuoi <phut >= 0>] [--tat-ca]')
+      process.exitCode = 2
+      return
+    }
+  }
+  let r
+  try { r = sweepWorktrees(repoDir ?? process.cwd(), { dry, minAgeMin, all }) }
+  catch (e) { console.error(`Lỗi: ${e?.message ?? e}`); process.exitCode = 2; return }
+  const verb = dry ? 'sẽ dọn worktree' : 'đã dọn worktree'
+  for (const x of r.removed) {
+    const br = x.branch ? ` (nhánh ${x.branch}${x.branchDeleted ? ', đã xoá nhánh' : ''})` : x.leftover ? ' (thư mục sót)' : ''
+    console.log(`${verb}: ${x.path} — ${size(x.bytes)}${br}`)
+  }
+  for (const x of r.kept) console.log(`giữ: ${x.path} — ${size(x.bytes)} — ${x.why}`)
+  console.log(`Tổng: ${verb} ${r.removed.length} mục (${size(r.bytes)}); giữ ${r.kept.length} mục.`)
+  const outsideCount = r.kept.filter((x) => x.why.includes('ngoài .claude/worktrees')).length
+  if (!all && outsideCount > 0) {
+    console.log(`Gợi ý: có ${outsideCount} worktree ngoài .claude/worktrees; xem trước bằng --thu --tat-ca hoặc dọn bằng --tat-ca.`)
+  }
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2)
   if (args.length === 0) {
-    console.error('Dùng: node ~/.claude/hooks/don.mjs <đường dẫn>…   |   --quet [--thu] [--ngay <n>] [--tu <mốc ms>]')
+    console.error('Dùng: node ~/.claude/hooks/don.mjs <đường dẫn>…   |   --quet [--thu] [--ngay <n>] [--tu <mốc ms>]   |   --worktrees [repo] [--thu] [--tuoi <phut>]')
     process.exitCode = 2
   }
   if (args[0] === '--quet') {
     cliQuet(args.slice(1))
+    args.length = 0
+  } else if (args[0] === '--worktrees') {
+    cliWorktrees(args.slice(1))
     args.length = 0
   }
   for (const a of args) {

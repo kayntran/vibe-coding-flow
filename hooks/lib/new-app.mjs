@@ -325,12 +325,19 @@ export function requiredTools(template, kit = KIT_DIR) {
   const errors = validateCheckers(obj)
   if (errors.length) throw new NewAppError(`kit/checkers.json sai: ${errors[0]}`)
   const stacks = APP_STACKS[template.stack] ?? []
-  return obj.checkers
-    .filter((c) => c.required && c.cmd !== undefined && !c.quietSkip
-      && [].concat(c.stack).some((s) => s === 'all' || stacks.includes(s))
-      && !(typeof c.install === 'string' && PER_APP_INSTALL.test(c.install))
-      && ![].concat(c.cmd).some((n) => CHECKED_TOOLS.has(n)))
-    .map((c) => ({ id: c.id, title: c.title, names: [].concat(c.cmd), identify: c.identify, install: installPair(c.install) }))
+  const seen = new Set()
+  const tools = []
+  for (const c of obj.checkers) {
+    if (!c.required || c.cmd === undefined || c.quietSkip) continue
+    if (![].concat(c.stack).some((s) => s === 'all' || stacks.includes(s))) continue
+    if (typeof c.install === 'string' && PER_APP_INSTALL.test(c.install)) continue
+    const names = [].concat(c.cmd)
+    if (names.some((n) => CHECKED_TOOLS.has(n))) continue
+    if (seen.has(names[0])) continue
+    seen.add(names[0])
+    tools.push({ id: c.id, title: c.title, names, identify: c.identify, install: installPair(c.install) })
+  }
+  return tools
 }
 
 export function doctor({ type, io: rawIo, pm: wantPm, cwd } = {}) {

@@ -48,6 +48,7 @@ App này có trang công khai (Google và Zalo/Facebook đọc được) + khu s
 - Trang dựng ở máy chủ trên gói miễn phí Cloudflare bị giới hạn 10 ms CPU mỗi lượt; app thật nên dùng gói trả phí (ghi mốc đổi gói trong STACK.md).
 
 ## Giao diện
+- Design token 3 tầng ở `src/shared/ui/tokens.css` (import trong `src/root.tsx`, KHÔNG xoá); luôn dùng token, không gõ mã màu/cỡ rời.
 - Rê vào chỗ bấm được ⇒ con trỏ bàn tay, đang tắt ⇒ con trỏ cấm: đã đặt sẵn ở `src/shared/ui/interactive.css` (KHÔNG xoá file hay dòng import của nó). Thành phần shadcn vừa `add` có `cursor-default` ở mục bấm được (menu, ô chọn, lệnh) ⇒ đổi thành `cursor-pointer`.
 - Ô chọn: chỉ shadcn `Select` (`{{PM_DLX}} shadcn@{{V_SHADCN}} add select`); KHÔNG `<select>` trần, KHÔNG `NativeSelect`.
 - Mỗi màn đúng MỘT nút chính (`data-primary` hoặc nút shadcn mặc định); nhãn 1–3 chữ, động từ ("Lưu", "Thêm từ"); không "OK/Có/Không/Xác nhận".

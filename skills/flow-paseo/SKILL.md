@@ -1,6 +1,6 @@
 ---
 name: flow-paseo
-description: Cách làm khi phiên chạy trong Paseo — nhắn phiên khác, bàn giao sang phiên mới, mở app cho user xem trong trình duyệt Paseo. Dùng khi nhắn, bàn giao, mở app duyệt mà đang ở Paseo. KHÔNG dùng để giao việc cho AI phụ (flow-team) hay ngoài Paseo.
+description: Điều phối trong Paseo (nhắn phiên, bàn giao, mở app duyệt). Dùng khi nhắn, bàn giao, mở app ở Paseo. KHÔNG dùng giao AI phụ hay ngoài Paseo.
 user-invocable: false
 ---
 

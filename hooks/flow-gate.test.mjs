@@ -137,25 +137,56 @@ function stampBoth(fx, { qa = 'QA ok\nUser duyệt giao diện: có\n', cwd = fx
 const bashIn = (cwd, command) => ({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd, tool_input: { command } })
 
 // ---------- bash (git merge) ----------
-// Merge vào nhánh chính thiếu dấu KHÔNG bị chặn [chốt 2026-11-07]: chỉ nhắc MỘT dòng "Gộp khi còn thiếu: …" (additionalContext).
+// Khi thiếu bằng chứng bắt buộc, dừng trước khi gộp vào nhánh chính.
 
 describe('bash merge', () => {
+  test('ngoại lệ chỉ miễn đúng phần user đã duyệt trên đúng hai commit, không miễn an toàn', () => {
+    const fx = featFixture()
+    const check = s => hook(fx, 'bash', bashIn(fx.main, s))
+    const command = assertDeny(check('git merge feat')).match(/git -c flow\.approvedMissing=.+$/)[0]
+    assertPass(check(command))
+    assertDeny(check('FLOW_OK=1 git merge feat'))
+    assertDeny(check(command.replace('.qa.', '.')))
+    assertDeny(check(command + ' && git reset --hard'))
+    commit(fx.wt, 'more.go', 'package more', 'more')
+    assertDeny(check(command.replace(/--ff-only .+$/, '--ff-only feat')))
+    assertDeny(check('git merge'))
+    assert.equal(cli(fx, fx.main, 'verify', 'feat').status, 1)
+    stampBoth(fx)
+    assert.equal(cli(fx, fx.main, 'verify', 'feat').status, 0)
+    write(fx.gates, `test-${pidOf(fx)}.json`, '{"tree":"stale"}')
+    assert.match(assertDeny(check('git merge feat')), /thiếu: test/)
+  })
+
+  test('UI tự kiểm có bằng chứng, không giả duyệt, không lọt lỗi nặng', () => {
+    const fx = featFixture('Page.tsx')
+    const qa = s => cli(fx, fx.wt, 'stamp', 'qa', write(fx.root, 'ui.md', s)).status
+    const proof = 'UI tự kiểm: đạt — mở Radar | thấy đề xuất | radar.test.ts'
+    assert.equal(qa('UI tự kiểm: đạt'), 1)
+    assert.equal(qa(proof + '\nChờ user duyệt'), 1)
+    assert.equal(qa(proof), 0)
+    const review = status => cli(fx, fx.wt, 'stamp', 'review', write(fx.root, 'r.json', JSON.stringify({ findings: [{ severity: 'MAJOR', status }] }))).status
+    assert.equal(review('open'), 1)
+    assert.equal(review('fixed'), 0)
+    assert.match(assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))), /thiếu: test\./)
+  })
+
   function featFixture(file = 'feat.go') {
     const fx = fixture()
     commit(fx.wt, file, 'package x\n', 'feat')
     return fx
   }
 
-  test('merge thiếu dấu không bị chặn: nhắc một dòng liệt kê review, qa, test', () => {
+  test('merge thiếu dấu bị chặn, liệt kê review, qa, test', () => {
     const fx = featFixture()
-    const ctx = assertNudge(hook(fx, 'bash', bashIn(fx.main, 'git merge feat')))
-    assert.equal(ctx, 'Gộp khi còn thiếu: review, qa, test. Làm nốt nếu làm được; không được thì báo user một dòng phần chưa kiểm.')
+    const ctx = assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat')))
+    assert.match(ctx, /Gộp khi còn thiếu: review, qa, test\./)
   })
 
   test('chỉ có review thì nhắc thiếu qa, test (không nhắc review)', () => {
     const fx = featFixture()
     assert.equal(cli(fx, fx.wt, 'stamp', 'review', write(fx.root, 'r.json', '{"findings":[{"a":1}]}')).status, 0)
-    const ctx = assertNudge(hook(fx, 'bash', bashIn(fx.main, 'git merge feat')))
+    const ctx = assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat')))
     assert.match(ctx, /Gộp khi còn thiếu: qa, test\./)
     assert.doesNotMatch(ctx, /review/)
   })
@@ -171,7 +202,7 @@ describe('bash merge', () => {
     cli(fx, fx.wt, 'stamp', 'review', write(fx.root, 'r.json', '{"findings":[]}'))
     const pid = pidOf(fx)
     write(fx.gates, `qa-${pid}.md`, 'N/A - không có UI\n') // CLI từ chối ghi N/A cho UI nên ghi thẳng để thử hook
-    assert.match(assertNudge(hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))), /Gộp khi còn thiếu: qa, test\./)
+    assert.match(assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))), /Gộp khi còn thiếu: qa, test\./)
     assert.match(cli(fx, fx.wt, 'status').stdout, /qa: không \(N\/A nhưng diff có UI\)/)
   })
 
@@ -186,7 +217,7 @@ describe('bash merge', () => {
     write(fx.main, '.claude/flow.json', JSON.stringify({ uiPattern: '\\.go$' }))
     cli(fx, fx.wt, 'stamp', 'review', write(fx.root, 'r.json', '{"findings":[]}'))
     write(fx.gates, `qa-${pidOf(fx)}.md`, 'N/A\n')
-    assert.match(assertNudge(hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))), /Gộp khi còn thiếu: qa, test\./)
+    assert.match(assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))), /Gộp khi còn thiếu: qa, test\./)
   })
 
   test('merge-base, merge-tree, merge --abort/--continue cho qua', () => {
@@ -198,11 +229,11 @@ describe('bash merge', () => {
 
   test('bắt được merge trong chuỗi && ; , -C, cd, cờ có giá trị', () => {
     const fx = featFixture()
-    assertNudge(hook(fx, 'bash', bashIn(fx.main, 'echo hi && git merge feat')))
-    assertNudge(hook(fx, 'bash', bashIn(fx.main, 'git status; git merge --no-ff feat; echo done')))
-    assertNudge(hook(fx, 'bash', bashIn(fx.main, 'git merge -m "gộp feat" feat')))
-    assertNudge(hook(fx, 'bash', bashIn(fx.root, `git -C "${fx.main.replace(/\\/g, '/')}" merge feat`)))
-    assertNudge(hook(fx, 'bash', bashIn(fx.root, `cd "${fx.main.replace(/\\/g, '/')}" && git merge feat 2>&1`)))
+    assertDeny(hook(fx, 'bash', bashIn(fx.main, 'echo hi && git merge feat')))
+    assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git status; git merge --no-ff feat; echo done')))
+    assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge -m "gộp feat" feat')))
+    assertDeny(hook(fx, 'bash', bashIn(fx.root, `git -C "${fx.main.replace(/\\/g, '/')}" merge feat`)))
+    assertDeny(hook(fx, 'bash', bashIn(fx.root, `cd "${fx.main.replace(/\\/g, '/')}" && git merge feat 2>&1`)))
   })
 
   test('không bắt: nhánh hiện tại không phải main, nhắc trong chuỗi, diff rỗng', () => {
@@ -222,31 +253,31 @@ describe('bash merge', () => {
     assertPass(hook(fx, 'bash', bashIn(fx.main, 'git merge feat')))
     commit(fx.wt, 'feat.go', 'package x\nfunc f() {\n\treturn\n}\n', 'đổi thụt lề')
     assert.notEqual(pidOf(fx), before)
-    assertNudge(hook(fx, 'bash', bashIn(fx.main, 'git merge feat')))
+    assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat')))
   })
 
-  test('git merge nhiều nhánh: thiếu dấu ở bất kỳ nhánh nào cũng bị nhắc; đủ dấu cả hai thì im', () => {
+  test('nhiều nhánh cần kiểm trên một nhánh tích hợp dù từng nhánh đủ dấu', () => {
     const fx = featFixture()
     stampBoth(fx) // feat đủ dấu
     assertPass(hook(fx, 'bash', bashIn(fx.main, 'git merge feat')))
     const wtB = addBranch(fx, 'featB') // featB chưa có dấu
     for (const c of ['git merge feat featB', 'git merge featB feat', 'git merge --no-ff -m "gộp" featB feat']) {
-      assert.match(assertNudge(hook(fx, 'bash', bashIn(fx.main, c))), /Gộp khi còn thiếu: review, qa, test\./)
+      assert.match(assertDeny(hook(fx, 'bash', bashIn(fx.main, c))), /Tích hợp/)
     }
     stampBoth(fx, { cwd: wtB })
-    assertPass(hook(fx, 'bash', bashIn(fx.main, 'git merge feat featB')))
-    assertPass(hook(fx, 'bash', bashIn(fx.main, 'git merge featB feat')))
+    assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat featB')))
+    assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge featB feat')))
   })
 
   test('comment # sau lệnh không che nhánh đích; # nằm giữa tên nhánh không phải comment', () => {
     const fx = featFixture()
-    assertNudge(hook(fx, 'bash', bashIn(fx.main, 'git merge feat # gộp tính năng')))
-    assertNudge(hook(fx, 'bash', bashIn(fx.main, 'git merge feat   #note\n')))
-    assertNudge(hook(fx, 'bash', bashIn(fx.main, 'echo ok # bước 1\ngit merge feat')))
+    assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat # gộp tính năng')))
+    assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat   #note\n')))
+    assertDeny(hook(fx, 'bash', bashIn(fx.main, 'echo ok # bước 1\ngit merge feat')))
     assertPass(hook(fx, 'bash', bashIn(fx.main, '# git merge feat')))
     assertPass(hook(fx, 'bash', bashIn(fx.main, 'echo ok # git merge feat')))
     // nhánh feat#1 không tồn tại ⇒ không so được diff ⇒ không kiểm được ⇒ cho qua (không còn fail closed)
-    assertPass(hook(fx, 'bash', bashIn(fx.main, 'git merge feat#1')))
+    assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat#1')))
   })
 
   test('thân heredoc không phải lệnh; lệnh thật sau/cùng dòng heredoc vẫn bị bắt', () => {
@@ -256,18 +287,18 @@ describe('bash merge', () => {
     assertPass(hook(fx, 'bash', bashIn(fx.main, "cat <<'EOF' | wc -l\ngit merge feat\nEOF\necho xong")))
     assertPass(hook(fx, 'bash', bashIn(fx.main, 'cat <<-END\n\tgit merge feat\n\tEND\n')))
     assertPass(hook(fx, 'bash', bashIn(fx.main, 'cat <<EOF\ngit merge feat\n'))) // heredoc không đóng: hết lệnh
-    assertNudge(hook(fx, 'bash', bashIn(fx.main, 'cat <<EOF\nxin chào\nEOF\ngit merge feat')))
-    assertNudge(hook(fx, 'bash', bashIn(fx.main, 'cat <<EOF && git merge feat\nxin chào\nEOF')))
+    assertDeny(hook(fx, 'bash', bashIn(fx.main, 'cat <<EOF\nxin chào\nEOF\ngit merge feat')))
+    assertDeny(hook(fx, 'bash', bashIn(fx.main, 'cat <<EOF && git merge feat\nxin chào\nEOF')))
   })
 
-  test('lỗi đọc dấu khác ENOENT thì cho qua + ghi log (ENOENT mới là thiếu)', () => {
+  test('lỗi đọc dấu khác ENOENT thì chặn + ghi log (ENOENT mới là thiếu)', () => {
     const fx = featFixture()
     stampBoth(fx)
     const qa = path.join(fx.gates, `qa-${pidOf(fx)}.md`)
     fs.rmSync(qa)
-    assert.match(assertNudge(hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))), /Gộp khi còn thiếu: qa\./) // ENOENT = thiếu
+    assert.match(assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))), /Gộp khi còn thiếu: qa\./) // ENOENT = thiếu
     fs.mkdirSync(qa) // đọc ra EISDIR
-    assertPass(hook(fx, 'bash', bashIn(fx.main, 'git merge feat')))
+    assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat')))
     assert.match(fs.readFileSync(fx.log, 'utf8'), /EISDIR/)
   })
 })
@@ -720,7 +751,7 @@ describe('stamp & status', () => {
     assert.ok(!fs.existsSync(fx.gates) || fs.readdirSync(fx.gates).length === 0)
   })
 
-  test('diff có file UI: báo cáo QA phải có dòng "User duyệt giao diện: có" (AI đã dừng cho user xem và user gật); diff không UI thì không đòi', () => {
+  test('UI thiếu cả bằng chứng tự kiểm lẫn duyệt thật thì dừng; diff không UI thì không đòi', () => {
     const fx = fixture()
     commit(fx.wt, 'Page.vue', '<template/>\n', 'ui')
     const thieu = cli(fx, fx.wt, 'stamp', 'qa', write(fx.root, 'q1.md', 'QA đạt hết\n'))
@@ -1196,11 +1227,11 @@ describe('bash secret scan', () => {
     assert.doesNotMatch(reason, /new\.js:2|old\.js/)
   })
 
-  test('merge thiếu dấu chỉ nhắc; cùng lệnh có commit chứa secret thì secret vẫn bị chặn', () => {
+  test('merge thiếu dấu bị chặn; cùng lệnh có commit chứa secret thì secret vẫn bị chặn', () => {
     const fx = fixture()
     commit(fx.wt, 'feat.go', 'package x\n', 'feat')
     stage(fx.main, 'cfg.js', withSecret)
-    assert.match(assertNudge(sh(fx, fx.main, 'git merge feat')), /Gộp khi còn thiếu/)
+    assert.match(assertDeny(sh(fx, fx.main, 'git merge feat')), /Gộp khi còn thiếu/)
     assert.match(assertDeny(sh(fx, fx.main, 'git merge feat && git commit -m x')), /cfg\.js:2 — github/)
   })
 
@@ -1305,7 +1336,7 @@ describe('stamp test (dấu test xanh)', () => {
   test('merge: thiếu dấu test chỉ bị nhắc "test"; có dấu test thì im', () => {
     const fx = featFx()
     stampBoth(fx, { test: false })
-    const ctx = assertNudge(hook(fx, 'bash', bashIn(fx.main, 'git merge feat')))
+    const ctx = assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat')))
     assert.match(ctx, /Gộp khi còn thiếu: test\./)
     assert.doesNotMatch(ctx, /review|qa/)
     assert.equal(stampTest(fx, 'node', '-e', '0').status, 0)
@@ -1314,7 +1345,7 @@ describe('stamp test (dấu test xanh)', () => {
 
   test('thiếu cả ba dấu: nhắc review, qa, test', () => {
     const fx = featFx()
-    assert.match(assertNudge(hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))), /Gộp khi còn thiếu: review, qa, test\./)
+    assert.match(assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))), /Gộp khi còn thiếu: review, qa, test\./)
   })
 
   test('dấu test của diff cũ không còn hiệu lực sau khi diff đổi (patch-id đổi)', () => {
@@ -1322,13 +1353,13 @@ describe('stamp test (dấu test xanh)', () => {
     stampBoth(fx)
     assertPass(hook(fx, 'bash', bashIn(fx.main, 'git merge feat')))
     commit(fx.wt, 'feat2.go', 'package y\n', 'feat2')
-    assert.match(assertNudge(hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))), /Gộp khi còn thiếu: review, qa, test\./)
+    assert.match(assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))), /Gộp khi còn thiếu: review, qa, test\./)
   })
 
   test('flow.json {"tests":"none"} ⇒ merge không nhắc test; vẫn nhắc review + qa', () => {
     const fx = featFx()
     write(fx.main, '.claude/flow.json', JSON.stringify({ tests: 'none' }))
-    assert.match(assertNudge(hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))), /Gộp khi còn thiếu: review, qa\./)
+    assert.match(assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))), /Gộp khi còn thiếu: review, qa\./)
     stampBoth(fx, { test: false })
     assertPass(hook(fx, 'bash', bashIn(fx.main, 'git merge feat')))
   })
@@ -1337,9 +1368,9 @@ describe('stamp test (dấu test xanh)', () => {
     const fx = featFx()
     stampBoth(fx, { test: false })
     write(fx.main, '.claude/flow.json', '{không json')
-    assert.match(assertNudge(hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))), /Gộp khi còn thiếu: test\./)
+    assert.match(assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))), /Gộp khi còn thiếu: test\./)
     write(fx.main, '.claude/flow.json', JSON.stringify({ tests: 'all' }))
-    assert.match(assertNudge(hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))), /Gộp khi còn thiếu: test\./)
+    assert.match(assertDeny(hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))), /Gộp khi còn thiếu: test\./)
   })
 
   test('stop nudge tính cả test: thiếu test thì nhắc kèm lệnh mẫu; đủ ba dấu thì thôi', () => {
@@ -1411,7 +1442,7 @@ describe('stamp test (dấu test xanh)', () => {
     const fx2 = fixture()
     commit(fx2.wt, 'src/app.ts', 'export {}\n', 'code')
     stampBoth(fx2, { test: false })
-    assert.match(assertNudge(merge(fx2)), /Gộp khi còn thiếu: test\./)
+    assert.match(assertDeny(merge(fx2)), /Gộp khi còn thiếu: test\./)
   })
 
   test('tài liệu: .md .mdx .txt (không phân biệt hoa thường) và mọi file dưới docs/; diff chỉ tài liệu vẫn nhắc review + qa', () => {
@@ -1421,7 +1452,7 @@ describe('stamp test (dấu test xanh)', () => {
     commit(fx.wt, 'notes/todo.txt', 'c\n', 'c')
     commit(fx.wt, 'docs/diagram.png', 'png\n', 'd')
     commit(fx.wt, 'docs/api/schema.json', '{}\n', 'e')
-    assert.match(assertNudge(merge(fx)), /Gộp khi còn thiếu: review, qa\./) // không có "test"
+    assert.match(assertDeny(merge(fx)), /Gộp khi còn thiếu: review, qa\./) // không có "test"
     stampBoth(fx, { test: false })
     assertPass(merge(fx))
   })
@@ -1431,15 +1462,15 @@ describe('stamp test (dấu test xanh)', () => {
     commit(fx.wt, 'README.md', '# doc\n', 'docs')
     commit(fx.wt, 'src/app.ts', 'export {}\n', 'code')
     stampBoth(fx, { test: false })
-    assert.match(assertNudge(merge(fx)), /Gộp khi còn thiếu: test\./)
+    assert.match(assertDeny(merge(fx)), /Gộp khi còn thiếu: test\./)
     const fx2 = fixture()
     commit(fx2.wt, 'src/docs/Viewer.ts', 'export {}\n', 'x')
     stampBoth(fx2, { test: false })
-    assert.match(assertNudge(merge(fx2)), /Gộp khi còn thiếu: test\./)
+    assert.match(assertDeny(merge(fx2)), /Gộp khi còn thiếu: test\./)
     const fx3 = fixture()
     commit(fx3.wt, 'notes.md.ts', 'export {}\n', 'x')
     stampBoth(fx3, { test: false })
-    assert.match(assertNudge(merge(fx3)), /Gộp khi còn thiếu: test\./)
+    assert.match(assertDeny(merge(fx3)), /Gộp khi còn thiếu: test\./)
   })
 
   test('đổi tên file code thành tài liệu vẫn tính là đổi code (cả hai đầu đường dẫn)', () => {
@@ -1450,7 +1481,7 @@ describe('stamp test (dấu test xanh)', () => {
     git(fx.wt, 'mv', 'src/old.ts', 'docs/old.md')
     git(fx.wt, 'commit', '-m', 'đổi tên')
     stampBoth(fx, { test: false })
-    assert.match(assertNudge(merge(fx)), /Gộp khi còn thiếu: test\./)
+    assert.match(assertDeny(merge(fx)), /Gộp khi còn thiếu: test\./)
   })
 
   test('diff chỉ tài liệu: stop nudge không đòi test; status ghi lý do không đòi', () => {
@@ -2720,7 +2751,7 @@ describe('đợt 3: dấu QA đòi MỖI mã quyền P-nn của SPEC đang mở 
     assert.match(cli(fx, fx.wt, 'status').stdout, /qa: không \(thiếu dòng "P-nn: đỏ khi tắt: có — <file test>" cho P-02, P-03\)/)
     const sha = git(fx.wt, 'rev-parse', 'HEAD').trim()
     for (const target of ['feat', sha]) {
-      assert.equal(assertNudge(merge(fx, target)), 'Gộp khi còn thiếu: qa. Làm nốt nếu làm được; không được thì báo user một dòng phần chưa kiểm.', target)
+      assert.match(assertDeny(merge(fx, target)), /Gộp khi còn thiếu: qa\./, target)
     }
     putQa(fx, pid, P(1), P(2), P(3))
     assert.match(cli(fx, fx.wt, 'status').stdout, /qa: có/)
@@ -2803,7 +2834,7 @@ describe('đợt 3: dấu QA đòi MỖI mã quyền P-nn của SPEC đang mở 
       putQa(fx, pid, P(1), P(2), P(3))
       assertPass(merge(fx))
       breakSpec(fx, how)
-      assert.match(assertNudge(merge(fx)), /Gộp khi còn thiếu: qa\./, how)
+      assert.match(assertDeny(merge(fx)), /Gộp khi còn thiếu: qa\./, how)
       assert.match(cli(fx, fx.wt, 'status').stdout, /qa: không \(không đọc được SPEC để kiểm mã quyền/)
       const stop = assertBlock(hook(fx, 'stop', stopIn(fx.wt)))
       assert.match(stop, /thiếu: qa/)

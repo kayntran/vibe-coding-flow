@@ -1,6 +1,6 @@
 ---
 name: flow-status
-description: Báo tình hình dự án từ bằng chứng thật (nhánh, worktree, sổ tiến độ, bước tiếp) và kit làm được gì. Dùng khi "đang tới đâu", "còn gì dở", "kit làm được gì". KHÔNG dùng để giải thích code/lỗi (flow-explain), xem lỗi bản thật (flow-publish), khám sức khoẻ (flow-maintain).
+description: Báo tình hình dự án từ bằng chứng thật và kit làm được gì. Dùng khi "đang tới đâu", "còn gì dở", "kit làm được gì". KHÔNG dùng giải thích code.
 ---
 
 # Tình hình dự án
@@ -21,7 +21,7 @@ git log --oneline -5
 Rồi đọc:
 - Sổ tiến độ: `docs/specs/*/progress.md` có `Trạng thái: đang làm`, lấy `Bước tiếp theo`.
 - Plan dở: đếm `- [ ]` và `- [x]` trong `docs/specs/*/PLAN.md` (`rg -c`).
-- `docs/ROADMAP.md` nếu có; quyết định liên quan qua `mcp__so-chot__tim_chot`.
+- `docs/ROADMAP.md` nếu có; quyết định liên quan qua `mcp__so-chot__tim_chot`; kiểm tra tình trạng sử dụng/lỗi thời của sổ chốt bằng `node ~/.claude/hooks/lib/so-chot.mjs kiem-tra <repo>`.
 - `.claude/release.json` nếu có: bản đang chạy, mốc nhắc xem lỗi.
 
 **Quét lỗi thì nói rõ** lệnh nào lỗi và phần nào vì thế chưa biết. Không trình bày kết quả dở như đã quét đủ.
@@ -34,7 +34,7 @@ Ngắn, bỏ mục rỗng:
 2. **Đang làm:** từng việc dở, `X/Y bước`, bước tiếp theo.
 3. **Bản đang chạy thật:** chỉ nói khi có bằng chứng.
 4. **Nên làm tiếp:** tối đa 3 việc, mỗi việc một lý do. Ưu tiên mục tiêu user vừa nói, rồi việc chặn phát hành, rồi rủi ro đã thấy.
-5. **Cảnh báo:** chưa fetch nên có thể thiếu việc trên GitHub, worktree cũ, lệnh quét lỗi.
+5. **Cảnh báo:** chưa fetch nên có thể thiếu việc trên GitHub, worktree cũ, điều lỗi thời trong sổ chốt (từ `so-chot.mjs kiem-tra`), lệnh quét lỗi.
 
 **User vừa quay lại sau `flow-away`** (sổ có mục `## Vắng mặt` hoặc `notes/bao-cao-sang.md`): mở bằng "Có N việc chờ bạn quyết", rồi theo
 đúng 5 mục của báo cáo sáng trong skill đó; điều ⚠️ trong sổ chốt kể kèm "đổi lại thì tốn gì".

@@ -1,6 +1,6 @@
 ---
 name: flow-devin
-description: Chạy thử app trên máy ảo Devin (Windows/Ubuntu/macOS) thay máy user. Dùng khi cần mở app, Playwright, thử trên máy sạch hay Mac, hoặc "test trên máy ảo", "dùng Devin". KHÔNG dùng cho lint/typecheck/unit test hay việc cần GPU, mic/loa thật.
+description: Chạy thử app trên máy ảo Devin. Dùng khi mở app, Playwright, thử trên Mac/máy sạch, "dùng Devin". KHÔNG dùng cho unit test hay cần GPU, mic/loa.
 user-invocable: false
 ---
 

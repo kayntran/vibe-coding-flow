@@ -153,7 +153,7 @@ Trước khi đóng buổi, lấy 10 quyết định dưới đây (bỏ cái kh
 
 ## Ranh giới tự quyết
 
-**Bốn việc kit luôn hỏi: tiêu tiền thật, xoá dữ liệu, gửi gì ra ngoài cho khách, đưa app lên mạng (gồm gộp bản). Cố định, không ai tắt được, không nằm trong đáp án UT8.** UT8 chỉ hỏi việc muốn AI hỏi **thêm** (chọn nhiều: đổi giá hoặc khuyến mãi · đổi chữ hiện cho khách · thêm tính năng ngoài phạm vi; việc khác gõ ô tự gõ); bỏ trống hoặc "Chưa biết" = không thêm, khuyên dùng. Bản ghi: "bốn cổng luôn hỏi + việc chọn ở UT8; còn lại AI tự suy". Dùng chung mọi skill đọc bản. Sau khi bản đã duyệt, AI **không hỏi câu business** [kis5]: chỉ dừng ở bốn cổng và việc đã chọn thêm ở UT8, ngay lúc hành động thật.
+**Bốn việc kit luôn hỏi: tiêu tiền thật, xoá dữ liệu, gửi gì ra ngoài cho khách, đưa app lên mạng. Cố định, không ai tắt được, không nằm trong đáp án UT8.** UT8 chỉ hỏi việc muốn AI hỏi **thêm** (chọn nhiều: đổi giá hoặc khuyến mãi · đổi chữ hiện cho khách · thêm tính năng ngoài phạm vi; việc khác gõ ô tự gõ); bỏ trống hoặc "Chưa biết" = không thêm, khuyên dùng. Bản ghi: "bốn cổng luôn hỏi + việc chọn ở UT8; còn lại AI tự suy". Dùng chung mọi skill đọc bản. Sau khi bản đã duyệt, AI **không hỏi câu business** [kis5] và **không hỏi duyệt UX, SPEC, plan, demo, QA thường**: chỉ hỏi gộp ở bốn cổng, việc đã chọn thêm ở UT8, hoặc khi quyết định nghiệp vụ/rủi ro chưa rõ hay cần đổi/cắt yêu cầu.
 
 | Loại việc | AI tự suy? | Cách |
 |---|---|---|

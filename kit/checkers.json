@@ -294,15 +294,25 @@
     {
       "id": "ui-token",
       "stack": ["web", "wails", "extension"],
-      "title": "Giao diện: token, con trỏ bàn tay, ô chọn của app (chỉ nhắc)",
+      "title": "Giao diện: token, con trỏ bàn tay, ô chọn của app",
       "cmd": ["ast-grep", "sg"],
       "identify": "ast-grep",
       "args": ["scan", "--config", "{kit}/rules/ui/sgconfig.yml", "."],
-      "required": false,
+      "plan": "ui-token",
+      "required": true,
       "timeoutMs": 120000,
       "install": "npm i -g @ast-grep/cli",
       "docs": "https://ast-grep.github.io/guide/quick-start.html#installation",
-      "hint": "Đổi giá trị gõ cứng sang token của dự án (biến CSS / lớp theo theme); thiếu token thì thêm token rồi dùng (flow-ui-design/references/defaults.md). cursor-default ở chỗ bấm được ⇒ cursor-pointer; <select>/NativeSelect ⇒ ô chọn của app (shadcn Select)."
+      "hint": "Đổi giá trị gõ cứng sang token của dự án (biến CSS / lớp theo theme); thiếu token thì thêm token rồi dùng (flow-ui-design/references/tokens.md). cursor-default ở chỗ bấm được ⇒ cursor-pointer; <select>/NativeSelect ⇒ Select của app; dùng đúng titlebar và nút cửa sổ của app."
+    },
+    {
+      "id": "ui-token-source",
+      "stack": ["web", "wails", "extension"],
+      "title": "Giao diện: nguồn design token và CSS mới không cứng màu",
+      "internal": "ui-token-source",
+      "required": true,
+      "quietSkip": true,
+      "hint": "Tạo nguồn token 3 tầng (vd src/shared/ui/tokens.css hoặc frontend/src/shared/ui/tokens.css, xem flow-ui-design/references/tokens.md) rồi dùng var(--...) thay mã màu #hex/rgb()/hsl()/oklch() gõ cứng trong CSS."
     },
     {
       "id": "spec-codes",

@@ -1,6 +1,6 @@
 ---
 name: flow-publish
-description: Một bước phát hành hoặc xem lỗi bản thật — nơi chạy, quét bảo mật, đưa bản lên, thử nhanh. Dùng khi chỉ cần riêng bước đó, "app có lỗi không", "xem lỗi bản thật". KHÔNG dùng cho cả quy trình lên mạng (flow-release), quay bản cũ (flow-rollback), sao lưu (flow-backup), chạy thử trước gộp (flow-qa).
+description: Một bước phát hành hoặc xem lỗi bản thật. Dùng khi chạy bước lẻ, "lỗi bản thật", "app có lỗi không". KHÔNG dùng cho cả quy trình phát hành hay QA.
 ---
 
 # Phát hành

@@ -1,0 +1,279 @@
+/* Design tokens 3 tầng — 8 nhóm — sáng/tối — rộng rãi/dày đặc (flow-ui-design/references/tokens.md).
+   Màn hình chỉ dùng tầng 2 (--color-*, --text-*, --space-*, --radius-*, --elevation-*, --motion-*) và tầng 3 (--button-*, --control-*);
+   không dùng trực tiếp tầng 1 hay gõ mã màu/cỡ rời. Đổi gu chỉ sửa ở đây. */
+
+:root {
+  /* ===== Tầng 1: Primitive (gốc) — chỉ tầng 2 trỏ vào ===== */
+  --gray-50: #f9fafb;
+  --gray-100: #f3f4f6;
+  --gray-200: #e5e7eb;
+  --gray-300: #d1d5db;
+  --gray-400: #9ca3af;
+  --gray-500: #6b7280;
+  --gray-600: #4b5563;
+  --gray-700: #374151;
+  --gray-800: #1f2937;
+  --gray-900: #111827;
+  --gray-950: #0b0f17;
+
+  --accent-50: #eff6ff;
+  --accent-100: #dbeafe;
+  --accent-200: #bfdbfe;
+  --accent-300: #93c5fd;
+  --accent-400: #60a5fa;
+  --accent-500: #3b82f6;
+  --accent-600: #2563eb;
+  --accent-700: #1d4ed8;
+  --accent-800: #1e40af;
+  --accent-900: #1e3a8a;
+  --accent-950: #172554;
+
+  --green-50: #f0fdf4;
+  --green-600: #16a34a;
+  --green-400: #4ade80;
+  --amber-50: #fffbeb;
+  --amber-600: #d97706;
+  --amber-400: #fbbf24;
+  --red-50: #fef2f2;
+  --red-600: #dc2626;
+  --red-400: #f87171;
+  --blue-50: #eff6ff;
+  --blue-600: #2563eb;
+  --blue-400: #60a5fa;
+  --white: #ffffff;
+
+  --font-sans-base: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Be Vietnam Pro', sans-serif;
+  --font-mono-base: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+  --font-size-12: 0.75rem;
+  --font-size-14: 0.875rem;
+  --font-size-16: 1rem;
+  --font-size-18: 1.125rem;
+  --font-size-20: 1.25rem;
+  --font-size-24: 1.5rem;
+  --font-size-30: 1.875rem;
+  --font-size-36: 2.25rem;
+  --font-weight-400: 400;
+  --font-weight-500: 500;
+  --font-weight-600: 600;
+  --font-weight-700: 700;
+  --line-tight: 1.2;
+  --line-snug: 1.4;
+  --line-normal: 1.5;
+
+  --space-0: 0;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  --radius-0: 0;
+  --radius-1: 0.25rem;
+  --radius-2: 0.5rem;
+  --radius-3: 0.75rem;
+  --radius-4: 1rem;
+  --radius-full: 9999px;
+
+  --shadow-1: 0 1px 3px 0 rgb(17 24 39 / 0.08), 0 1px 2px -1px rgb(17 24 39 / 0.06);
+  --shadow-2: 0 10px 25px -5px rgb(17 24 39 / 0.14), 0 4px 10px -4px rgb(17 24 39 / 0.08);
+
+  --opacity-0: 0;
+  --opacity-8: 0.08;
+  --opacity-16: 0.16;
+  --opacity-40: 0.4;
+  --opacity-64: 0.64;
+  --blur-4: 4px;
+  --blur-8: 8px;
+  --blur-16: 16px;
+
+  --duration-100: 100ms;
+  --duration-150: 150ms;
+  --duration-250: 250ms;
+  --duration-400: 400ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+
+  --screen-390: 390px;
+  --screen-768: 768px;
+  --screen-1024: 1024px;
+  --screen-1280: 1280px;
+
+  /* ===== Tầng 2: Semantic (vai trò) ===== */
+  color-scheme: light;
+  --color-bg: var(--white);
+  --color-bg-subtle: var(--gray-50);
+  --color-surface: var(--white);
+  --color-surface-raised: var(--gray-50);
+  --color-text: var(--gray-900);
+  --color-text-muted: var(--gray-600);
+  --color-text-on-accent: var(--white);
+  --color-border: var(--gray-200);
+  --color-border-strong: var(--gray-300);
+  --color-accent: var(--accent-600);
+  --color-accent-hover: var(--accent-700);
+  --color-accent-active: var(--accent-800);
+  --color-accent-subtle: var(--accent-50);
+  --color-success: var(--green-600);
+  --color-success-subtle: var(--green-50);
+  --color-warning: var(--amber-600);
+  --color-warning-subtle: var(--amber-50);
+  --color-danger: var(--red-600);
+  --color-danger-subtle: var(--red-50);
+  --color-info: var(--blue-600);
+  --color-info-subtle: var(--blue-50);
+  --color-overlay: rgb(17 24 39 / var(--opacity-40));
+  --color-focus-ring: var(--accent-700);
+
+  --font-ui: var(--font-sans-base);
+  --font-code: var(--font-mono-base);
+  --text-body: var(--font-size-16);
+  --text-small: var(--font-size-14);
+  --text-caption: var(--font-size-12);
+  --text-label: var(--font-size-14);
+  --heading-1: var(--font-size-30);
+  --heading-2: var(--font-size-24);
+  --heading-3: var(--font-size-18);
+
+  --space-inline: var(--space-2);
+  --space-stack: var(--space-4);
+  --space-section: var(--space-8);
+  --control-height-sm: 2rem;
+  --control-height-md: 2.5rem;
+  --control-height-lg: 2.75rem;
+  --icon-size-sm: 1rem;
+  --icon-size-md: 1.25rem;
+  --touch-min: 2.75rem;
+  --content-max-width: 70rem;
+
+  --radius-control: var(--radius-2);
+  --radius-card: var(--radius-3);
+  --radius-dialog: var(--radius-3);
+  --radius-pill: var(--radius-full);
+
+  --elevation-raised: var(--shadow-1);
+  --elevation-overlay: var(--shadow-2);
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-dropdown: 20;
+  --z-overlay: 30;
+  --z-dialog: 40;
+  --z-toast: 50;
+
+  --opacity-disabled: var(--opacity-40);
+  --overlay-backdrop: var(--color-overlay);
+  --hover-tint: var(--opacity-8);
+  --blur-overlay: var(--blur-8);
+
+  --motion-fast: var(--duration-150);
+  --motion-normal: var(--duration-250);
+  --motion-slow: var(--duration-400);
+
+  --bp-mobile: var(--screen-390);
+  --bp-tablet: var(--screen-768);
+  --bp-desktop: var(--screen-1280);
+
+  /* ===== Tầng 3: Component & trạng thái tương tác ===== */
+  --button-primary-bg: var(--color-accent);
+  --button-primary-bg-hover: var(--color-accent-hover);
+  --button-primary-bg-active: var(--color-accent-active);
+  --button-primary-text: var(--color-text-on-accent);
+  --button-primary-border: var(--color-accent);
+
+  --button-secondary-bg: var(--color-surface);
+  --button-secondary-bg-hover: var(--color-bg-subtle);
+  --button-secondary-bg-active: var(--color-border);
+  --button-secondary-text: var(--color-text);
+  --button-secondary-border: var(--color-border-strong);
+
+  --button-disabled-bg: var(--color-bg-subtle);
+  --button-disabled-text: var(--color-text-muted);
+
+  --control-bg: var(--color-surface);
+  --control-text: var(--color-text);
+  --control-border: var(--color-border-strong);
+  --control-border-hover: var(--color-text-muted);
+  --control-border-invalid: var(--color-danger);
+  --control-bg-selected: var(--color-accent-subtle);
+  --control-text-selected: var(--color-accent);
+  --control-border-selected: var(--color-accent);
+}
+
+.dark,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: var(--gray-950);
+  --color-bg-subtle: var(--gray-900);
+  --color-surface: var(--gray-900);
+  --color-surface-raised: var(--gray-800);
+  --color-text: var(--gray-50);
+  --color-text-muted: var(--gray-400);
+  --color-text-on-accent: var(--gray-950);
+  --color-border: var(--gray-800);
+  --color-border-strong: var(--gray-700);
+  --color-accent: var(--accent-400);
+  --color-accent-hover: var(--accent-300);
+  --color-accent-active: var(--accent-200);
+  --color-accent-subtle: rgb(59 130 246 / var(--opacity-16));
+  --color-success: var(--green-400);
+  --color-success-subtle: rgb(74 222 128 / var(--opacity-16));
+  --color-warning: var(--amber-400);
+  --color-warning-subtle: rgb(251 191 36 / var(--opacity-16));
+  --color-danger: var(--red-400);
+  --color-danger-subtle: rgb(248 113 113 / var(--opacity-16));
+  --color-info: var(--blue-400);
+  --color-info-subtle: rgb(96 165 250 / var(--opacity-16));
+  --color-overlay: rgb(11 15 23 / var(--opacity-64));
+  --color-focus-ring: var(--accent-300);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --color-bg: var(--gray-950);
+    --color-bg-subtle: var(--gray-900);
+    --color-surface: var(--gray-900);
+    --color-surface-raised: var(--gray-800);
+    --color-text: var(--gray-50);
+    --color-text-muted: var(--gray-400);
+    --color-text-on-accent: var(--gray-950);
+    --color-border: var(--gray-800);
+    --color-border-strong: var(--gray-700);
+    --color-accent: var(--accent-400);
+    --color-accent-hover: var(--accent-300);
+    --color-accent-active: var(--accent-200);
+    --color-accent-subtle: rgb(59 130 246 / var(--opacity-16));
+    --color-success: var(--green-400);
+    --color-success-subtle: rgb(74 222 128 / var(--opacity-16));
+    --color-warning: var(--amber-400);
+    --color-warning-subtle: rgb(251 191 36 / var(--opacity-16));
+    --color-danger: var(--red-400);
+    --color-danger-subtle: rgb(248 113 113 / var(--opacity-16));
+    --color-info: var(--blue-400);
+    --color-info-subtle: rgb(96 165 250 / var(--opacity-16));
+    --color-overlay: rgb(11 15 23 / var(--opacity-64));
+    --color-focus-ring: var(--accent-300);
+  }
+}
+
+[data-density='compact'] {
+  --space-inline: var(--space-1);
+  --space-stack: var(--space-3);
+  --space-section: var(--space-6);
+  --control-height-sm: 1.75rem;
+  --control-height-md: 2rem;
+  --control-height-lg: 2.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-normal: 0ms;
+    --motion-slow: 0ms;
+  }
+}

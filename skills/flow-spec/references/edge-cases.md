@@ -1,5 +1,7 @@
 # Dò trường hợp hiếm
 
+Chỉ chạy cho **Critical** (tiền, quyền, dữ liệu nhạy cảm/khó đảo ngược, kiến trúc lớn). Việc Fast và Standard bỏ qua (chỉ xử lý biên hiển nhiên ngay trong task).
+
 ## Các chiều
 
 Đánh dấu chiều nào liên quan tới tính năng; bỏ chiều nào thì ghi giả định ứng với nó. Giả định có thể sai trong đời tính năng

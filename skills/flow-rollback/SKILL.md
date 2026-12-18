@@ -1,6 +1,6 @@
 ---
 name: flow-rollback
-description: Đưa app đang chạy thật về bản trước rồi thử nhanh lại. Dùng khi "quay lại bản trước", "bản mới lỗi, trả về bản cũ". KHÔNG tự chạy khi user chưa bảo; KHÔNG dùng cho hoàn tác code chưa phát hành (luu.mjs) hay xem lỗi (flow-publish).
+description: Đưa app đang chạy thật về bản trước và thử nhanh lại. Dùng khi "quay lại bản trước", "trả về bản cũ". KHÔNG tự chạy nếu user chưa bảo.
 ---
 
 # Quay lại bản trước

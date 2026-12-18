@@ -24,7 +24,7 @@ TQ Tổng quan · KH Khách hàng · VD Vấn đề · GT Giá trị · DT Đố
 | TQ3 ⭐ | Ai đứng tên làm chủ app? | Tên chủ trong điều khoản/chính sách/hoá đơn, cách nhận tiền, quyền sở hữu tài khoản dịch vụ. Đào sâu: có đối tác chia không (TQ6) | Cá nhân · Hộ kinh doanh hoặc công ty · Chưa có | Cá nhân, một mình `(giả định)` | $ | ST |
 | TQ4 | Đang ở đâu: mới có ý tưởng, đã có bản thử, hay đã có khách? | Có dữ liệu cũ cần mang sang không; mức tin của các câu sau | Mới có ý tưởng · Đã có bản thử · Đã có khách hoặc làm lại app cũ | Mới có ý tưởng | mặc định | ST |
 | TQ5 | Bạn muốn app đưa bạn tới đâu? | Mức đầu tư vào độ chắc, mức chấp nhận làm tạm | Chỉ để dùng · Thu nhập phụ hoặc nghề chính · Học hoặc làm mẫu | Hồ sơ R ⇒ chỉ để dùng; C ⇒ thu nhập phụ | mặc định | ST |
-| TQ6 | Nếu có người khác cũng quyết (đối tác, sếp, khách đặt hàng), ai chốt cuối? | Ai duyệt SPEC/giao diện, ai nhận báo cáo | Chỉ mình tôi · Tôi và đối tác · Người khác (tên) | Chỉ tôi | mặc định · hỏi nếu TQ3 có đối tác | ST |
+| TQ6 | Nếu có người khác cũng quyết (đối tác, sếp, khách đặt hàng), ai chốt cuối? | Ai chốt nghiệp vụ/rủi ro, ai nhận báo cáo | Chỉ mình tôi · Tôi và đối tác · Người khác (tên) | Chỉ tôi | mặc định · hỏi nếu TQ3 có đối tác | ST |
 | TQ7 | Mỗi tuần bạn dành được bao nhiêu giờ cho app, trong bao lâu? | Cắt phạm vi cho vừa sức, thứ tự việc | Dưới 5 giờ · 5–20 giờ · Toàn thời gian | 5–10 giờ/tuần `(giả định)` | mặc định | ST |
 | TQ8 | Vì sao là lúc này? | Độ gấp, thứ tự ưu tiên. Đào sâu: có chuyện gì thúc bạn bắt đầu | (tả) | Bỏ trống | mặc định | TD |
 | TQ9 ⭐ | App có đụng tới sức khoẻ, tiền của người khác, trẻ em, giáo dục, tuyển dụng hay ngành cần giấy phép không? | **Cờ ngành nhạy cảm**: có hoặc "Chưa biết" (= không chắc) ⇒ hỏi PL12 SỚM, vì có thể đổi cả hướng đi | Không · Có (ghi nhóm ở ô tự gõ) | Chưa biết ⇒ coi là không chắc ⇒ hỏi lại ở PL12 | R | ST |
@@ -74,7 +74,7 @@ AI **tra sẵn trước** (agent `researcher`), user chỉ xác nhận hoặc s�
 
 | # | Câu hỏi | Quyết định trong app | Đáp án điển hình | Mặc định | Hỏi khi | Kiểu |
 |---|---|---|---|---|---|---|
-| DT1 ⭐ | Khách đang dùng thay thế bằng những gì (kể cả Excel, Zalo)? AI đã liệt kê 2–4 mục, bạn gật hoặc sửa | Ứng dụng tham khảo (`flow-ux` 5b), điểm khác, nhập dữ liệu cũ | Đúng như danh sách · Thiếu thứ khác · Có thứ sai | AI tra, ghi ngày | C | ST |
+| DT1 ⭐ | Khách đang dùng thay thế bằng những gì (kể cả Excel, Zalo)? AI đã liệt kê 2–4 mục, bạn gật hoặc sửa | Đối chiếu điểm khác và nhập dữ liệu cũ (không gom tính năng tham khảo) | Đúng như danh sách · Thiếu thứ khác · Có thứ sai | AI tra, ghi ngày | C | ST |
 | DT2 | Đối thủ gần nhất thu bao nhiêu? (AI tra, bạn xác nhận) | Khung giá TG3. Đào sâu: có gói miễn phí không. App thu tiền dịch vụ (cọc, đặt chỗ) thì AI tra mức cọc và chính sách của các nơi cùng ngành, không tra giá app | Đúng như AI tra · Có chỗ sai | AI tra, ghi ngày | $ | ST |
 | DT3 | Tính năng nào ai cũng có mà bạn bắt buộc phải có (không có khách bỏ)? | Phần "phải có" trong bản đầu | Đăng nhập Google · Xuất Excel · App điện thoại | AI đoán từ DT1 | C | QĐ |
 | DT4 | Họ dở ở đâu mà bạn muốn làm hơn? | Điểm nhấn khác biệt | (tả) | Lấy từ VD8 | mặc định | TD |
@@ -205,7 +205,7 @@ Hỏi **sự việc** ("có lưu CCCD không?"), không hỏi "bạn tuân thủ
 | TH3 ⭐ | Giọng nói của app, chọn 2? | Chữ giao diện, email, câu báo lỗi | (chọn nhiều) Thân thiện · Chuyên nghiệp · Vui, trẻ trung · Nghiêm túc | Thân thiện + rõ ràng | C | QĐ |
 | TH4 ⭐ | App xưng và gọi người dùng thế nào? | Toàn bộ chữ giao diện, email, thông báo ("tôi – bạn" hoặc tiếng Anh we – you thì gõ ô tự gõ) | "Mình – bạn" · "Em – anh/chị" · "Chúng tôi – quý khách" | "Mình – bạn" cho khách trẻ, "chúng tôi – quý khách" cho doanh nghiệp `(AI đoán theo KH1)` | N | QĐ |
 | TH5 | Người dùng được gọi là gì (khách, thành viên, học viên, người bán…)? | Tên bảng, nhãn UI, **từ điển**. Đào sâu: từ nào KHÔNG dùng | (tả) | Từ khách đang quen (VD2) | C | TD |
-| TH6 | Đã có logo, màu hoặc thương hiệu nào làm mẫu chưa? | Bộ giá trị giao diện (`flow-ui-demo`). Đào sâu: cảm giác app mô tả bằng 3 từ | Có bộ · Chỉ logo · Chưa có | Chưa; 5 bản demo giúp chọn | mặc định | ST |
+| TH6 | Đã có logo, màu hoặc thương hiệu nào làm mẫu chưa? | Bộ giá trị giao diện (`flow-ui-demo`). Đào sâu: cảm giác app mô tả bằng 3 từ | Có bộ · Chỉ logo · Chưa có | Chưa; 3 bản nhận diện mới giúp chọn | mặc định | ST |
 | TH7 ⭐ ⇄ ban-mau-van-hanh | Ngôn ngữ app: Việt, Anh, hay cả hai? | Tệp dịch, chữ không viết cứng trong code | Việt · Anh · Cả hai | Việt, nhưng chữ để trong tệp dịch từ đầu (kit) | N | QĐ |
 | TH8 ⇄ ban-mau-van-hanh | Định dạng tiền, ngày, số: chỉ đồng Việt Nam hay nhiều loại tiền? | Tiền lưu số nguyên, báo cáo theo giờ doanh nghiệp. Đào sâu: giờ theo máy người xem hay theo doanh nghiệp | VND · Nhiều loại tiền | VND, dd/mm/yyyy, giờ theo máy người xem (kit) | $ | QĐ |
 | TH9 | Email gửi đi mang tên gì (tên hiển thị, chữ ký)? | Email giao dịch | (tả) | "Tên app <no-reply@tên miền>" | cờ gui-thu | TD |

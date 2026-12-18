@@ -1,13 +1,12 @@
 ---
 name: flow-new-app
-description: Tạo app mới từ số 0 (webapp, webapp có trang công khai, app máy tính Wails, extension trình duyệt) qua flow-business, flow-stack rồi dựng từ mẫu an toàn. Dùng khi "làm cho tôi một app…" mà chưa có thư mục dự án. KHÔNG dùng cho dự án đã có (flow-feature); app điện thoại chưa có mẫu.
+description: Tạo app mới từ số 0 (webapp, web công khai Google/Zalo, Wails, extension). Dùng khi tạo app chưa có thư mục. KHÔNG dùng cho dự án đã có.
 ---
 
 # Flow — app mới từ số 0
 
-Kết thúc skill = user mở được app, thấy màn đầu trống (tên app + một câu mời, không dữ liệu giả), `flow check` xanh. Sau đó đi theo `flow-feature`,
-bắt đầu bằng hiểu người dùng (`flow-ux`) rồi 5 bản demo (`flow-ui-demo`) ngay trong app này. Tính năng đầu tiên có DESIGN.md
-(`flow-system-design`): xếp hạng quy mô, phí tháng ước tính, các chỗ chống spam từ ngày đầu.
+Kết thúc skill = user mở được app, thấy màn đầu trống (tên app + một câu mời, không dữ liệu giả), `flow check` xanh. Sau đó đi theo `flow-feature`:
+tính năng đầu dùng `flow-ux` tối giản (một luồng chính) rồi dựng **3 bản nhận diện mới** (`flow-ui-demo`, hoặc **1 bản trực tiếp** nếu đã có chuẩn sẵn; user yêu cầu số khác thì theo). Phần thiết kế hệ thống (`flow-system-design`) làm sâu khi app mới có dữ liệu/tiền/quyền (Critical) hoặc làm gọn phần cốt lõi (Standard khi hữu ích).
 
 ## 1. Hai buổi hỏi trước khi tạo (thay cho 3 câu hỏi gọn)
 Chưa có thư mục app nên cả hai buổi ghi nháp ở `<thư mục cha>/.flow-nhap/<tên-app>/` (thư mục cha = `--dir` của lệnh tạo ở bước 3).
@@ -29,10 +28,9 @@ mẫu có `data-s`) + bật git + điểm lưu "Tạo app". Lỗi ⇒ nói lại
 diệt virus) + việc user cần làm; không thử lách.
 **Ngay sau khi tạo:** chép hai nháp vào `docs/BUSINESS.md` và `docs/STACK.md` của app (giữ nguyên nội dung), commit một lần, dọn
 `.flow-nhap/<tên-app>/` bằng `don.mjs`; thêm vào `AI_RULES.md` mục "Công nghệ đã chốt" trỏ `docs/STACK.md` và một dòng trỏ `docs/BUSINESS.md`.
-Mở phiên làm việc trong thư mục app mới (hoặc thêm thư mục vào phiên) trước khi sửa tiếp — mọi sửa sau đó theo
-`flow-worktree`.
-Rồi chốt **những thứ khó đổi sau** theo đúng mục loại app trong `references/chot-tu-dau.md` [sww8]. Dựng **bộ token tối thiểu** (`~/.claude/skills/flow-ui-design/references/tokens.md`: 3 tầng, đủ 8 nhóm, trạng thái, sáng/tối, độ dày)
-vào đúng chỗ của stack, màn đầu dùng token đó; giọng và từ cấm của chữ trên màn lấy từ mục "Từ điển và giọng nói" của `BUSINESS.md`; chọn xong bản demo thì chốt lại giá trị [zgp6].
+Mở phiên làm việc trong thư mục app mới (hoặc thêm thư mục vào phiên) trước khi sửa tiếp — việc tuần tự làm thẳng, chỉ tách
+`flow-worktree` khi cần cô lập.
+Rồi chốt **những thứ khó đổi sau** theo đúng mục loại app trong `references/chot-tu-dau.md` [sww8]. **Design token bắt buộc từ lúc khởi tạo:** mẫu `new-app` đặt sẵn `src/shared/ui/tokens.css` 3 tầng (`~/.claude/skills/flow-ui-design/references/tokens.md`, đủ 8 nhóm, trạng thái, sáng/tối, độ dày); kiểm và bổ sung đúng chỗ của stack, màn đầu và mọi thành phần dùng token đó + **bắt buộc tái dùng `Select`, `Titlebar`, `WindowControls` của app**; giọng và từ cấm lấy từ `BUSINESS.md`; chọn xong bản demo thì chốt lại giá trị [zgp6].
 
 ## 4. Chạy và mở
 Chạy lệnh dev nó in (port riêng: `node ~/.claude/hooks/wt-env.mjs alloc <thư mục>`), mở app cho user (preview/trình

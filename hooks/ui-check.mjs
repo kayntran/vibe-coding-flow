@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // ui-check.mjs — máy kiểm giao diện (AC-18). Mở app ĐANG CHẠY bằng Playwright của chính dự án, duyệt từng màn ở hai khổ (rộng 1280,
 // hẹp 390), chạy luật của lib/ui-rules.mjs (mỗi màn một nút chính · nút chỉ hình · nhãn mơ hồ · hộp thoại lúc mở · nút thiếu tên ·
-// chỗ bấm được thiếu con trỏ bàn tay · ô chọn mặc định của trình duyệt).
+// chỗ bấm được thiếu con trỏ bàn tay · ô chọn mặc định của trình duyệt · trùng thanh tiêu đề tự làm · trùng bộ nút cửa sổ).
 //
 //   node ui-check.mjs [--dir <dự án>] [--url <địa chỉ>] [--baseline] [--json]
 //
@@ -9,10 +9,16 @@
 //     "states": [{ "route": "/", "setup": "?empty=1", "s": "S-01" }], "whitelistIcons": ["Đóng", …] }
 //   url chưa trả lời ⇒ chạy `start`, đợi tối đa 60 s, xong thì diệt CẢ CÂY tiến trình của nó. url phải ở máy này (localhost).
 //   {PORT} trong "url" / "start" = biến môi trường PORT (mặc định 5173; phải là số): chạy nhiều bản sao app song song thì mỗi bản đặt PORT riêng.
-//   Báo cáo: cùng một lỗi ở cả hai khổ gộp một dòng ("khổ rộng và hẹp"); nút không tên kèm "Nút nào:" (thẻ, icon, phần tử bao quanh). Hai mã S cùng route + setup ⇒ kiểm data-s từng mã.
+//   Báo cáo: cùng một lỗi ở cả hai khổ gộp một dòng ("khổ rộng và hẹp"); nút không tên kèm "Nút nào:" (chỗ khác kèm "Chỗ nào:"). Hai mã S cùng route + setup ⇒ kiểm data-s từng mã.
 //   Mốc docs/ui-baseline.json { base, counts: { <khoá>: <số lỗi lúc chốt> } }: có mốc ⇒ app cũ, một khoá chỉ đỏ khi số lỗi VƯỢT số đã
 //   chốt; không mốc ⇒ mọi lỗi chặn đều đỏ. --baseline ghi mốc từ kết quả lần chạy này (lỗi chặn hiện có thành "cũ").
 //   Playwright nạp từ node_modules CỦA DỰ ÁN (không thuộc kit).
+//   Hướng dẫn & giới hạn:
+//   - App có custom titlebar nên gắn `data-titlebar` (hoặc `data-slot="titlebar"`) vào thanh tiêu đề chính và `data-window-controls`
+//     (kèm `aria-label`/`title`) vào cụm nút cửa sổ nếu chưa dùng thuộc tính kéo cửa sổ Wails/Tauri/Electron; app không có custom titlebar không bị đòi.
+//   - <select> ẩn của thư viện (aria-hidden, bọc sr-only/1px overflow:hidden, clip, inert, pointer-events:none) được tự động bỏ qua.
+//   - Giới hạn: ui-check chỉ đọc DOM trình duyệt, KHÔNG suy đoán chrome OS từ DOM (như outerHeight - innerHeight) và không đọc cấu hình
+//     native của Wails/Electron/Tauri (Frameless / titleBarStyle / decorations) — phần đó kiểm ở file cấu hình app và nhìn app thật.
 //
 // Exit: 0 đạt (hoặc đã ghi mốc) · 1 có lỗi chặn · 2 không chạy được (thiếu/sai ui.json, mốc hỏng, app không lên) · 3 thiếu Playwright/trình duyệt.
 import fs from 'node:fs'
@@ -325,8 +331,12 @@ const vpText = (widths) => {
 }
 const plain = (f) => ({ rule: f.rule, key: f.key, route: f.route, viewport: f.viewport, s: f.s ?? null, severity: f.severity, msg: f.msg, fix: f.fix })
 
-// Nút không tên: nêu "nút nào" (hint) ngay sau lời báo để tìm ra trong code.
-const hintText = (f) => (f.hints?.length ? ` Nút nào: ${f.hints.join('; ')}.` : f.hint ? ` Nút nào: ${f.hint}.` : '')
+// Nêu vị trí lỗi ("Nút nào:" cho nút/chỗ bấm; "Chỗ nào:" cho ô chọn/thanh tiêu đề/cụm nút cửa sổ) ngay sau lời báo để tìm ra trong code.
+const HINT_PREFIX = { 'duplicate-titlebar': 'Chỗ nào', 'duplicate-window-controls': 'Chỗ nào', 'native-select': 'Chỗ nào' }
+const hintText = (f) => {
+  const list = f.hints?.length ? f.hints : f.hint ? [f.hint] : []
+  return list.length ? ` ${HINT_PREFIX[f.rule] ?? 'Nút nào'}: ${list.join('; ')}.` : ''
+}
 
 // Cùng một lỗi (cùng màn, cùng lời báo, cùng cách sửa) ở nhiều khổ ⇒ gộp thành một dòng; thứ tự theo lần xuất hiện đầu tiên.
 function mergeViewports(list, extraOf = () => '') {

@@ -1,6 +1,6 @@
 ---
 name: flow-maintain
-description: Khám sức khoẻ định kỳ — code trùng/thừa, kiến trúc lệch, thư viện cũ hoặc lỗ hổng, nợ kỹ thuật; ghi docs/HEALTH.md. Dùng khi "khám sức khoẻ", "dọn nợ kỹ thuật", "thư viện cũ chưa", hoặc có nhắc hơn 30 ngày chưa khám. KHÔNG dùng để tìm lỗi chức năng (flow-qa), soát trước gộp (flow-review), đo tải (flow-scale).
+description: Khám định kỳ code trùng/thừa, kiến trúc, thư viện cũ (docs/HEALTH.md). Dùng khi "dọn nợ kỹ thuật", "thư viện cũ chưa". KHÔNG dùng để test hay review.
 ---
 
 # Flow — khám sức khoẻ app
@@ -19,9 +19,9 @@ chặn việc user đang nhờ). User chưa muốn ⇒ để đó, phiên sau nh
 ## 2. Chạy
 ```
 node ~/.claude/hooks/health.mjs <thư mục app>
+node ~/.claude/hooks/lib/so-chot.mjs kiem-tra <thư mục app>
 ```
-- Lệnh ghi `docs/HEALTH.md` và mốc khám vào `.claude/release.json` của app, nên chạy trong worktree (bản sao riêng của
-  dự án để sửa mà không đụng bản đang chạy — skill `flow-worktree`) rồi gộp như mọi thay đổi khác.
+- Lệnh ghi `docs/HEALTH.md` và mốc khám vào `.claude/release.json` của app; chạy thẳng nếu không đụng phiên khác, chỉ tách `flow-worktree` khi cần cô lập. `so-chot.mjs kiem-tra` soát tình trạng sử dụng/lỗi thời của sổ chốt.
 - Chỉ muốn xem, chưa ghi file ⇒ thêm `--no-write`.
 - Mã thoát 0 = không có mục đỏ · 1 = có mục đỏ · 3 = gõ sai hoặc không thấy thư mục.
 - Máy kiểm chạy vài phút; đừng bấm dừng giữa chừng. Mất mạng ⇒ phần thư viện cũ và link hỏng ghi "chưa kiểm được".
@@ -47,7 +47,7 @@ trong dòng đó rồi khám lại; không gật ⇒ để nguyên, không coi l
 
 ## 5. Đề xuất việc nên làm
 Lấy mục "Việc nên làm" trong HEALTH.md (đỏ trước), hỏi user chọn bằng lời ("Sửa lỗ hổng thư viện trước chứ?").
-Mỗi việc đã chọn chạy theo luồng thường (đặt cỡ S/M/L, worktree, kiểm, review) — không sửa gộp một loạt không hỏi.
+Mỗi việc đã chọn chạy theo luồng thường (chọn mức Fast/Standard/Critical, chỉ tách worktree khi cần cô lập, kiểm, review) — không sửa gộp một loạt không hỏi.
 - **Thư viện có lỗ hổng/cũ:** không tự cập nhật. Nói tên, bản hiện tại → bản mới, loại "bản lớn" (đổi lớn, dễ vỡ) ⇒
   thử từng cái một, máy kiểm xanh mới sang cái kế.
 - **Link hỏng / tài liệu nhắc file mất:** sửa hoặc bỏ dòng đó; không xoá cả tài liệu.

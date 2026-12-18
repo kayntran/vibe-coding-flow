@@ -1,6 +1,6 @@
 ---
 name: flow-business
-description: Buổi hỏi business đầu dự án, lưu docs/BUSINESS.md. Dùng khi app mới, app chưa có docs/BUSINESS.md, hoặc "hỏi tôi về business", "đổi giá", "đổi khách". KHÔNG dùng cho yêu cầu một tính năng (flow-spec), chọn công nghệ (flow-stack), luồng màn (flow-ux).
+description: Hỏi business đầu dự án, lưu docs/BUSINESS.md. Dùng khi app mới, thiếu BUSINESS.md, "hỏi business", "đổi giá", "đổi khách". KHÔNG dùng chọn công nghệ.
 ---
 
 # Buổi hỏi business đầu dự án
@@ -70,9 +70,8 @@ người có chuyên môn". PL3 "Chưa biết" mà có cờ `nganh`/`nhay` ⇒ g
   thêm MỘT dòng vào Nhật ký đổi, không sửa chương; lần `flow-business` sau đọc rồi cập nhật.
 
 ## Ranh giới tự suy (mọi skill sau buổi hỏi)
-Bản `da-duyet` ⇒ yêu cầu, luồng màn, thiết kế hệ thống, tạo app, giao diện, phát hành **không hỏi câu business**. Điều bản chưa nói:
-BUSINESS.md/STACK.md ⇒ sổ chốt ⇒ suy theo hồ sơ + cờ + luật đánh đổi, ghi `(AI suy từ B-xx)` ⇒ mặc định phổ biến + giả định; cuối việc
-kể user. Vẫn hỏi **lúc hành động thật**: bốn cổng cố định và việc chọn thêm ở UT8 (`references/thich-ung.md`).
+Bản `da-duyet` ⇒ **không hỏi câu business** hay duyệt UX/SPEC/plan/demo/QA thường. Điều bản chưa nói:
+BUSINESS.md/STACK.md ⇒ sổ chốt ⇒ suy theo hồ sơ + cờ + UT1, ghi `(AI suy từ B-xx)` ⇒ mặc định dễ đảo + giả định; cuối việc kể user. Chỉ hỏi gộp **lúc hành động thật**: nghiệp vụ/rủi ro chưa rõ, đổi/cắt yêu cầu, 4 cổng cố định và việc chọn ở UT8 (`references/thich-ung.md`).
 
 ## Đọc khi cần
 - `references/cau-hoi.md` — soạn câu cho vòng (bước 3 đến 8): kiểu câu, mặc định, hỏi khi

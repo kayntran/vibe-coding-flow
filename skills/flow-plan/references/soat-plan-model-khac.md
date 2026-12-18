@@ -1,7 +1,6 @@
 # Giao viết và soát plan
 
-Giao viết bản nháp bằng `planner`. Cỡ L giao soát bằng `plan-reviewer`. Brief ghi đường dẫn tuyệt đối, yêu cầu bản nháp hoặc danh sách
-lỗi và biên nhận theo `flow-team`. Worker trả kết quả cho captain, captain mới ghi vào PLAN.md.
+Dùng cho mức **Critical** (hoặc Standard rất phức tạp khi hữu ích). Giao viết bản nháp bằng `planner`, soát bằng `plan-reviewer`. Brief ghi đường dẫn tuyệt đối, yêu cầu bản nháp hoặc danh sách lỗi và biên nhận theo `flow-team`. Worker trả kết quả cho captain, captain mới ghi vào PLAN.md.
 
 ```bash
 node ~/.claude/hooks/worker-run.mjs --vai planner --wt "<repo>" --brief "<brief-viết>"

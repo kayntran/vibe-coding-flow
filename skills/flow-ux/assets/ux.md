@@ -24,9 +24,9 @@ Mỗi nhóm người dùng khác cách dùng là một dòng, thường 1-3 dòn
 Màn A → Màn B → Xong (N lần bấm)
 Nhánh: lần đầu → … · lỗi → … · bỏ giữa chừng → …
 ## Các màn
-| Màn | Việc chính | Người dùng so sánh bằng gì (phải nổi nhất) | Vì tình huống nào |
-## Tham khảo
-| Màn | App (link Mobbin/link user dán) | Học gì | Mức chắc (tiền lệ / ví dụ / ý kiến) |
+| Màn | Việc chính | Người dùng so sánh bằng gì (phải nổi nhất) | Vì tình huống nào | Phần nâng cao (ẩn/gọn) |
+## Tham khảo (tuỳ chọn — chỉ ghi nếu user đưa mẫu hoặc cần tra tiền lệ; không gom tính năng tham khảo)
+| Màn | App / nguồn | Chỉ học cấu trúc gì | Mức chắc (tiền lệ / ví dụ / ý kiến) |
 ## Giả định cần kiểm
 - <giả định> → kiểm bằng: <bài người mới / hỏi khách / số liệu>
 ```

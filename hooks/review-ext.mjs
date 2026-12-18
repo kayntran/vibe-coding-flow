@@ -27,6 +27,7 @@ import { GROK_ENV } from "./grok.mjs";
 import { check as checkCli, classifyFailure, resolveBin } from "./lib/clis.mjs";
 import { runWithAccounts } from "./lib/codex-accounts.mjs";
 import { resolve as resolveModel, parseAgyCatalog, pickModel } from "./lib/models.mjs";
+import { contextForTask } from "./lib/so-chot.mjs";
 import { staleHint } from "./lib/updates.mjs";
 import { scanDiff, scanText, scanDir, isSensitiveFile, isPrivateData, unquoteGitPath, diffSectionPaths } from "./lib/secrets.mjs";
 
@@ -74,10 +75,10 @@ export function extractReview(text) {
 }
 
 // resultFile (phiên Paseo, --prepare): không có stdout để thu ⇒ AI soát ghi JSON vào đúng file này, ngoài ra không sửa/tạo file nào.
-export function buildPrompt({ brief, schema, base, note, diff, diffFile, resultFile }) {
+export function buildPrompt({ brief, schema, base, note, decisions, diff, diffFile, resultFile }) {
   const head = `${brief}
 
-Phạm vi: git diff ${base}...HEAD (bỏ qua file sinh tự động, lockfile). ${note}
+Phạm vi: git diff ${base}...HEAD (bỏ qua file sinh tự động, lockfile). ${note}${decisions ? `\n\n${decisions}` : ""}
 ${resultFile ? `Chỉ đọc code: không sửa file nào, không commit; được tạo DUY NHẤT file ${resultFile}.` : "Chỉ đọc: không sửa/tạo file, không commit."} Thư mục làm việc là bản sao HEAD đã lọc (không có .git; file nhạy cảm/dữ liệu riêng đã bị bỏ) — được đọc thêm file khác trong đó khi cần (chỗ gọi, registry dùng chung).
 ${resultFile ? `Ghi vào ${resultFile} DUY NHẤT` : "Trả lời DUY NHẤT"} một JSON hợp lệ theo schema sau (không markdown, không chữ khác), bỏ qua khuôn markdown ở trên:
 ${schema}
@@ -504,10 +505,16 @@ async function review(o, io, deps) {
   if (dropped.length) io.err(`Bỏ khỏi diff gửi đi (file nhạy cảm/dữ liệu riêng): ${dropped.join(", ")}`);
   if (!diff.trim()) { io.err("Diff chỉ gồm file nhạy cảm/dữ liệu riêng — không có gì được phép gửi để review."); return 1; }
 
+  const diffFiles = [...new Set(diff.split(/^(?=diff --git )/m).flatMap((sec) => (sec ? diffSectionPaths(sec) : [])))]
+  let decisions = "";
+  try {
+    const chot = contextForTask(wt, [o.note, ...diffFiles].join(" "), { limit: 6, maxChars: 1200 });
+    if (chot && scanText(chot).length === 0) decisions = chot;
+  } catch { /* sổ chốt lỗi/thiếu không chặn lượt soát */ }
   const parts = {
     brief: readFileSync(join(KIT, "workers", basename(o.brief)), "utf8"),
     schema: readFileSync(join(KIT, "workers", "review-schema.json"), "utf8"),
-    base: o.base, note: o.note, diff,
+    base: o.base, note: o.note, decisions, diff,
     ...(prep ? { resultFile: `${IN_DIR}/result.json` } : {}),
   };
   if (prep && existsSync(prep) && readdirSync(prep).length) { io.err(`--prepare ${prep}: thư mục phải chưa có hoặc trống.`); return 1; }

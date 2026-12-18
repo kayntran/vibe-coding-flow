@@ -1,6 +1,6 @@
 ---
 name: flow-team
-description: Chọn worker và model, viết brief, đọc receipt, chạy song song, thang leo khi worker hỏng. Dùng khi sắp gọi Agent tool hoặc CLI model ngoài, chia làn song song, worker trả blocked/sai. KHÔNG cần cho việc captain tự làm.
+description: Chọn worker/model, brief, receipt, chạy song song, thang leo. Dùng khi gọi AI phụ, chia làn, worker lỗi. KHÔNG dùng khi captain tự làm.
 user-invocable: false
 ---
 
@@ -13,6 +13,7 @@ bằng `t3.mjs giao`, không dùng `worker-run` [445w].
 
 ## Chọn worker
 
+**Worker chỉ gọi khi hữu ích:** Fast và việc Standard gọn tự làm tuần tự nhanh hơn gọi worker. Chỉ tách worker/song song khi có nhiều phần độc lập rõ rệt, cần model khác hãng để soát Critical, hoặc chạy nền trong lúc captain làm việc không phụ thuộc.
 Vai nào, giao khi nào, không giao gì, model nào ⇒ `references/chon-worker.md`.
 
 - **Trước mọi lần gọi CLI ngoài** (codex, agy, cursor-agent, grok, devin): `node ~/.claude/hooks/cli-check.mjs <tên>`.
@@ -21,21 +22,20 @@ Vai nào, giao khi nào, không giao gì, model nào ⇒ `references/chon-worker
   Hydrogen qua `worker-run.mjs --vai explore` (`--bac 2`, xem lệnh đầy đủ ở bảng vai).
 
 Captain tự làm: tìm kiếm "X ở đâu" bằng MỘT lệnh `rg` nhiều path + nhiều `-e` (worker tìm kiếm tốn 30–45K token và
-sót dòng — đo 2026-09-28) · phỏng vấn · việc dưới ~5 phút hoặc 1–2 file · các bước phụ thuộc nhau · việc dự án khai captain-only.
+sót dòng — đo 2026-09-28) · phỏng vấn · việc Fast/Standard gọn hoặc các bước phụ thuộc nhau · việc dự án khai captain-only.
 
 ## Chạy song song
 
-Chia nhiều làn ⇒ đọc `references/chay-song-song.md` trước khi giao. Cốt lõi:
+Chia nhiều làn (chỉ khi hữu ích) ⇒ đọc `references/chay-song-song.md` trước khi giao. Cốt lõi:
 - Bảng `## Làn` trong PLAN.md phải qua `node ~/.claude/hooks/lane-check.mjs plan <PLAN.md>` (exit 0); giao theo wave nó in ra.
-- Mỗi làn một worker `isolation: "worktree"`, tối đa **3–4 làn viết code đồng thời**; brief ghi `lane=` và `scope=`.
+- Mặc định `isolation: "shared"` cho vai chỉ đọc và các làn viết có `scope=` tách bạch hoàn toàn (không giao nhau, không tranh build/dev-server/DB/port; người điều phối commit chung). **Cấm tạo worktree riêng cho từng làn nhỏ** (`-a`, `-b`, `-c`…); chỉ dùng `isolation: "worktree"` (đặt trong `.claude/worktrees/`) khi sửa chồng file/đụng build-DB hoặc cần nhánh riêng, **tối đa 2–3 worktree/repo** và gỡ ngay sau từng wave bằng `don.mjs`. Brief ghi `lane=` và `scope=`.
 - Cô lập dữ liệu mỗi làn: database thử riêng, dữ liệu thử riêng, khoá test riêng, ghi rõ trong brief; cấm chép `.env` của thư mục
-  chính, cấm nối database thật. Worktree chỉ cô lập file: không chạy migration đồng thời lên cùng DB local.
-- Làn cần chạy app/dev server/`qa-tester` ⇒ cấp port bằng `wt-env.mjs alloc`, không bao giờ dùng port mặc định của dự án.
+  chính, cấm nối database thật. Làn dùng `worktree` cũng chỉ cô lập file: không chạy migration đồng thời lên cùng DB local.
+- Làn cần chạy app/dev server/`qa-tester` ⇒ tách worktree và cấp port bằng `wt-env.mjs alloc` (chỉ cấp port; port là cổng forward khi chạy máy ảo), không bao giờ dùng port mặc định của dự án.
 - Giao xong không ngó chừng (không sleep/poll/đọc log) — hệ thống tự báo khi xong.
-- **Không ai ngồi chờ** [2t4a]: trước khi mở hộp hỏi user, hoặc trước khi captain bắt tay vào việc dài của riêng mình (dựng demo, soát
-  giao diện, viết SPEC), việc nào không phụ thuộc thì giao worker chạy ngầm TRƯỚC. Hộp hỏi làm phiên đứng im; worker nền vẫn chạy.
+- **Không ai ngồi chờ** [2t4a]: nếu thật sự có việc độc lập cần giao worker và captain sắp làm việc khác hoặc mở hộp hỏi gộp, giao worker chạy ngầm TRƯỚC.
 - Làn trả về: `lane-check.mjs audit` trước khi nhận; có file ngoài scope (`OUTSIDE`) ⇒ không gộp.
-- KHÔNG song song khi: cỡ S hoặc tổng việc < ~30 phút · `lane-check plan` vẫn báo OVERLAP/HOT sau một lần chỉnh bảng · việc nguyên khối
+- KHÔNG song song khi: mức Fast, Standard gọn hoặc tổng việc < ~30 phút · `lane-check plan` vẫn báo OVERLAP/HOT sau một lần chỉnh bảng · việc nguyên khối
   · chuỗi wave > 3 mà mỗi wave chỉ 1 làn · cần soát diff >4 làn một lúc (giữ ≤4).
 
 Mỗi lần worker báo xong là một lần phiên chính đọc lại cả ngữ cảnh ⇒ ≥3 việc độc lập chỉ cần kết quả cuối thì xem

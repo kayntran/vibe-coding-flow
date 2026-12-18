@@ -804,11 +804,17 @@ test('luật SAST chạy THẬT bằng ast-grep: fixture bad bị luật bắt, 
   }
 })
 
-// Luật giao diện (chốt zgp6): checker ui-token chỉ nhắc (required:false), chạy ở dự án có giao diện, fixture đỏ bị bắt, xanh không.
-test('ui-token: chỉ nhắc, chỉ cho stack có giao diện, có fixture đỏ + xanh', () => {
+// Luật giao diện (bắt buộc): checker ui-token và ui-token-source chạy ở dự án có giao diện, fixture đỏ bị bắt, xanh không.
+test('ui-token: bắt buộc, quét theo diff qua plan ui-token, chỉ cho stack có giao diện, có fixture đỏ + xanh', () => {
   const c = REAL.checkers.find((x) => x.id === 'ui-token')
-  assert.equal(c.required, false)
+  assert.equal(c.required, true)
+  assert.equal(c.plan, 'ui-token')
   assert.deepEqual([].concat(c.stack).sort(), ['extension', 'wails', 'web'])
+  const src = REAL.checkers.find((x) => x.id === 'ui-token-source')
+  assert.equal(src.required, true)
+  assert.equal(src.internal, 'ui-token-source')
+  assert.equal(src.quietSkip, true)
+  assert.deepEqual([].concat(src.stack).sort(), ['extension', 'wails', 'web'])
   assert.deepEqual(fs.readdirSync(path.join(RULES_DIR, 'ui', 'fixtures', 'ui-token-hardcoded')).sort(), ['bad.tsx', 'good.tsx'])
   assert.deepEqual(yamlLiteProblems(fs.readFileSync(path.join(RULES_DIR, 'ui', 'rules', 'ui-token-hardcoded.yml'), 'utf8')), [])
 })
@@ -2544,4 +2550,70 @@ test('seo-public: đọc được báo cáo Playwright dù trước nó có dòn
   assert.ok(playwrightReport('{"level":"info","msg":"server lên"}\nRunning 3 tests\n' + report)?.suites)
   assert.equal(playwrightReport('{"level":"info"}\nkhông có báo cáo'), null)
   assert.equal(playwrightReport(''), null)
+})
+
+test('ui-token theo diff: dự án cũ có code cứng ở main không làm trượt khi nhánh mới chỉ sửa file đạt chuẩn; sửa file có code cứng ⇒ bị bắt', { skip: AST_GREP ? false : 'máy không có ast-grep/sg' }, async () => {
+  const bad = fs.readFileSync(path.join(RULES_DIR, 'ui', 'fixtures', 'ui-token-hardcoded', 'bad.tsx'), 'utf8')
+  const good = fs.readFileSync(path.join(RULES_DIR, 'ui', 'fixtures', 'ui-token-hardcoded', 'good.tsx'), 'utf8')
+  const d = repo({ 'package.json': '{}', 'src/legacy.tsx': bad })
+  git(d, 'checkout', '-q', '-b', 'feat/sach')
+  put(d, 'src/moi.tsx', good)
+  commit(d, 'them file sach')
+  const passRep = await runChecks({ dir: d, checkers: only('ui-token') })
+  assert.equal(passRep.results[0].status, 'pass', JSON.stringify(passRep.results[0]))
+
+  put(d, 'src/moi-loi.tsx', bad)
+  const failRep = await runChecks({ dir: d, checkers: only('ui-token') })
+  assert.equal(failRep.results[0].status, 'fail', JSON.stringify(failRep.results[0]))
+
+  const legacyMain = repo({ 'package.json': '{}', 'src/legacy.tsx': bad })
+  const skipMain = await runChecks({ dir: legacyMain, checkers: only('ui-token') })
+  assert.equal(skipMain.results[0].status, 'skip', JSON.stringify(skipMain.results[0]))
+})
+
+test('ui-token-source: bắt buộc nguồn token ở app có giao diện, bỏ qua thư mục chưa có UI, chặn màu gõ cứng trong CSS mới sửa nhưng miễn CSS cũ ngoài diff, mọi mẫu mới tạo đều đạt', async () => {
+  const noUi = project({ 'package.json': '{}' })
+  const sk = await check(noUi, ['ui-token-source'])
+  assert.equal(sk.results.length, 0, 'chưa có file UI ⇒ quietSkip ẩn khỏi bảng')
+
+  const missingToken = project({ 'package.json': '{}', 'src/App.tsx': 'export function App() { return <div /> }\n' })
+  const failMissing = await first(missingToken, 'ui-token-source')
+  assert.equal(failMissing.status, 'fail')
+  assert.match(failMissing.message, /nguồn design token/i)
+
+  const legacyCssMain = repo({
+    'package.json': '{}',
+    'src/shared/ui/tokens.css': ':root { --color-text: #111827; --color-bg: #ffffff; --color-accent: #2563eb; }\n',
+    'src/legacy.css': '.old { color: #ff0000; }\n',
+  })
+  const passMain = await first(legacyCssMain, 'ui-token-source')
+  assert.equal(passMain.status, 'pass', JSON.stringify(passMain))
+
+  const d = repo({
+    'package.json': '{}',
+    'src/shared/ui/tokens.css': ':root { --color-text: #111827; --color-bg: #ffffff; --color-accent: #2563eb; }\n',
+    'src/legacy.css': '.old { color: #ff0000; }\n',
+  })
+  git(d, 'checkout', '-q', '-b', 'feat/css')
+  put(d, 'src/clean.css', '/* #abcdef trong comment khong tinh */\n.clean { color: var(--color-text); }\n')
+  const passClean = await first(d, 'ui-token-source')
+  assert.equal(passClean.status, 'pass', JSON.stringify(passClean))
+
+  put(d, 'src/dirty.css', '.dirty { color: #123456; background: rgb(1, 2, 3); }\n')
+  const failDirty = await first(d, 'ui-token-source')
+  assert.equal(failDirty.status, 'fail')
+  assert.ok(failDirty.detail.some((l) => l.includes('src/dirty.css:1')), JSON.stringify(failDirty))
+
+  const seeds = {
+    web: { 'package.json': '{}' },
+    'web-public': { 'package.json': '{}' },
+    desktop: { 'go.mod': 'module x\n', 'wails.json': '{}', 'frontend/package.json': '{}' },
+    extension: { 'package.json': '{}', 'wxt.config.ts': 'export default {}\n', 'manifest.json': { manifest_version: 3, name: 'x', version: '1' } },
+  }
+  for (const [name, baseFiles] of Object.entries(seeds)) {
+    const work = project(baseFiles, `tpl-${name} `)
+    fs.cpSync(path.resolve(KIT_DIR, 'templates', name, 'overlay'), work, { recursive: true })
+    const r = await first(work, 'ui-token-source')
+    assert.equal(r?.status, 'pass', `${name}: ${JSON.stringify(r)}`)
+  }
 })

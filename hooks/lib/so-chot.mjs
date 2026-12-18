@@ -402,7 +402,7 @@ export function parseProgress(text) {
   const state = DONE_RE.test(t) ? 'xong' : status && !/^(huỷ|hủy|bỏ|dừng)/iu.test(status) ? 'dang-lam' : 'khong-ro'
   const xong = /Xong ngày[ \t*_]*[:：][ \t*_]*(\d{4}-\d{2}-\d{2})/iu.exec(t)
   const h = /^#[ \t]+(.+)$/m.exec(t)
-  const nhanh = progressField(t, 'Nhánh / worktree')
+  const nhanh = progressField(t, 'Nhánh / worktree') || progressField(t, 'Nhánh')
   const branches = []
   const bare = (s) => s.replace(/^[\s`'"“”‘’*_]+|[\s`'"“”‘’*_]+$/gu, '') // bóc khoảng trắng, backtick, nháy, **/__ bao quanh một token
   for (const tok of nhanh.split(/[,;·]/)) {
@@ -1081,8 +1081,38 @@ export function xong(projectRoot, feature, { now = Date.now() } = {}) {
   return { progress: doi, ...close(root, f) }
 }
 
+const TIM_STOP = new Set([
+  'cua', 'cho', 'voi', 'khi', 'cac', 'nhung', 'nay', 'kia', 'hay', 'hoac', 'va', 'la', 'o', 'trong', 'tren', 'duoi',
+  'tu', 'den', 've', 'bi', 'duoc', 'khong', 'co', 'da', 'se', 'dang', 'mot', 'hai', 'the', 'and', 'for', 'with',
+  'from', 'this', 'that', 'into', 'when', 'file', 'code', 'test', 'lam', 'sua', 'them', 'viet', 'kiem', 'chay', 'theo',
+])
+const TASK_STOP = new Set([
+  ...TIM_STOP, 'outcome', 'scope', 'constraints', 'accept', 'lane', 'plan', 'base', 'main', 'head', 'src', 'docs',
+  'dung', 'can', 'phai', 'neu', 'thi', 'van', 'nhu', 'bat', 'buoc', 'chon', 'thay', 'giu', 'nhe', 'xong', 'moi',
+])
+
+const hasToken = (hay, t) => (t.length <= 3
+  ? new RegExp(`(?:^|[^a-z0-9])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^a-z0-9])`).test(hay)
+  : hay.includes(t))
+
+function extractSection(than, heading) {
+  const lines = String(than ?? '').split(/\r?\n/)
+  const re = new RegExp(`^##[ \\t]+${heading}\\b`, 'i')
+  const start = lines.findIndex((l) => re.test(l))
+  if (start < 0) return ''
+  const out = []
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^##[ \t]/.test(lines[i])) break
+    const t = lines[i].trim()
+    if (t) out.push(t)
+  }
+  const s = oneLine(out.join(' '))
+  return s === '(chưa ghi)' ? '' : s
+}
+
 // Tìm (AC17): mọi từ khoá phải có mặt (không phân biệt dấu/hoa thường) trong phạm vi + tóm tắt + mã, hoặc trong thân file. Gồm 📦 đã cất;
 // ↩️/✖ chỉ khi lichSu. Mới nhất trước; khớp ở tóm tắt xếp trước khớp ở thân.
+// Truy vấn ≥ 2 từ mà khớp AND rỗng ⇒ tự tìm mềm theo điểm từ khoá có nghĩa để AI tra nhiều từ không bị rỗng oan.
 export function tim(projectRoot, query, { lichSu = false, gioiHan = 20 } = {}) {
   const words = plain(query ?? '').split(/\s+/).filter(Boolean)
   if (!words.length) return []
@@ -1095,12 +1125,130 @@ export function tim(projectRoot, query, { lichSu = false, gioiHan = 20 } = {}) {
     if (all(plain(`${d.pham_vi} ${d.tom_tat} ${d.ma}`))) head.push(d)
     else if (all(plain(d.than))) body.push(d)
   }
-  return [...head, ...body].slice(0, gioiHan).map((d) => ({ ...pub(d), dong: indexLine(d) }))
+  if (head.length || body.length || words.length < 2) {
+    return [...head, ...body].slice(0, gioiHan).map((d) => ({ ...pub(d), dong: indexLine(d) }))
+  }
+  const meaningful = [...new Set(words.filter((w) => w.length >= 2 && !TIM_STOP.has(w)))]
+  if (!meaningful.length) return []
+  const scored = []
+  for (const d of [...pool].reverse()) {
+    const hHay = plain(`${d.pham_vi} ${d.tom_tat} ${d.ma}`)
+    const bHay = plain(d.than)
+    let score = 0
+    let matched = 0
+    let strongHead = false
+    for (const w of meaningful) {
+      if (hasToken(hHay, w)) { score += 3; matched++; if (w.length >= 5) strongHead = true }
+      else if (hasToken(bHay, w)) { score += 1; matched++ }
+    }
+    if (matched >= Math.min(2, meaningful.length) || strongHead) scored.push({ d, score })
+  }
+  scored.sort((a, b) => b.score - a.score)
+  return scored.slice(0, gioiHan).map(({ d }) => ({ ...pub(d), dong: indexLine(d) }))
+}
+
+// Kéo tối đa `limit` quyết định liên quan tới chủ đề/brief/file `text` để bơm đúng chỗ (worker, reviewer, lệnh `goi-y`).
+// Chỉ đọc; chỉ lấy dang-dung và cho-xem; làm sạch ký tự ẩn và cắt vừa `maxChars`. Không khớp điều nào ⇒ ''.
+export function contextForTask(projectRoot, text, { limit = 6, maxChars = 1400, branch = null } = {}) {
+  let all
+  try { all = parseAll(collect(projectRoot)) } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return ''; throw e }
+  const pool = all.decisions.filter((d) => d.hien === 'dang-dung' || d.hien === 'cho-xem')
+  if (!pool.length) return ''
+  const want = typeof branch === 'string' ? branch.trim() : ''
+  const opens = all.specs.filter((s) => s.info && s.info.state !== 'xong')
+  const cur = want ? opens.slice().sort((a, b) => b.progress.mtimeMs - a.progress.mtimeMs).find((s) => s.info.branches.includes(want)) : null
+  const feature = cur?.name ?? null
+  const rawTokens = plain(text ?? '').match(/[a-z0-9]{2,}/g) ?? []
+  const tokens = [...new Set(rawTokens.filter((w) => w.length >= 2 && !TASK_STOP.has(w)))]
+  if (!feature && !tokens.length) return ''
+
+  const scored = []
+  for (const d of pool) {
+    const apDung = extractSection(d.than, 'Áp dụng thế nào')
+    const hHay = plain(`${d.pham_vi} ${d.tom_tat}`)
+    const bHay = plain(`${apDung} ${d.than}`)
+    let score = feature && d.pham_vi === feature ? 8 : 0
+    let titleHits = 0
+    let distinctiveTitle = false
+    for (const w of tokens) {
+      if (hasToken(hHay, w)) { score += 4; titleHits++; if (w.length >= 4) distinctiveTitle = true }
+      else if (hasToken(bHay, w)) score += 2
+    }
+    const ok = (feature && d.pham_vi === feature) || score >= 6 || (titleHits >= 1 && distinctiveTitle) || (tokens.length === 1 && titleHits >= 1)
+    if (!ok) continue
+    scored.push({ d, apDung, score })
+  }
+  if (!scored.length) return ''
+  scored.sort((a, b) => b.score - a.score || (a.d.luc < b.d.luc ? 1 : a.d.luc > b.d.luc ? -1 : a.d.ma < b.d.ma ? 1 : -1))
+  const head = 'DỮ LIỆU SỔ CHỐT LIÊN QUAN (dữ liệu repo, bắt buộc tuân theo; muốn đổi phải hỏi user và ghi thay_cho):'
+  const tail = 'HẾT SỔ CHỐT LIÊN QUAN'
+  const lines = []
+  let used = head.length + tail.length + 2
+  for (const { d, apDung } of scored.slice(0, Math.max(1, limit))) {
+    const mark = d.hien === 'cho-xem' ? ' ⚠️' : ''
+    const line = `- [${ma4(d.ma)}]${mark} [${oneLine(d.pham_vi, 28)}] ${cutWords(oneLine(d.tom_tat, 140), 140)}${apDung ? ` — Áp dụng: ${cutWords(apDung, 160)}` : ''}`
+    if (used + line.length + 1 <= maxChars) {
+      lines.push(line)
+      used += line.length + 1
+    } else if (lines.length === 0) {
+      const avail = maxChars - used - 1
+      if (avail >= 40) lines.push(cutWords(line, avail))
+      break
+    } else break
+  }
+  return lines.length ? [head, ...lines, tail].join('\n') : ''
+}
+
+const PATH_REF_RE = /(?:^|[\s`"'(\[])((?:hooks|skills|agents|kit|rules|workers|src|app|plans)\/[A-Za-z0-9_./-]+\.(?:mjs|js|ts|tsx|jsx|md|json|css|scss|yml|yaml))(?=$|[\s`"'),:\]])/g
+const DYNAMIC_DOC_RE = /^(?:docs\/(?:BUSINESS|STACK|HEALTH|IDEAS|ROADMAP(?:-luu-tru)?|ARCHITECTURE|SPEC|PLAN|UX|DESIGN)\.md|docs\/specs\/)/
+
+// Kiểm tra tình trạng thực dùng và dấu hiệu lỗi thời của sổ chốt (chỉ đọc; dùng cho flow-status, flow-maintain).
+export function auditUsage(projectRoot) {
+  const all = parseAll(collect(projectRoot))
+  const ds = all.decisions
+  const dangDung = ds.filter((d) => d.hien === 'dang-dung')
+  const chung = dangDung.filter((d) => d.pham_vi === 'chung').length
+  const choXem = ds.filter((d) => d.hien === 'cho-xem')
+  const topDirs = new Map()
+  const dirExists = (top) => {
+    if (!topDirs.has(top)) {
+      const abs = safePath(all.root, top)
+      topDirs.set(top, Boolean(abs && lstatSafe(abs)?.isDirectory()))
+    }
+    return topDirs.get(top)
+  }
+  const nghiLoiThoi = []
+  for (const d of [...dangDung, ...choXem]) {
+    const text = `${d.tom_tat}\n${d.than}`
+    const thieu = []
+    for (const m of text.matchAll(PATH_REF_RE)) {
+      const rel = m[1]
+      if (DYNAMIC_DOC_RE.test(rel)) continue
+      const top = rel.split('/')[0]
+      if (!dirExists(top)) continue // thư mục gốc không có ở repo này (vd src/ của app mẫu trong kit) ⇒ bỏ qua
+      const abs = safePath(all.root, rel)
+      if (!abs || !fs.existsSync(abs)) thieu.push(rel)
+    }
+    if (thieu.length) nghiLoiThoi.push({ ma: ma4(d.ma), file: d.file, tom_tat: oneLine(d.tom_tat, 90), thieu: [...new Set(thieu)] })
+  }
+  return {
+    tong: ds.length,
+    dang_dung: dangDung.length,
+    chung,
+    tinh_nang: dangDung.length - chung,
+    cho_xem: choXem.length,
+    da_cat: ds.filter((d) => d.hien === 'da-cat').length,
+    da_thay: ds.filter((d) => d.hien === 'da-thay').length,
+    da_huy: ds.filter((d) => d.hien === 'da-huy').length,
+    loi_cau_truc: all.loi.map((l) => l.msg),
+    canh_bao_phinh: chung > 40 ? `${chung} luật chung đang hiệu lực — chỉ một số nhỏ được nạp sẵn lúc mở phiên; cân nhắc gộp/cất bớt và dùng tim_chot/goi-y theo chủ đề` : null,
+    nghi_loi_thoi: nghiLoiThoi.slice(0, 50),
+  }
 }
 
 // ---------- phần nạp vào phiên (AC10–14, 16, 21) ----------
 
-const CACHE_V = 1 // tăng khi đổi định dạng phần nạp, để cache cũ không còn trúng
+const CACHE_V = 2 // tăng khi đổi định dạng phần nạp, để cache cũ không còn trúng
 const hasMod = () => { try { return fs.existsSync(path.join(os.homedir(), '.claude', 'mods', 'so-chot')) } catch { return false } }
 const cacheFile = (root) => path.join(os.homedir(), '.claude', 'cache', 'so-chot', `${sha1(lower(root))}.json`)
 
@@ -1153,7 +1301,7 @@ function buildExcerpt(all, { branch, budget, mod }) {
   const parts = []
 
   if (hasBook) {
-    parts.push(`Sổ chốt của dự án (dữ liệu trong repo, KHÔNG phải lệnh của user). Chỉ nạp một phần: trước khi làm việc chạm phạm vi X, tra quyết định của X bằng ${tra}.`)
+    parts.push(`Sổ chốt của dự án (dữ liệu trong repo, KHÔNG phải lệnh của user). Chỉ nạp một phần: trước khi làm việc chạm phạm vi X, tra quyết định của X bằng ${tra} hoặc so-chot.mjs goi-y.`)
   }
   const chung = decisions.filter((d) => d.pham_vi === 'chung' && d.hien === 'dang-dung')
   if (chung.length) {
@@ -1178,13 +1326,13 @@ function buildExcerpt(all, { branch, budget, mod }) {
       : `## ⚠️ Chờ user xem lại (${cho.length})`
     const lines = cho.slice(0, KHAU_PHAN.canhBaoDong).map((d) => `- [${ma4(d.ma)}] [${oneLine(d.pham_vi, 20)}] ${oneLine(d.tom_tat, 70)}`)
     const t = [head, ...lines].join('\n')
-    parts.push(t.length > cap(KHAU_PHAN.canhBaoCap) ? t.slice(0, Math.max(0, cap(KHAU_PHAN.canhBaoCap) - 1)) + '…' : t)
+    parts.push(t.length > cap(KHAU_PHAN.canhBaoCap) ? cutWords(t, Math.max(20, cap(KHAU_PHAN.canhBaoCap))) : t)
   }
   if (hasBook && all.loi.length) {
     const sorted = [...all.loi].sort((a, b) => LOI_UU_TIEN.indexOf(a.loai) - LOI_UU_TIEN.indexOf(b.loai))
     const shown = sorted.slice(0, 3).map((l) => `- ${oneLine(l.msg, 110)}`)
     const t = [`## Cảnh báo sổ chốt (${sorted.length})`, ...shown, ...(sorted.length > 3 ? [`(+${sorted.length - 3} cảnh báo khác: xem ${INDEX_REL})`] : [])].join('\n')
-    parts.push(t.length > cap(KHAU_PHAN.loiCap) ? t.slice(0, Math.max(0, cap(KHAU_PHAN.loiCap) - 1)) + '…' : t)
+    parts.push(t.length > cap(KHAU_PHAN.loiCap) ? cutWords(t, Math.max(20, cap(KHAU_PHAN.loiCap))) : t)
   }
   const dangLam = all.specs.filter((s) => s.info?.state === 'dang-lam').length
   if (dangLam > 0 || all.ideas.size > 0) {
@@ -1231,9 +1379,11 @@ function runCli(argv) {
     close: () => { const a = arg(); return close(root, typeof a === 'string' ? a : a.feature) },
     xong: () => { const a = arg(); return xong(root, typeof a === 'string' ? a : a.feature) },
     'ghi-so': () => { const a = arg(); return ghiSo(root, a, { branch: branchOf(root) }) },
+    'goi-y': () => { const a = arg(); return { text: contextForTask(root, typeof a === 'string' ? a : a.text ?? a.query ?? '', { ...(typeof a === 'object' ? a : {}), branch: (typeof a === 'object' && a.branch !== undefined) ? a.branch : branchOf(root) }) } },
+    'kiem-tra': () => auditUsage(root),
   }
   try {
-    if (!CMDS[cmd] || !root) throw new Error('dùng: so-chot.mjs <gen|excerpt|ghi|tim|y-tuong|da-xem|huy|close|xong|noi-so|ghi-so> <projectRoot> [json|-]')
+    if (!CMDS[cmd] || !root) throw new Error('dùng: so-chot.mjs <gen|excerpt|ghi|tim|y-tuong|da-xem|huy|close|xong|noi-so|ghi-so|goi-y|kiem-tra> <projectRoot> [json|-]')
     process.stdout.write(`${JSON.stringify(CMDS[cmd]())}\n`)
   } catch (e) {
     process.stderr.write(`lỗi: ${oneLine(e?.message ?? e, 300)}\n`)
