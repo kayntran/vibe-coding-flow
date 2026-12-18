@@ -2876,6 +2876,15 @@ describe('mức kiểm theo diff thật: soát độc lập + bằng chứng quy
     })
   })
 
+  test('sensitiveKinds: tách được chữ dính số và chuỗi chữ hoa (oauth2, OAuth2Client, JWTVerifier, SSOLogin); tên gần giống vẫn không dính', () => {
+    const k = sensitiveKinds(['src/oauth2/callback.ts', 'src/OAuth2Client.ts', 'lib/JWTVerifier.java', 'web/SSOLogin.vue', 'billing2/run.py',
+      'src/author2.ts', 'src/Authority3Card.tsx', 'src/useSession.ts', 'src/HTMLParser.ts'])
+    assert.deepEqual(k, {
+      quyen: ['src/oauth2/callback.ts', 'src/OAuth2Client.ts', 'lib/JWTVerifier.java', 'web/SSOLogin.vue'],
+      tien: ['billing2/run.py'],
+    })
+  })
+
   test('Fast / diff thường: file tên gần giống, tài liệu, test auth ⇒ không đòi gì thêm, tự soát findings rỗng vẫn gộp được', () => {
     const fx = feat('src/author.go', 'docs/auth.md', 'tests/auth_test.go')
     stampBoth(fx, { qa: 'N/A - backend thuần\n' })

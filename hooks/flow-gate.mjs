@@ -189,7 +189,9 @@ const FIREBASE_RULES = /^(?:firestore|storage|database)\.rules(?:\.json)?$/i
 const TEST_DIRS = new Set(['test', 'tests', '__tests__', 'e2e', 'spec', '__mocks__', 'mocks', 'fixtures', '__fixtures__', 'testdata'])
 const SQL_PERM = /\b(?:create|alter|drop)\s+policy\b|\brow\s+level\s+security\b|^\s*(?:grant|revoke)\s|\bsecurity\s+definer\b/i
 export const SENS_LABEL = { quyen: 'quyền/đăng nhập', tien: 'tiền', 'du-lieu': 'dữ liệu/migration', khac: 'nhạy cảm theo .claude/flow.json' }
-const pathWords = (f) => f.replace(/\.[^./]+$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+// Tách từ: camelCase, chuỗi hoa liền (JWTVerifier ⇒ jwt verifier), chữ dính số (oauth2 ⇒ oauth 2).
+const pathWords = (f) => f.replace(/\.[^./]+$/, '').replace(/([A-Z]{2,})([A-Z][a-z])/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+  .replace(/([a-z])(\d)/gi, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
 const isDocPath = (f) => DOC_FILE.test(f) || f.startsWith('docs/')
 const isTestPath = (f) => /[._-](?:test|spec)s?\.[^/]+$/i.test(f) || /(?:^|\/)test_[^/]*\.py$/i.test(f) ||
   f.split('/').slice(0, -1).some((s) => TEST_DIRS.has(s.toLowerCase()))
