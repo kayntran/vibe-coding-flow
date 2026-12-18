@@ -210,6 +210,27 @@ test('waitMs [jp99]: dấu nối khoảng thời gian chỉ là phẩy / "and" /
   assert.equal(waitMs('try again at Dec 20th, 2026 1:53 PM UTC', now), Date.UTC(2026, 11, 20, 13, 53) - now, 'không giây vẫn như cũ')
 })
 
+test('waitMs: ngày cụ thể nhận độ lệch sau GMT/UTC thay vì cắt cụt ở GMT/UTC', () => {
+  const now = Date.UTC(2026, 11, 18, 0, 0)
+  assert.equal(waitMs('Try again at Dec 20th, 2026 1:53 PM GMT-0500', now), Date.UTC(2026, 11, 20, 18, 53) - now)
+  assert.equal(waitMs('try again at Dec 20th, 2026 1:53 PM UTC+07:00.', now), Date.UTC(2026, 11, 20, 6, 53) - now)
+  assert.equal(waitMs('Resets on Dec 20, 2026 13:53 (UTC+7)', now), Date.UTC(2026, 11, 20, 6, 53) - now, 'múi trong ngoặc, không phút')
+  assert.equal(waitMs('Try again at Dec 20th, 2026 1:53 PM +05:30', now), Date.UTC(2026, 11, 20, 8, 23) - now)
+  assert.equal(waitMs('Try again at Dec 20th, 2026 1:53 PM GMT+25:00', now), 3600_000, 'múi sai ⇒ không đoán, 1 giờ')
+})
+
+test('waitMs: giờ trần bắt buộc :phút hoặc AM/PM (cụm "resets 1/day" không chiếm chỗ); tên múi lạ ⇒ không coi là giờ máy', () => {
+  const now = new Date(2026, 11, 18, 19, 14).getTime()
+  const at = (h, m) => new Date(2026, 11, 18, h, m).getTime() - now
+  assert.equal(waitMs('You hit limit (resets 1/day). Try again at 9:38 PM.', now), at(21, 38))
+  assert.equal(waitMs('Resets 2x daily. Resets at 21:38', now), at(21, 38))
+  assert.equal(waitMs('Resets at 9:38 PM PST', now), 3600_000, 'PST không quy đổi được ⇒ 1 giờ, không lấy giờ máy')
+  assert.equal(waitMs('resets at 21:38 (America/New_York)', now), 3600_000)
+  assert.equal(waitMs('Try again at Dec 20th, 2026 1:53 PM EST', now), 3600_000, 'ngày cụ thể kèm múi lạ cũng vậy')
+  assert.equal(waitMs('Resets at 9:38 PM PST, or try again at 21:40', now), at(21, 40), 'mốc sau đọc được thì dùng mốc sau')
+  assert.equal(waitMs('try again at 9:38 PM. Upgrade to Pro', now), at(21, 38), 'chữ in hoa ở câu sau không phải múi')
+})
+
 test('writeJsonAtomic [jp99]: tên file tạm có hậu tố ngẫu nhiên; Windows rename bị khoá thoáng qua (EPERM/EACCES/EBUSY) ⇒ thử lại rồi thành công', () => {
   const d = tmp()
   const f = path.join(d, 's.json')

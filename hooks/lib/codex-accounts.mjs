@@ -19,20 +19,27 @@ const SPAN = String.raw`(?:\d+\s*(?:${UNIT})(?![a-z])(?:\s*,\s*(?:and\s+)?|\s+(?
 const ISO = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?`
 // Động từ báo giờ mở lại — mọi mốc giờ (ngày, ISO, giờ trần) chỉ nhận ngay sau cụm này, để mốc giờ trong dòng nhật ký thường không bị hiểu nhầm.
 const REOPEN = String.raw`\b(?:try again|resets?|available again)`
-// Múi giờ: "UTC", "GMT", "+07:00", "-0530", "GMT-0500", "UTC+7".
-const TZ = String.raw`(?:UTC|GMT)?\s*[+-]\d{1,2}(?::?\d{2})?|UTC|GMT`
-// Giờ không kèm ngày: "9:38 PM", "21:38", "21:38:05", "9pm"; múi giờ tuỳ chọn, có thể trong ngoặc. Nhận sau động từ mở lại,
+// Múi giờ: "UTC", "GMT", "+07:00", "-0530", "GMT-0500", "UTC+7", "UTC+07:00" (không mở đầu bằng \s* ⇒ không kề \s* khác, khỏi backtrack).
+const TZ = String.raw`(?:UTC|GMT)(?:\s*[+-]\d{1,2}(?::?\d{2})?)?|[+-]\d{1,2}(?::?\d{2})?`
+// Tên múi giờ kit không quy đổi được, đứng ngay sau mốc giờ ("9:38 PM PST", "(America/New_York)") ⇒ bỏ mốc đó thay vì hiểu nhầm là giờ máy.
+// Phân biệt hoa thường (viết tắt in hoa 2–5 chữ hoặc tên IANA Khu_vuc/Thanh_pho); UTC/GMT đã nằm trong TZ.
+const UNKNOWN_TZ = /^\s*\(?(?:(?!(?:UTC|GMT)(?![A-Za-z]))[A-Z]{2,5}(?![A-Za-z])|[A-Z][A-Za-z_]+\/[A-Za-z_])/
+// Ngày cụ thể "Dec 5th, 2026" + giờ tuỳ chọn ", 1:53 PM" / " at 13:53:05"; múi giờ chỉ nhận khi có giờ.
+const DAY = String.raw`[A-Z][a-z]{2,8}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}`
+const DAY_TIME = String.raw`,?\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?\s*(?:[AP]M)?`
+// Giờ không kèm ngày: "9:38 PM", "21:38", "21:38:05", "9pm"; bắt buộc có :phút hoặc AM/PM ngay sau giờ (lookahead), để cụm như
+// "resets 1/day" không chiếm chỗ của giờ thật phía sau. Múi giờ tuỳ chọn, có thể trong ngoặc. Nhận sau động từ mở lại,
 // hoặc đứng một mình (`--den "21:38"`).
-const CLOCK_BODY = String.raw`(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?\s*([AP]M)?(?![a-z\d:])(?:\s*\(?(${TZ})\)?)?`
+const CLOCK_BODY = String.raw`(\d{1,2})(?=:\d{2}|\s*[AP]M(?![a-z]))(?::(\d{2}))?(?::(\d{2}))?\s*([AP]M)?(?![a-z\d:])(?:\s*\(?(${TZ})\)?)?`
 // Mẫu "chỉ một giá trị" (--den) so trên chuỗi đã trim, chỉ chấm cuối tuỳ chọn: không để hai \s* kề nhau ở đuôi (chuỗi dài khoảng trắng
 // từng làm regex chạy cả chục giây).
 const RE = {
-  date: new RegExp(String.raw`${REOPEN}\s+(?:at|on)\s+([A-Z][a-z]{2,8}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}(?:,?\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?\s*(?:[AP]M)?(?:\s*(?:UTC|GMT|[+-]\d{2}:?\d{2}))?)?)`, 'i'),
+  date: new RegExp(String.raw`${REOPEN}\s+(?:at|on)\s+(${DAY})(?:(${DAY_TIME})(?:\s*\(?(${TZ})\)?)?)?`, 'i'), // 1 ngày · 2 giờ · 3 múi
   // ISO chỉ nhận khi đứng một mình, ngay sau động từ mở lại, hoặc "until" ngay sau chữ hết lượt ("limit hit until …"):
   // mốc giờ trong dòng nhật ký ("failed at <ISO>", "Token valid until <ISO>") không phải giờ mở lại.
   iso: new RegExp(String.raw`${REOPEN}\s+(?:(?:at|on|until|after)\s+)?(${ISO})|\b(?:quota|limit|blocked|locked)(?:\s+(?:hit|reached|exceeded|exhausted))?\s+until\s+(${ISO})`, 'i'),
   isoAlone: new RegExp(String.raw`^(${ISO})\.?$`, 'i'),
-  clock: new RegExp(String.raw`${REOPEN}(?:\s+at)?\s+${CLOCK_BODY}`, 'i'),
+  clock: new RegExp(String.raw`${REOPEN}(?:\s+at)?\s+${CLOCK_BODY}`, 'gi'), // duyệt mọi khớp: mốc đầu hỏng (múi lạ…) thì xét mốc sau
   clockAlone: new RegExp(String.raw`^(?:at\s+)?${CLOCK_BODY}\.?$`, 'i'),
   span: new RegExp(String.raw`${REOPEN}[^.\n]*?\bin\s+(${SPAN})`, 'i'),
   spanAlone: new RegExp(String.raw`^(?:in\s+)?(${SPAN})\.?$`, 'i'), // chỉ một khoảng thời gian: "30m", "2h15m", "1d 2h"
@@ -53,9 +60,18 @@ function offsetMs(tz) {
   return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] ?? 0)) * 60_000
 }
 
-/** Giờ không kèm ngày ⇒ lần tới giờ đó (hôm nay theo giờ máy hoặc múi giờ ghi trong chuỗi; đã qua ⇒ ngày mai). Giờ sai ⇒ null. */
-function nextClock(m, now) {
+/** Ngày cụ thể (khớp RE.date trong chuỗi src) ⇒ mốc ms: múi giờ ghi kèm ⇒ quy đổi; không múi ⇒ giờ máy; tên múi lạ ngay sau ⇒ NaN. */
+function dateAt(m, src) {
+  if (UNKNOWN_TZ.test(src.slice(m.index + m[0].length))) return NaN
+  const text = `${m[1]}${m[2] ?? ''}`.replace(/(\d)(?:st|nd|rd|th)/i, '$1').replace(/,?\s+at\s+/i, ' ').replace(/\.(?=\s)/, '').trim()
+  const off = offsetMs(m[3]?.toUpperCase())
+  return off === null ? Date.parse(text) : Date.parse(`${text} UTC`) - off
+}
+
+/** Giờ không kèm ngày (khớp trong chuỗi src) ⇒ lần tới giờ đó (hôm nay theo giờ máy hoặc múi giờ ghi trong chuỗi; đã qua ⇒ ngày mai). Giờ sai ⇒ null. */
+function nextClock(m, now, src = '') {
   if (!m[2] && !m[4]) return null // "try again at 9" không phút, không AM/PM ⇒ không phải giờ
+  if (UNKNOWN_TZ.test(src.slice(m.index + m[0].length))) return null // "9:38 PM PST": không đoán là giờ máy
   let h = Number(m[1])
   const min = Number(m[2] ?? 0), sec = Number(m[3] ?? 0)
   if (m[4]) {
@@ -103,23 +119,25 @@ export function listHomes({ env = process.env, home = os.homedir(), exists = fs.
 
 /**
  * Thời gian chờ tới lúc mở lại: "try again in 2 days 3 hours" / "in 45 minutes" / "in 1h 20m" / "Resets in 30h20m57s", ngày cụ thể
- * "try again at Dec 5th, 2026 1:53 PM" (giờ máy; có thể kèm giây và múi giờ) [KIỂM 2026-11-08, Codex gói miễn phí], giờ không kèm ngày
+ * "try again at Dec 5th, 2026 1:53 PM" (giờ máy; có thể kèm giây và múi giờ "UTC", "GMT-0500", "UTC+07:00") [KIỂM 2026-11-08, Codex gói miễn phí], giờ không kèm ngày
  * "try again at 9:38 PM" / "Resets at 21:38" / "resets at 9pm (UTC)" / chỉ "21:38" (lần tới giờ đó, đã qua ⇒ ngày mai) [KIỂM 2026-12-18, Codex],
  * mốc ISO 8601 (một mình, sau try again/resets/available again, hoặc "<quota|limit…> until <ISO>"),
- * hoặc chỉ một khoảng thời gian ("30m", "2h15m", "1d 2h" — user/script truyền `--den`). Tối thiểu 1 phút, tối đa 40 ngày. Không đọc được ⇒ 1 giờ.
+ * hoặc chỉ một khoảng thời gian ("30m", "2h15m", "1d 2h" — user/script truyền `--den`). Tối thiểu 1 phút, tối đa 40 ngày.
+ * Không đọc được, hoặc mốc giờ kèm tên múi lạ ("9:38 PM PST", "(America/New_York)") ⇒ 1 giờ.
  */
 export function waitMs(text, now = Date.now()) {
   const s = String(text ?? '')
   const alone = s.trim()
   const until = (t) => (Number.isFinite(t) && t > now ? clampWait(t - now) : null)
   const at = RE.date.exec(s)
-  const fromDate = at && until(Date.parse(at[1].replace(/(\d)(?:st|nd|rd|th)/i, '$1').replace(/,?\s+at\s+/i, ' ').replace(/\.(?=\s)/, '')))
+  const fromDate = at && until(dateAt(at, s))
   if (fromDate) return fromDate
   const iso = RE.isoAlone.exec(alone) ?? RE.iso.exec(s)
   const fromIso = iso && until(Date.parse(iso[1] ?? iso[2]))
   if (fromIso) return fromIso
-  for (const clock of [RE.clock.exec(s), RE.clockAlone.exec(alone)]) {
-    const fromClock = clock && until(nextClock(clock, now) ?? NaN)
+  const clocks = [...[...s.matchAll(RE.clock)].map((m) => [m, s]), [RE.clockAlone.exec(alone), alone]]
+  for (const [clock, src] of clocks) {
+    const fromClock = clock && until(nextClock(clock, now, src) ?? NaN)
     if (fromClock) return fromClock
   }
   const m = RE.span.exec(s) ?? RE.spanAlone.exec(alone)

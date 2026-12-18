@@ -304,6 +304,27 @@ test('CLI [jp99]: --den nhận giá trị bắt đầu bằng "-" (cả --den=�
   assert.match(st.stdout, /Đang hết lượt \(2\)/)
 })
 
+test('CLI: <instanceId> cắt khoảng trắng hai đầu; rỗng hay chứa "|" (dấu ngăn khoá sổ) ⇒ exit 2, không ghi sổ', () => {
+  const { run, file } = cliHome()
+  for (const [args, re] of [
+    [['het-luot', '   '], /het-luot cần <instanceId>/],
+    [['con-luot', ''], /con-luot cần <instanceId>/],
+    [['het-luot', 'codex|gpt-6.2-sol', '--den', '30m'], /het-luot: <instanceId> không được chứa "\|"/],
+    [['con-luot', ' a|b '], /con-luot: <instanceId> không được chứa "\|"/],
+    [['giao', 'coder|x'], /giao: <vai> không được chứa "\|"/],
+  ]) {
+    const r = run(...args)
+    assert.equal(r.status, 2, `${JSON.stringify(args)} ⇒ exit 2 (stderr: ${r.stderr})`)
+    assert.match(r.stderr, re)
+    assert.match(r.stderr, /Dùng: t3\.mjs giao <vai>/)
+  }
+  assert.equal(fs.existsSync(file), false, 'lỗi cú pháp không ghi sổ')
+  assert.equal(run('het-luot', '  ag2  ', '--den', '30m').status, 0)
+  assert.deepEqual(Object.keys(readT3State(file)), ['ag2'], 'ghi khoá đã cắt khoảng trắng')
+  assert.match(run('con-luot', ' ag2\t').stdout, /Đã mở lại ag2 \(cả tài khoản\)/)
+  assert.deepEqual(readT3State(file), {})
+})
+
 test('parseFlags: --ten giá trị / --ten=giá trị, giá trị bắt đầu bằng "-" giữ nguyên văn; tách tham số vị trí', () => {
   assert.deepEqual(parseFlags('het-luot', ['--den', '- limit', '--model=m'], ['den', 'model']), { pos: [], opts: { den: '- limit', model: 'm' } })
   assert.deepEqual(parseFlags('giao', ['x', '--lan', '-3'], ['lan']), { pos: ['x'], opts: { lan: '-3' } })

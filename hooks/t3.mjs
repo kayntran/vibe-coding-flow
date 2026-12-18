@@ -10,7 +10,8 @@
 //   node ~/.claude/hooks/t3.mjs het-luot <instanceId> [--model <id>] [--den "<dòng lỗi | 30m | 2h15m | 21:38 | ISO>"]   (không --den ⇒ 1 giờ)
 //   node ~/.claude/hooks/t3.mjs con-luot <instanceId> [--model <id>]    (mở lại ngay; không --model ⇒ cả tài khoản và mọi model của nó)
 //   node ~/.claude/hooks/t3.mjs trang-thai
-// Sai cú pháp (thiếu/lạ/thừa tham số, cờ thiếu giá trị) ⇒ in lỗi + hướng dẫn, thoát 2. Giá trị cờ lấy nguyên văn, kể cả khi bắt đầu bằng "-".
+// Sai cú pháp (thiếu/lạ/thừa tham số, cờ thiếu giá trị, <vai>/<instanceId> rỗng hay chứa "|") ⇒ in lỗi + hướng dẫn, thoát 2.
+// <vai>/<instanceId> được cắt khoảng trắng hai đầu; giá trị cờ lấy nguyên văn, kể cả khi bắt đầu bằng "-".
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chainSteps, loadRoles } from './lib/models.mjs'
@@ -128,16 +129,19 @@ function run(argv) {
     return emit(trangThai())
   }
   if (!Object.hasOwn(FLAGS, cmd ?? '')) usage(cmd ? `Lệnh lạ: ${cmd}` : 'Thiếu lệnh')
-  if (!arg || arg.startsWith('-')) usage(`${cmd} cần ${NOUN[cmd]} ngay sau tên lệnh`)
+  const id = arg?.trim() ?? ''
+  if (!id || arg.startsWith('-')) usage(`${cmd} cần ${NOUN[cmd]} ngay sau tên lệnh`)
+  // "|" là dấu ngăn instanceId|model trong khoá sổ hết lượt (t3Key): id chứa nó sẽ ghi/xoá nhầm mục.
+  if (id.includes('|')) usage(`${cmd}: ${NOUN[cmd]} không được chứa "|"`)
   const { pos, opts } = parseFlags(cmd, rest, FLAGS[cmd])
   if (pos.length) usage(`${cmd}: tham số thừa ${pos.join(' ')}`)
-  if (cmd === 'het-luot') return emit(hetLuot(arg, { model: opts.model ?? null, den: opts.den ?? '' }))
-  if (cmd === 'con-luot') return emit(conLuot(arg, { model: opts.model ?? null }))
+  if (cmd === 'het-luot') return emit(hetLuot(id, { model: opts.model ?? null, den: opts.den ?? '' }))
+  if (cmd === 'con-luot') return emit(conLuot(id, { model: opts.model ?? null }))
   const lan = Number(opts.lan ?? 1), bac = Number(opts.bac ?? 0)
   if (!(Number.isInteger(lan) && lan >= 1) || !(Number.isInteger(bac) && bac >= 0)) usage('--lan ≥ 1, --bac ≥ 0 (số nguyên)')
-  const r = giao(arg, { lan, bac })
-  if (!r.buoc.length) { console.error(`Vai ${arg}: không có bước nào chạy được bằng tài khoản đang bật trong T3 (xem orchestrator_capabilities).`); return 1 }
-  if (r.buoc[0].spentUntil) console.error(`Vai ${arg}: mọi bước đang hết lượt; bước đầu mở lại sớm nhất lúc ${gio(Date.parse(r.buoc[0].spentUntil))} (xem t3.mjs trang-thai).`)
+  const r = giao(id, { lan, bac })
+  if (!r.buoc.length) { console.error(`Vai ${id}: không có bước nào chạy được bằng tài khoản đang bật trong T3 (xem orchestrator_capabilities).`); return 1 }
+  if (r.buoc[0].spentUntil) console.error(`Vai ${id}: mọi bước đang hết lượt; bước đầu mở lại sớm nhất lúc ${gio(Date.parse(r.buoc[0].spentUntil))} (xem t3.mjs trang-thai).`)
   console.log(JSON.stringify(r, null, 2))
   return 0
 }

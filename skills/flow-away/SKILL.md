@@ -43,8 +43,13 @@ gì ra ngoài · không nới điều kiện xong để báo xong.
 - **Không kết thúc lượt khi còn việc làm được.** Chờ AI phụ chạy ngầm thì hệ thống tự gọi lại khi nó xong. Chống treo 3 tầng
   [jp99] (`~/.claude/skills/flow-team/references/chong-treo.md`): lệnh nền không tương tác, có timeout; brief có câu dừng `return=blocked`.
   - Paseo: chỉ ở chế độ vắng mới đặt MỘT nhịp đánh thức (`mcp__paseo__create_heartbeat`) để phiên tự dậy nếu đứng giữa chừng; xong việc xoá ngay.
-  - T3: không đặt nhịp hay timer; luồng con xong tự gọi lại phiên; lệnh nền tự chạy thì `t3_background_wait` (skill `flow-t3`). Được
-    đánh thức mà luồng con treo ⇒ `task_cancel` + giao bước kế; hết lượt ⇒ `t3.mjs het-luot` rồi bước kế.
+  - T3: không đặt nhịp hay timer để chờ luồng con; luồng con xong tự gọi lại phiên; lệnh nền tự chạy thì `t3_background_wait` (skill `flow-t3`).
+    Được đánh thức mà luồng con treo ⇒ `task_cancel` + giao bước kế; hết lượt ⇒ `t3.mjs het-luot` rồi bước kế.
+  - T3, canh điều kiện ngoài hay việc định kỳ (CI, deploy, PR được duyệt, máy phụ chạy xong): Scheduled task (`schedule_task`) kèm
+    **gate script** — 0 token: script chạy trước mỗi lượt hẹn, thoát 0 mới đánh thức AI, khác 0 thì bỏ lượt. Viết để chỉ thoát 0 khi có
+    thay đổi, lỗi hay việc thật (vd `test -n "$(git status --porcelain)"`), chạy nhanh, không hỏi, có timeout. Đặt ở ô "Gate script" của
+    lịch (trường `gateScript` nếu schema `schedule_task` có; không áp cho lịch webhook); thiếu cả hai ⇒ nhờ user điền ô đó trong lần hỏi
+    gom (bước 4). Xong việc xoá lịch (`delete_scheduled_task`).
   - Antigravity: `invoke_subagent` kèm đúng một timer `schedule` có `TimerCondition` (con xong tự huỷ); `run_command` nền đặt `NotificationTimeoutSeconds`.
   - Thức dậy sau khởi động lại ⇒ kiểm trạng thái thật (`git status`, log, `progress.md`, `manage_task status`) trước khi chạy lại.
 
