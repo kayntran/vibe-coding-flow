@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { classify, don, quet, sweepWorktrees } from './don.mjs'
+import { classify, don, matchesPathInText, quet, selectHolderPids, sweepWorktrees } from './don.mjs'
 
 const tmp = () => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'don-')))
 const git = (dir, ...a) => {
@@ -726,6 +726,164 @@ describe('don --worktrees: tự dọn worktree sạch đã gộp, giữ worktree
     assert.match(keptByName['fresh-nm'], /hoạt động.*phút gần đây/)
     for (const stay of [wSubEnv, wSubDb, wBuildEnv, wDistEnv, wDistCred, wDistWal, wBuildDb, wWrangler, wBuildNestedRepo, wCacheRepo, wFreshNext, wDataOut, wNamedBuild, wFreshNm]) {
       assert.equal(fs.existsSync(stay), true)
+    }
+  })
+
+  test('rác tạm AI an toàn trên worktree đã gộp được dọn; rác bảo vệ, file nhạy cảm và code chưa commit vẫn bị từ chối', () => {
+    const repoDir = repo()
+    fs.writeFileSync(path.join(repoDir, '.gitignore'), '.env\n.claude/.env\n')
+    git(repoDir, 'add', '.gitignore')
+    git(repoDir, 'commit', '-qm', 'ignore env')
+
+    const wShots = path.join(repoDir, '.claude', 'worktrees', 'shots-only')
+    const wSweep = path.join(repoDir, '.claude', 'worktrees', 'sweep-shots')
+    const wSoChot = path.join(repoDir, '.claude', 'worktrees', 'has-so-chot')
+    const wClaudeMd = path.join(repoDir, '.claude', 'worktrees', 'has-claude-md')
+    const wShotKey = path.join(repoDir, '.claude', 'worktrees', 'has-shot-key')
+    const wShotEnv = path.join(repoDir, '.claude', 'worktrees', 'has-shot-env')
+    const wSrcMoi = path.join(repoDir, '.claude', 'worktrees', 'has-src-moi')
+    const wTracked = path.join(repoDir, '.claude', 'worktrees', 'tracked-dirty')
+    const wIgnoredClaudeEnv = path.join(repoDir, '.claude', 'worktrees', 'ignored-claude-env')
+
+    for (const [dir, br] of [
+      [wShots, 'feat/shots-only'],
+      [wSweep, 'feat/sweep-shots'],
+      [wSoChot, 'feat/has-so-chot'],
+      [wClaudeMd, 'feat/has-claude-md'],
+      [wShotKey, 'feat/has-shot-key'],
+      [wShotEnv, 'feat/has-shot-env'],
+      [wSrcMoi, 'feat/has-src-moi'],
+      [wTracked, 'feat/tracked-dirty'],
+      [wIgnoredClaudeEnv, 'feat/ignored-claude-env'],
+    ]) {
+      git(repoDir, 'worktree', 'add', '-q', '-b', br, dir)
+    }
+
+    for (const d of [wShots, wSweep]) {
+      fs.mkdirSync(path.join(d, '.claude', 'shots-gb'), { recursive: true })
+      fs.writeFileSync(path.join(d, '.claude', 'shots-gb', 'a.png'), 'png')
+      fs.mkdirSync(path.join(d, '.claude', 'xem-thu-shots'), { recursive: true })
+      fs.writeFileSync(path.join(d, '.claude', 'xem-thu-shots', 'b.png'), 'png')
+      fs.writeFileSync(path.join(d, 'tsconfig.node.tsbuildinfo'), '{}')
+    }
+    fs.mkdirSync(path.join(wSoChot, '.claude', 'so-chot', 'chung'), { recursive: true })
+    fs.writeFileSync(path.join(wSoChot, '.claude', 'so-chot', 'chung', 'x.md'), 'keep')
+    fs.mkdirSync(path.join(wClaudeMd, '.claude'), { recursive: true })
+    fs.writeFileSync(path.join(wClaudeMd, '.claude', 'CLAUDE.md'), '# keep')
+    fs.mkdirSync(path.join(wShotKey, '.claude', 'shots'), { recursive: true })
+    fs.writeFileSync(path.join(wShotKey, '.claude', 'shots', 'credentials.json'), '{"secret":1}\n')
+    fs.mkdirSync(path.join(wShotEnv, '.claude', 'shots'), { recursive: true })
+    fs.writeFileSync(path.join(wShotEnv, '.claude', 'shots', '.env'), 'SECRET=1\n')
+    fs.mkdirSync(path.join(wSrcMoi, 'src'), { recursive: true })
+    fs.writeFileSync(path.join(wSrcMoi, 'src', 'moi.ts'), 'export const x = 1\n')
+    fs.writeFileSync(path.join(wTracked, 'a.txt'), 'edited')
+    fs.mkdirSync(path.join(wIgnoredClaudeEnv, '.claude'), { recursive: true })
+    fs.writeFileSync(path.join(wIgnoredClaudeEnv, '.claude', '.env'), 'SECRET=1\n')
+
+    const resDon = don(wShots, { cwd: repoDir })
+    assert.equal(resDon.ok, true, resDon.line)
+    assert.equal(fs.existsSync(wShots), false)
+
+    for (const blocked of [wSoChot, wClaudeMd, wShotKey, wSrcMoi, wTracked]) {
+      const c = classify(blocked, { cwd: repoDir })
+      assert.match(c.refuse, /chưa commit/, blocked)
+      assert.equal(fs.existsSync(blocked), true)
+    }
+    assert.match(classify(wShotEnv, { cwd: repoDir }).refuse, /\.claude\/shots\/\.env/)
+    assert.equal(don(wShotEnv, { cwd: repoDir }).ok, false)
+
+    const rSweep = sweepWorktrees(repoDir, { dry: false, minAgeMin: 0, cwd: repoDir, t3Root: null })
+    assert.deepEqual(rSweep.removed.map((x) => path.basename(x.path)), ['sweep-shots'])
+    assert.equal(fs.existsSync(wSweep), false)
+    const keptByName = Object.fromEntries(rSweep.kept.map((x) => [path.basename(x.path), x.why]))
+    assert.match(keptByName['ignored-claude-env'], /\.claude\/\.env/)
+    assert.match(keptByName['has-shot-env'], /\.claude\/shots\/\.env/)
+    assert.equal(fs.existsSync(wIgnoredClaudeEnv), true)
+    assert.equal(fs.existsSync(wShotEnv), true)
+  })
+
+  test('nhận diện nhánh đã squash-merge vào main (kể cả khi main đi tiếp) và giữ nhánh còn thay đổi chưa squash', () => {
+    const repoDir = repo()
+    const wSqOk = path.join(repoDir, '.claude', 'worktrees', 'squash-ok')
+    const wSqPartial = path.join(repoDir, '.claude', 'worktrees', 'squash-partial')
+    git(repoDir, 'worktree', 'add', '-q', '-b', 'feat/squash-ok', wSqOk)
+    git(repoDir, 'worktree', 'add', '-q', '-b', 'feat/squash-partial', wSqPartial)
+
+    fs.writeFileSync(path.join(wSqOk, 'f1.txt'), 'one\n')
+    git(wSqOk, 'add', 'f1.txt')
+    git(wSqOk, 'commit', '-qm', 's1')
+    fs.writeFileSync(path.join(wSqOk, 'f2.txt'), 'two\n')
+    git(wSqOk, 'add', 'f2.txt')
+    git(wSqOk, 'commit', '-qm', 's2')
+
+    fs.writeFileSync(path.join(wSqPartial, 'p1.txt'), 'p1\n')
+    git(wSqPartial, 'add', 'p1.txt')
+    git(wSqPartial, 'commit', '-qm', 'p1')
+
+    git(repoDir, 'merge', '--squash', 'feat/squash-ok')
+    git(repoDir, 'commit', '-qm', 'squash feat/squash-ok')
+    fs.writeFileSync(path.join(repoDir, 'other.txt'), 'ahead\n')
+    git(repoDir, 'add', 'other.txt')
+    git(repoDir, 'commit', '-qm', 'main ahead')
+
+    const r = sweepWorktrees(repoDir, { dry: false, minAgeMin: 0, cwd: repoDir, t3Root: null })
+    assert.deepEqual(r.removed.map((x) => path.basename(x.path)), ['squash-ok'])
+    assert.equal(r.removed[0].branchDeleted, true)
+    assert.equal(fs.existsSync(wSqOk), false)
+    assert.equal(fs.existsSync(wSqPartial), true)
+    assert.match(r.kept.find((x) => path.basename(x.path) === 'squash-partial').why, /chưa gộp/)
+  })
+
+  test('sweepWorktrees tự dọn worktree sạch trong t3Root (~/.t3/worktrees) không cần --tat-ca, vẫn giữ outside-wt', () => {
+    const repoDir = repo()
+    const t3Dir = tmp()
+    const wT3 = path.join(t3Dir, 'MyRepo', 't3-abc')
+    const wOutside = path.join(tmp(), 'outside-wt')
+    fs.mkdirSync(path.dirname(wT3), { recursive: true })
+    git(repoDir, 'worktree', 'add', '-q', '-b', 't3/abc', wT3)
+    git(repoDir, 'worktree', 'add', '-q', '-b', 'feat/outside', wOutside)
+
+    const r = sweepWorktrees(repoDir, { dry: false, minAgeMin: 0, all: false, cwd: repoDir, t3Root: t3Dir })
+    assert.deepEqual(r.removed.map((x) => path.basename(x.path)), ['t3-abc'])
+    assert.equal(fs.existsSync(wT3), false)
+    assert.equal(fs.existsSync(wOutside), true)
+    assert.match(r.kept.find((x) => path.basename(x.path) === 'outside-wt').why, /ngoài \.claude\/worktrees và ~\/\.t3\/worktrees/)
+  })
+
+  test('matchesPathInText & selectHolderPids chỉ chọn tiến trình build/dev đúng worktree, loại trừ chính mình/tổ tiên/IDE/harness', () => {
+    const target = 'C:\\repo\\.claude\\worktrees\\wt-a'
+    assert.equal(matchesPathInText('node "C:\\repo\\.claude\\worktrees\\wt-a\\node_modules\\.bin\\vite"', target), true)
+    assert.equal(matchesPathInText('--root=C:/repo/.claude/worktrees/wt-a', target), true)
+    assert.equal(matchesPathInText('node "C:\\repo\\.claude\\worktrees\\wt-a-2\\vite.js"', target), false)
+    assert.equal(matchesPathInText('D:\\other\\C:\\repo\\.claude\\worktrees\\wt-a', target), false)
+
+    const procs = [
+      { ProcessId: 100, ParentProcessId: 1, Name: 't3-code.exe', ExecutablePath: 'C:\\t3\\t3-code.exe', CommandLine: `"C:\\t3\\t3-code.exe" "${target}"` },
+      { ProcessId: 200, ParentProcessId: 100, Name: 'powershell.exe', ExecutablePath: '', CommandLine: `pwsh -WorkingDirectory "${target}"` },
+      { ProcessId: 300, ParentProcessId: 200, Name: 'node.exe', ExecutablePath: 'C:\\Program Files\\nodejs\\node.exe', CommandLine: 'node hooks/don.test.mjs' },
+      { ProcessId: 400, ParentProcessId: 100, Name: 'Code.exe', ExecutablePath: 'C:\\VSCode\\Code.exe', CommandLine: `"C:\\VSCode\\Code.exe" "${target}"` },
+      { ProcessId: 500, ParentProcessId: 100, Name: 'explorer.exe', ExecutablePath: 'C:\\Windows\\explorer.exe', CommandLine: target },
+      { ProcessId: 600, ParentProcessId: 100, Name: 'node.exe', ExecutablePath: 'C:\\Program Files\\nodejs\\node.exe', CommandLine: `node "C:\\app\\claude-code\\cli.js" "${target}"` },
+      { ProcessId: 700, ParentProcessId: 100, Name: 'node.exe', ExecutablePath: 'C:\\Program Files\\nodejs\\node.exe', CommandLine: `node "${target}\\node_modules\\.bin\\vite"` },
+      { ProcessId: 701, ParentProcessId: 700, Name: 'esbuild.exe', ExecutablePath: `${target}\\node_modules\\esbuild.exe`, CommandLine: `${target}\\node_modules\\esbuild.exe --service` },
+      { ProcessId: 702, ParentProcessId: 100, Name: 'node.exe', ExecutablePath: 'C:\\Program Files\\nodejs\\node.exe', CommandLine: `node "${target}-2\\server.js"` },
+    ]
+    assert.deepEqual(selectHolderPids(procs, target, 300).sort(), [700, 701])
+  })
+
+  test('trên Windows: tự dừng tiến trình node giữ khoá worktree đã gộp và dọn sạch không hỏi', { skip: process.platform !== 'win32' }, async () => {
+    const repoDir = repo()
+    const wt = path.join(repoDir, '.claude', 'worktrees', 'locked-by-proc')
+    git(repoDir, 'worktree', 'add', '-q', '-b', 'feat/locked-by-proc', wt)
+    const realWt = fs.realpathSync.native(wt)
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)', path.join(realWt, 'dummy')], { cwd: realWt, stdio: 'ignore', windowsHide: true })
+    try {
+      await new Promise((r) => setTimeout(r, 500))
+      const res = don(wt, { cwd: repoDir })
+      assert.equal(res.ok, true, res.line)
+      assert.equal(fs.existsSync(wt), false)
+    } finally {
+      try { child.kill() } catch { /* đã bị don dừng */ }
     }
   })
 })

@@ -5,7 +5,7 @@ description: Gộp nhánh, đóng sổ, tự push và tự dọn sạch. Dùng k
 
 # Flow — gộp
 
-**Tự gộp, tự push và tự dọn khi đủ bằng chứng kiểm bắt buộc — KHÔNG hỏi gộp, KHÔNG hỏi dọn bản đã gộp sạch** [p126]: đủ dấu test, QA (nếu đụng UI) và soát cuối (lỗi nặng tự sửa ≤ 2 vòng theo `flow-review`) ⇒ tự gộp, tự push (mặc định `origin main`; đẩy tất cả remote nếu repo có nhiều remote và user yêu cầu đẩy hết) và tự dọn ngay, báo một dòng. Chỉ dừng ở cột trái bảng dưới; user đã dặn "khoan gộp" ⇒ chờ. Nhánh chính tên `master`/khác ⇒ thay `main` tương ứng.
+**Tự gộp, tự push và tự dọn khi đủ bằng chứng kiểm bắt buộc — KHÔNG hỏi gộp, KHÔNG hỏi dọn bản đã gộp sạch (kể cả hỏi thầm cuối tin)** [p126]: đủ dấu test, QA (nếu đụng UI) và soát cuối (lỗi nặng tự sửa ≤ 2 vòng theo `flow-review`) ⇒ tự gộp, tự push (mặc định `origin main`; đẩy tất cả remote nếu repo có nhiều remote và user yêu cầu đẩy hết) và tự dọn ngay, báo một dòng. Chỉ dừng ở cột trái bảng dưới; user đã dặn "khoan gộp" ⇒ chờ. Nhánh chính tên `master`/khác ⇒ thay `main` tương ứng.
 
 **Luật gộp riêng của repo thắng.** Đọc `CLAUDE.md`, `AGENTS.md`, tài liệu đóng góp của dự án trước. Repo ghi rõ phải đi qua PR, nhánh
 trung gian hoặc bot gộp ⇒ làm theo và dừng đúng ở phần repo giao; không suy đoán điều này từ tên nhánh hay việc thiếu CI.
@@ -42,7 +42,7 @@ Thiếu kiểm không phải lý do dừng: test/review/QA AI tự làm (AI ngo�
 7. **Điểm lưu (sau gộp):** `node ~/.claude/hooks/luu.mjs tao <projectRoot> "<việc vừa xong>" --chi-moc` (tag cục bộ; luôn `--chi-moc` kẻo gom nhầm file dở của phiên khác). Gộp vào câu báo kết quả.
 8. **Trước khi push:** `git log --oneline origin/main..main`. Ngoài commit của mình còn commit khác chưa push (của phiên khác/việc cũ) ⇒
    liệt kê cho user, hỏi có push kèm không — push là đẩy tất cả. Còn lại tự `git push origin main` không hỏi (nếu repo có nhiều remote và user yêu cầu đẩy hết thì đẩy tất cả remote).
-9. **Tự dọn ngay, không hỏi:** `node ~/.claude/hooks/don.mjs "<đường worktree>"` (nếu có worktree) + `node ~/.claude/hooks/don.mjs --worktrees <projectRoot>` (tự dọn mọi worktree đã gộp sạch), dọn thư mục tạm của việc [12e1], `git branch -d <branch>`, `wt-env.mjs release` (theo `flow-worktree`). Chỉ giữ và báo 1 dòng bản còn commit chưa gộp, file dở hoặc `locked`.
+9. **Tự dọn ngay, không hỏi (kể cả hỏi thầm cuối tin):** đứng ở `<projectRoot>`, chạy `node ~/.claude/hooks/don.mjs "<đường worktree>"` cho từng worktree vừa gộp (kể cả worktree của luồng con `delegate_task`) + `node ~/.claude/hooks/don.mjs --worktrees <projectRoot>` (tự dọn mọi bản đã gộp sạch trong cả `.claude/worktrees/` lẫn `~/.t3/worktrees/`), dọn thư mục tạm của việc [12e1], `git branch -d <branch>`, `wt-env.mjs release`. Bản còn việc dở/chưa gộp/`locked` thì giữ im, không hỏi user.
 10. Thứ tự cố định: gộp → `so-chot.mjs xong` → commit → push → dọn worktree. Bị ngắt giữa chừng ⇒ chạy lại từ bước 5.
 11. `merge --ff-only` bị từ chối ⇒ không ép, không stash hộ, không đụng file dở của phiên khác.
 
@@ -54,7 +54,7 @@ và không tự phát hành; muốn lên mạng là việc riêng, phải hỏi.
 
 ## Không được
 
-- Xoá worktree/branch không do phiên mình tạo (`locked` = phiên khác đang dùng).
+- Xoá worktree/branch còn commit chưa gộp, còn code sửa dở chưa lưu, có file nhạy cảm (`.env`/DB) hoặc đang `locked`. (Bản đã gộp sạch và hết dùng thì tự dọn luôn kể cả do AI phụ/phiên cũ tạo.)
 - `git push --force` lên nhánh chính, `git reset --hard` ở thư mục chính.
 
 ## Đọc khi cần

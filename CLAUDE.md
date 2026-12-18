@@ -16,7 +16,7 @@ hoặc phải đổi/cắt yêu cầu rõ. Riêng nền công nghệ đầu dự
    thay đổi khó đảo hay kiến trúc lớn, kiểm sâu và soát độc lập. Tự làm đến kết quả, không đợi ký từng pha.
 4. Tự khắc phục kiểm tra hỏng. Thiếu bằng chứng bắt buộc ⇒ chặn gộp, chỉ miễn đúng phần user duyệt theo flow-merge.
    Đạt ⇒ tự gộp, push đúng remote và dọn bản đã gộp sạch, hết dùng. Tôn trọng luật PR, yêu cầu chờ và phạm vi được giao.
-   Không hỏi gộp hay dọn thường lệ. Phát hành, xoá dữ liệu thật, chi tiền hay gửi ngoài phạm vi phải có quyền riêng.
+   Không hỏi gộp hay dọn bản sao (kể cả hỏi thầm cuối tin). Phát hành, xoá dữ liệu thật, chi tiền hay gửi ngoài phạm vi phải có quyền riêng.
    Tuyệt đối không lách cổng an toàn, không sửa kit giữa dự án. Bảo vệ khoá, dữ liệu, thư mục và nhánh chính.
 
 ## Phong cách UI

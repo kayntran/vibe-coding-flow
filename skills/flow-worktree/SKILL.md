@@ -38,13 +38,13 @@ Theo skill `flow-merge`: tự gộp khi việc đã xanh, chỉ hỏi ở các c
 
 ## 5. Dọn
 
-Chỉ tự dọn worktree **do phiên mình tạo và đã gộp**. Theo đúng thứ tự:
+Tự dọn ngay mọi worktree **đã gộp sạch vào nhánh chính** và không đang chạy dở (kể cả do AI phụ hoặc phiên cũ tạo); **tuyệt đối không hỏi user** (cấm cả AskUserQuestion lẫn hỏi thầm cuối tin). Luôn đứng ở thư mục chính (`projectRoot`), không đứng trong worktree sắp xoá. Theo đúng thứ tự:
 
 1. **Xem trước:** `git -C <wt> status --porcelain` (còn file dở?), `git log --oneline main..<branch>` (còn commit chưa gộp?), có repo lồng bên
    trong không. Có thứ gì chưa gộp ⇒ dừng, kể cho user, không dọn.
 2. **Dừng tiến trình mình đã bật** trong worktree đó (dev server, watcher). Chỉ dừng cái mình ghi lại, không dừng theo tên chung. Windows
    giữ khoá file khi tiến trình còn chạy nên phải làm trước khi gỡ.
-3. **Gỡ:** `node ~/.claude/hooks/don.mjs "<đường worktree>"` (tự từ chối nếu chưa gộp sạch, bị khoá, có repo lồng), rồi
+3. **Gỡ:** `node ~/.claude/hooks/don.mjs "<đường worktree>"` (tự bỏ rác tạm AI như `.claude/shots*`, `*.tsbuildinfo`; nhận cả nhánh squash-merge; tự dừng tiến trình build/dev thừa giữ khoá trên Windows và prune — không bỏ dở than "bị chặn vì đang mở"), rồi
    `git branch -d <branch>` và `node ~/.claude/hooks/wt-env.mjs release <đường worktree>`. Không gõ lệnh xoá đệ quy.
 4. **Thư mục tạm của việc** [12e1]: chép thứ còn cần (ảnh bằng chứng, báo cáo) vào `docs/specs/<việc>/notes/`, rồi
    `node ~/.claude/hooks/don.mjs "<thư mục tạm>"`. Việc không có worktree (hỏi đáp, research, việc ngoài git) cũng dọn bước này khi xong.
@@ -60,11 +60,11 @@ trong ~/.claude/logs/don-quet.json>`; bỏ `--tu` là xét cả đồ có sẵn.
 
 ### Tự dọn bản sao cũ đã gộp
 
-Chạy `node ~/.claude/hooks/don.mjs --worktrees <repo>` để tự động dọn mọi worktree đã gộp sạch trong `.claude/worktrees/` (không hỏi; thêm `--tat-ca` nếu cần dọn cả worktree anh em cũ nằm ngoài `.claude/worktrees`). Giữ lại và báo 1 dòng các bản còn commit chưa gộp, file sửa dở, file ignored ngoài build (`.env`/DB) hoặc đang hoạt động/`locked`.
+Chạy `node ~/.claude/hooks/don.mjs --worktrees <repo>` để tự động dọn mọi worktree đã gộp sạch trong **cả `.claude/worktrees/` lẫn `~/.t3/worktrees/`** (không hỏi; thêm `--tat-ca` nếu dọn thêm worktree anh em cũ bên ngoài). Bản còn việc dở/chưa gộp/file nhạy cảm/`locked` thì giữ im, không hỏi thầm user.
 
 ## Không được
 
-- Xoá worktree/branch không do phiên mình tạo khi user chưa gật (`locked` = phiên khác đang dùng).
+- Xoá worktree/branch còn commit chưa gộp, còn code sửa dở chưa lưu, có file nhạy cảm (`.env`/DB) hoặc đang bị phiên sống dùng (`locked`). (Worktree đã gộp sạch và hết dùng thì tự dọn luôn kể cả do AI phụ/phiên cũ tạo — không hỏi user.)
 - `git push --force` lên nhánh chính, `git reset --hard` ở thư mục chính.
 
 ## Đọc khi cần

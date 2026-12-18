@@ -35,6 +35,7 @@ này cần kết quả ngay và vai đó bảng giao cho Claude (`ui`, `qa-teste
   một `delegate_task` mới kèm báo cáo trước, không nhắn vào luồng cũ.
 - Vai viết code: `git diff --name-only <base>...<commit>` so với `scope=`; có file ngoài phạm vi ⇒ không nhận. Chạy `accept=` trên commit
   đó (worktree của luồng con hoặc cherry-pick vào worktree của mình rồi chạy), xanh mới nhận.
+- Làn dùng `isolation: "worktree"`: ngay sau khi tích hợp/cherry-pick/gộp xong commit của làn đó, đứng ở thư mục chính chạy ngay `node ~/.claude/hooks/don.mjs "<worktreePath>"` + xoá nhánh đã gộp (`git branch -d` hoặc `-D` khi `don.mjs` đã xác nhận gộp sạch). Không để sót trong `~/.t3/worktrees/` và tuyệt đối không hỏi user (kể cả hỏi thầm cuối tin).
 - Ghi chi phí: `node ~/.claude/hooks/chi-phi.mjs ghi '{"role":"<vai>","host":"<codex|agy|claude|droid>","model":"<id>","effort":"<mức>","result":"ok|loi|het-luot"}'`;
   kiểm xong `chi-phi.mjs dat <id> co|khong`.
 
