@@ -886,4 +886,168 @@ describe('don --worktrees: tự dọn worktree sạch đã gộp, giữ worktree
       try { child.kill() } catch { /* đã bị don dừng */ }
     }
   })
+
+  test('vá #1 & #4: chặn .claude/commands/private.md, build/release.ps1 chưa ignore, .claude/so-chot trong .claude/ bị ignore và node_modules/.cache/dev.db', () => {
+    const repoNoIgnore = repo()
+    const wCmd = path.join(repoNoIgnore, '.claude', 'worktrees', 'cmd-untracked')
+    const wBuildPs = path.join(repoNoIgnore, '.claude', 'worktrees', 'build-ps1')
+    git(repoNoIgnore, 'worktree', 'add', '-q', '-b', 'feat/cmd-untracked', wCmd)
+    git(repoNoIgnore, 'worktree', 'add', '-q', '-b', 'feat/build-ps1', wBuildPs)
+    fs.mkdirSync(path.join(wCmd, '.claude', 'commands'), { recursive: true })
+    fs.writeFileSync(path.join(wCmd, '.claude', 'commands', 'private.md'), '# private\n')
+    fs.mkdirSync(path.join(wBuildPs, 'build'), { recursive: true })
+    fs.writeFileSync(path.join(wBuildPs, 'build', 'release.ps1'), 'Write-Output 1\n')
+
+    assert.match(classify(wCmd, { cwd: repoNoIgnore }).refuse, /chưa commit/)
+    assert.match(classify(wBuildPs, { cwd: repoNoIgnore }).refuse, /chưa commit/)
+    assert.equal(don(wCmd, { cwd: repoNoIgnore }).ok, false)
+    assert.equal(don(wBuildPs, { cwd: repoNoIgnore }).ok, false)
+    assert.equal(fs.existsSync(path.join(wCmd, '.claude', 'commands', 'private.md')), true)
+    assert.equal(fs.existsSync(path.join(wBuildPs, 'build', 'release.ps1')), true)
+
+    const repoDir = repo()
+    fs.writeFileSync(path.join(repoDir, '.gitignore'), '.claude/\nnode_modules/\n')
+    git(repoDir, 'add', '.gitignore')
+    git(repoDir, 'commit', '-qm', 'ignore claude and node_modules')
+
+    const wIgnoredCmd = path.join(repoDir, '.claude', 'worktrees', 'ignored-claude-cmd')
+    const wIgnoredSoChot = path.join(repoDir, '.claude', 'worktrees', 'ignored-claude-sochot')
+    const wNmDb = path.join(repoDir, '.claude', 'worktrees', 'nm-cache-db')
+    const wClaudeAllowed = path.join(repoDir, '.claude', 'worktrees', 'ignored-claude-shots')
+    const wNmClean = path.join(repoDir, '.claude', 'worktrees', 'nm-clean')
+
+    for (const [dir, br] of [
+      [wIgnoredCmd, 'feat/ignored-claude-cmd'],
+      [wIgnoredSoChot, 'feat/ignored-claude-sochot'],
+      [wNmDb, 'feat/nm-cache-db'],
+      [wClaudeAllowed, 'feat/ignored-claude-shots'],
+      [wNmClean, 'feat/nm-clean'],
+    ]) {
+      git(repoDir, 'worktree', 'add', '-q', '-b', br, dir)
+    }
+
+    fs.mkdirSync(path.join(wIgnoredCmd, '.claude', 'commands'), { recursive: true })
+    fs.writeFileSync(path.join(wIgnoredCmd, '.claude', 'commands', 'private.md'), '# private\n')
+    fs.mkdirSync(path.join(wIgnoredSoChot, '.claude', 'so-chot'), { recursive: true })
+    fs.writeFileSync(path.join(wIgnoredSoChot, '.claude', 'so-chot', 'decision.md'), 'keep')
+    fs.mkdirSync(path.join(wNmDb, 'node_modules', '.cache'), { recursive: true })
+    fs.writeFileSync(path.join(wNmDb, 'node_modules', '.cache', 'dev.db'), 'sqlite')
+    fs.mkdirSync(path.join(wClaudeAllowed, '.claude', 'shots'), { recursive: true })
+    fs.writeFileSync(path.join(wClaudeAllowed, '.claude', 'shots', 'ok.png'), 'png')
+    fs.mkdirSync(path.join(wNmClean, 'node_modules', 'pkg'), { recursive: true })
+    fs.writeFileSync(path.join(wNmClean, 'node_modules', 'pkg', 'index.js'), 'export {}\n')
+
+    assert.match(classify(wIgnoredCmd, { cwd: repoDir }).refuse, /\.claude\/commands\/private\.md/)
+    assert.match(classify(wIgnoredSoChot, { cwd: repoDir }).refuse, /\.claude\/so-chot\/decision\.md/)
+    assert.match(classify(wNmDb, { cwd: repoDir }).refuse, /node_modules\/\.cache\/dev\.db/)
+    assert.equal(don(wIgnoredCmd, { cwd: repoDir }).ok, false)
+    assert.equal(don(wIgnoredSoChot, { cwd: repoDir }).ok, false)
+    assert.equal(don(wNmDb, { cwd: repoDir }).ok, false)
+    assert.equal(fs.existsSync(path.join(wIgnoredCmd, '.claude', 'commands', 'private.md')), true)
+    assert.equal(fs.existsSync(path.join(wIgnoredSoChot, '.claude', 'so-chot', 'decision.md')), true)
+    assert.equal(fs.existsSync(path.join(wNmDb, 'node_modules', '.cache', 'dev.db')), true)
+
+    const r = sweepWorktrees(repoDir, { dry: false, minAgeMin: 0, cwd: repoDir, t3Root: null })
+    assert.deepEqual(r.removed.map((x) => path.basename(x.path)).sort(), ['ignored-claude-shots', 'nm-clean'])
+  })
+
+  test('vá #2: chặn nhánh có feat + revert (net diff rỗng so với merge-base) khi main đi tiếp, không nhận nhầm là đã squash', () => {
+    const repoDir = repo()
+    const wRev = path.join(repoDir, '.claude', 'worktrees', 'feat-revert')
+    git(repoDir, 'worktree', 'add', '-q', '-b', 'feat/revert-empty', wRev)
+
+    fs.writeFileSync(path.join(wRev, 'temp.txt'), 'v1\n')
+    git(wRev, 'add', 'temp.txt')
+    git(wRev, 'commit', '-qm', 'feat')
+    fs.rmSync(path.join(wRev, 'temp.txt'))
+    git(wRev, 'add', '-A')
+    git(wRev, 'commit', '-qm', 'revert')
+
+    fs.writeFileSync(path.join(repoDir, 'other.txt'), 'ahead\n')
+    git(repoDir, 'add', 'other.txt')
+    git(repoDir, 'commit', '-qm', 'main ahead')
+
+    assert.match(classify(wRev, { cwd: repoDir }).refuse, /chưa gộp/)
+    const r = sweepWorktrees(repoDir, { dry: false, minAgeMin: 0, cwd: repoDir, t3Root: null })
+    assert.deepEqual(r.removed, [])
+    assert.equal(fs.existsSync(wRev), true)
+    assert.notEqual(git(repoDir, 'branch', '--list', 'feat/revert-empty').trim(), '')
+  })
+
+  test('vá #3: worktree bị locked kèm file shots không bị xoá gì; worktree có file lạ cùng shots vẫn bị chặn nguyên vẹn', () => {
+    const repoDir = repo()
+    const wLock = path.join(repoDir, '.claude', 'worktrees', 'locked-with-shots')
+    const wLate = path.join(repoDir, '.claude', 'worktrees', 'late-with-shots')
+    git(repoDir, 'worktree', 'add', '-q', '-b', 'feat/locked-shots', wLock)
+    git(repoDir, 'worktree', 'add', '-q', '-b', 'feat/late-shots', wLate)
+
+    for (const d of [wLock, wLate]) {
+      fs.mkdirSync(path.join(d, '.claude', 'shots'), { recursive: true })
+      fs.writeFileSync(path.join(d, '.claude', 'shots', 'shot.png'), 'png')
+    }
+    git(repoDir, 'worktree', 'lock', wLock)
+    fs.writeFileSync(path.join(wLate, 'late-edit.txt'), 'draft')
+
+    const rLock = don(wLock, { cwd: repoDir })
+    assert.equal(rLock.ok, false)
+    assert.match(rLock.line, /khoá/)
+    assert.equal(fs.existsSync(path.join(wLock, '.claude', 'shots', 'shot.png')), true)
+
+    const rLate = don(wLate, { cwd: repoDir })
+    assert.equal(rLate.ok, false)
+    assert.match(rLate.line, /chưa commit/)
+    assert.equal(fs.existsSync(path.join(wLate, 'late-edit.txt')), true)
+    assert.equal(fs.existsSync(path.join(wLate, '.claude', 'shots', 'shot.png')), true)
+  })
+
+  test('vá #5 & #6: tokenizer tôn trọng dấu nháy, nhận CurrentDirectory, lọc riêng từng con cháu và trả thứ tự con trước cha', () => {
+    const target = 'C:\\repo\\.claude\\worktrees\\wt-a'
+    assert.equal(matchesPathInText('node "C:/repo/.claude/worktrees/wt-a active/server.js"', target), false)
+    assert.equal(matchesPathInText('node "C:/repo/.claude/worktrees/wt-a/server.js"', target), true)
+    assert.equal(matchesPathInText('--root="C:/repo/.claude/worktrees/wt-a"', target), true)
+
+    const procs = [
+      { ProcessId: 10, ParentProcessId: 1, Name: 't3-code.exe', ExecutablePath: 'C:\\t3\\t3-code.exe', CommandLine: `"C:\\t3\\t3-code.exe" "${target}"`, CurrentDirectory: target },
+      { ProcessId: 20, ParentProcessId: 10, Name: 'node.exe', ExecutablePath: 'C:\\Program Files\\nodejs\\node.exe', CommandLine: 'node server.cjs', CurrentDirectory: target },
+      { ProcessId: 21, ParentProcessId: 20, Name: 'esbuild.exe', ExecutablePath: 'C:\\tools\\esbuild.exe', CommandLine: 'esbuild.exe --service', CurrentDirectory: '' },
+      { ProcessId: 22, ParentProcessId: 20, Name: 'Code.exe', ExecutablePath: 'C:\\VSCode\\Code.exe', CommandLine: 'Code.exe', CurrentDirectory: target },
+      { ProcessId: 23, ParentProcessId: 20, Name: 'node.exe', ExecutablePath: 'C:\\Program Files\\nodejs\\node.exe', CommandLine: 'node "C:\\app\\claude-code\\cli.js"', CurrentDirectory: target },
+      { ProcessId: 24, ParentProcessId: 20, Name: 'node.exe', ExecutablePath: 'C:\\Program Files\\nodejs\\node.exe', CommandLine: 'node other.js', CurrentDirectory: `${target} active` },
+      { ProcessId: 30, ParentProcessId: 10, Name: 'node.exe', ExecutablePath: 'C:\\Program Files\\nodejs\\node.exe', CommandLine: `node "${target} active/server.js"`, CurrentDirectory: 'C:\\' },
+    ]
+    assert.deepEqual(selectHolderPids(procs, target, 999), [21, 20])
+  })
+
+  test('vá #6 (Windows live): tự dừng node giữ khoá chỉ bằng cwd mà không có đường dẫn trong CommandLine', { skip: process.platform !== 'win32' }, async () => {
+    const repoDir = repo()
+    const wt = path.join(repoDir, '.claude', 'worktrees', 'locked-by-cwd-only')
+    git(repoDir, 'worktree', 'add', '-q', '-b', 'feat/locked-by-cwd-only', wt)
+    const realWt = fs.realpathSync.native(wt)
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { cwd: realWt, stdio: 'ignore', windowsHide: true })
+    try {
+      await new Promise((r) => setTimeout(r, 500))
+      const res = don(wt, { cwd: repoDir })
+      assert.equal(res.ok, true, res.line)
+      assert.equal(fs.existsSync(wt), false)
+    } finally {
+      try { child.kill() } catch { /* đã bị don dừng */ }
+    }
+  })
+
+  test('vá #7: sweepWorktrees(repoA) không dọn nhầm worktree của repoB nếu đường dẫn T3 bị tái sử dụng', () => {
+    const repoA = repo()
+    const repoB = repo()
+    const t3Dir = tmp()
+    const wtShared = path.join(t3Dir, 'X', 'wt-1')
+    const wtMoved = path.join(tmp(), 'wt-moved')
+    fs.mkdirSync(path.dirname(wtShared), { recursive: true })
+    git(repoA, 'worktree', 'add', '-q', '-b', 't3/a1', wtShared)
+    fs.renameSync(wtShared, wtMoved)
+    git(repoB, 'worktree', 'add', '-q', '-b', 't3/b1', wtShared)
+
+    const r = sweepWorktrees(repoA, { dry: false, minAgeMin: 0, all: false, cwd: repoA, t3Root: t3Dir })
+    assert.deepEqual(r.removed, [])
+    assert.equal(fs.existsSync(wtShared), true)
+    assert.match(r.kept[0].why, /repo git khác/)
+  })
 })

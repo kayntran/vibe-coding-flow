@@ -5,7 +5,7 @@
 // Chỉ dọn 4 loại, còn lại từ chối:
 //   1. Bên trong thư mục tạm: thư mục tạm hệ thống, <ổ đĩa>:\tmp, /tmp (không phải chính thư mục tạm), và không chứa repo git độc lập.
 //   2. Thư mục build trong một git repo (BUILD_NAMES) mà git đang bỏ qua (.gitignore) và không theo dõi file nào trong đó.
-//   3. Worktree phụ đã gộp sạch (nhận cả cherry-pick và squash-merge): không còn thay đổi code chưa commit (bỏ qua rác tạm AI như .claude/shots*, *.tsbuildinfo), không khoá, không file nhạy cảm, tự dừng tiến trình build/dev thừa giữ khoá trên Windows khi cần.
+//   3. Worktree phụ đã gộp sạch (nhận cả cherry-pick và squash-merge): không còn thay đổi code chưa commit (bỏ qua rác tạm AI theo danh sách cho phép trong .claude/, *.tsbuildinfo), không khoá, không file nhạy cảm, tự dừng tiến trình build/dev thừa giữ khoá trên Windows khi cần.
 //   4. Bản sao làm việc còn sót: <repo>/.claude/worktrees/<tên> mà git đã gỡ khỏi danh sách worktree, không còn .git, git không theo dõi.
 //   (1.) Thư mục nhà là repo git thì thư mục tạm bên trong nó vẫn tính là thư mục tạm.
 // Không bao giờ dọn: gốc ổ đĩa, thư mục người dùng, thư mục đang đứng hoặc thư mục cha của nó, đường dẫn có ký tự đại diện.
@@ -22,8 +22,8 @@ const WORKTREE_SCAN_SKIP = new Set(['.git', 'node_modules'])
 
 const AMBIGUOUS_NAMES = new Set(['dist', 'build', 'out', 'target', 'coverage', '.output'])
 const PROJECT_FILES = ['package.json', 'go.mod', 'Cargo.toml', 'pyproject.toml', 'pom.xml', 'build.gradle', 'composer.json']
-const CLAUDE_PROTECTED_DIRS = new Set(['so-chot', 'rules', 'skills', 'hooks', 'agents', 'worktrees'])
-const CLAUDE_PROTECTED_FILES = new Set(['claude.md', 'settings.json', 'settings.local.json', 'mcp.json'])
+const SAFE_CLAUDE_UNTRACKED_DIRS = /^(?:shots(?:-[^/]+)?|xem(?:-thu)?(?:-[^/]+)?|mobbin-refs|tmp|cache|evidence)$/i
+const SAFE_CLAUDE_UNTRACKED_FILES = /\.(?:png|jpe?g|webp|gif|log|tsbuildinfo)$/i
 const SAFE_KILL_PROCS = new Set([
   'node.exe', 'esbuild.exe', 'vite.exe', 'tsx.exe', 'tsc.exe', 'vitest.exe', 'playwright.exe',
   'go.exe', 'gopls.exe', 'cargo.exe', 'rustc.exe', 'rust-analyzer.exe',
@@ -84,8 +84,12 @@ function allCherryPicked(dir, base, head = 'HEAD') {
 }
 
 function isSquashMerged(dir, base, head = 'HEAD') {
+  const mb = (git(dir, 'merge-base', base, head) ?? '').trim()
+  if (!mb) return false
+  const mbTree = (git(dir, 'rev-parse', `${mb}^{tree}`) ?? '').trim()
+  const headTree = (git(dir, 'rev-parse', `${head}^{tree}`) ?? '').trim()
   const mainTree = (git(dir, 'rev-parse', `${base}^{tree}`) ?? '').trim()
-  if (!mainTree) return false
+  if (!mbTree || !headTree || !mainTree || headTree === mbTree) return false
   const out = git(dir, 'merge-tree', '--write-tree', base, head)
   if (!out) return false
   return out.split(/\r?\n/)[0].trim() === mainTree
@@ -98,48 +102,39 @@ function isSafeUntrackedFile(target, rel) {
   const base = parts[parts.length - 1].toLowerCase()
   if (isSensitiveDataFile(base)) return false
   if (parts[0].toLowerCase() === '.claude') {
-    if (parts.length === 1) return false
-    const second = parts[1].toLowerCase()
-    if ((parts.length === 2 && CLAUDE_PROTECTED_FILES.has(second)) || CLAUDE_PROTECTED_DIRS.has(second)) return false
-    return true
+    if (parts.length >= 3 && SAFE_CLAUDE_UNTRACKED_DIRS.test(parts[1])) return true
+    if (parts.length === 2 && SAFE_CLAUDE_UNTRACKED_FILES.test(parts[1])) return true
+    return false
   }
-  if (WORKTREE_IGNORE_FILES.has(base) || /\.tsbuildinfo$/i.test(base)) return true
-  for (let i = 0; i < parts.length - 1; i++) {
-    const seg = parts[i].toLowerCase()
-    if (!WORKTREE_IGNORE_DIRS.has(seg)) continue
-    if (i > 0 && AMBIGUOUS_NAMES.has(seg)) {
-      const parentDir = path.join(target, ...parts.slice(0, i))
-      if (!PROJECT_FILES.some((f) => fs.existsSync(path.join(parentDir, f)))) continue
-    }
-    return true
-  }
-  return false
+  return WORKTREE_IGNORE_FILES.has(base) || /\.tsbuildinfo$/i.test(base)
 }
 
 function checkWorktree(target, wt) {
-  if (wt.locked) return 'worktree đang bị khoá (phiên khác đang dùng)'
+  if (wt.locked) return { error: 'worktree đang bị khoá (phiên khác đang dùng)' }
   const status = git(target, '--no-optional-locks', 'status', '--porcelain', '-z', '-uall')
-  if (status === null) return 'không đọc được trạng thái worktree'
+  if (status === null) return { error: 'không đọc được trạng thái worktree' }
+  const safeUntracked = []
   for (const entry of status.split('\0')) {
     if (!entry) continue
-    if (!entry.startsWith('?? ')) return 'worktree còn thay đổi chưa commit'
+    if (!entry.startsWith('?? ')) return { error: 'worktree còn thay đổi chưa commit' }
     const rel = entry.slice(3).replace(/\\/g, '/')
-    if (!isSafeUntrackedFile(target, rel)) return 'worktree còn thay đổi chưa commit'
+    if (!isSafeUntrackedFile(target, rel)) return { error: 'worktree còn thay đổi chưa commit' }
+    safeUntracked.push(rel)
   }
   // git status bỏ qua phần bị ignore: repo hoặc worktree lồng trong đó (vd .claude/worktrees) sẽ mất cùng khi gỡ.
   const inner = fs.readdirSync(target, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== '.git' && e.name !== 'node_modules')
-  if (inner.some((e) => holdsRepo(path.join(target, e.name)))) return 'trong worktree có repo hoặc worktree lồng bên trong'
+  if (inner.some((e) => holdsRepo(path.join(target, e.name)))) return { error: 'trong worktree có repo hoặc worktree lồng bên trong' }
   const extraIgnored = nonBuildIgnored(target)
-  if (extraIgnored === null) return 'không kiểm được file bị .gitignore trong worktree'
-  if (extraIgnored.length > 0) return `worktree còn file bị .gitignore ngoài thư mục build (${extraIgnored.slice(0, 3).join(', ')})`
+  if (extraIgnored === null) return { error: 'không kiểm được file bị .gitignore trong worktree' }
+  if (extraIgnored.length > 0) return { error: `worktree còn file bị .gitignore ngoài thư mục build (${extraIgnored.slice(0, 3).join(', ')})` }
   const found = mainBranchOf(wt.common)
-  if (found.error) return found.error
+  if (found.error) return { error: found.error }
   const { main } = found
-  if (spawnSync('git', ['-C', target, 'merge-base', '--is-ancestor', 'HEAD', main], { windowsHide: true }).status === 0) return null
-  if (spawnSync('git', ['-C', target, 'diff', '--quiet', main, 'HEAD', '--'], { windowsHide: true }).status === 0) return null
-  if (allCherryPicked(target, main, 'HEAD')) return null
-  if (isSquashMerged(target, main, 'HEAD')) return null
-  return `nhánh ${wt.branch ?? '(không tên)'} còn commit chưa gộp vào ${main}`
+  if (spawnSync('git', ['-C', target, 'merge-base', '--is-ancestor', 'HEAD', main], { windowsHide: true }).status === 0) return { error: null, safeUntracked }
+  if (spawnSync('git', ['-C', target, 'diff', '--quiet', main, 'HEAD', '--'], { windowsHide: true }).status === 0) return { error: null, safeUntracked }
+  if (allCherryPicked(target, main, 'HEAD')) return { error: null, safeUntracked }
+  if (isSquashMerged(target, main, 'HEAD')) return { error: null, safeUntracked }
+  return { error: `nhánh ${wt.branch ?? '(không tên)'} còn commit chưa gộp vào ${main}` }
 }
 
 // Có repo git độc lập ở bất kỳ cấp nào bên trong không (có thể còn commit chưa đẩy lên)? Không đi vào node_modules; đọc lỗi thì coi như có để từ chối.
@@ -159,8 +154,8 @@ function gitAbove(dir) {
   }
 }
 
-// Loại dọn cho `raw`: { kind: 'temp' | 'build' | 'missing' } hoặc { kind: 'worktree', common } hoặc { refuse: lý do }.
-export function classify(raw, { cwd = process.cwd(), temps = tempRoots() } = {}) {
+// Loại dọn cho `raw`: { kind: 'temp' | 'build' | 'missing' } hoặc { kind: 'worktree', common, gitDir, safeUntracked } hoặc { refuse: lý do }.
+export function classify(raw, { cwd = process.cwd(), temps = tempRoots(), expectedCommon = null } = {}) {
   if (typeof raw !== 'string' || !raw.trim()) return { refuse: 'đường dẫn trống' }
   if (/[*?$`]|%[^%]+%/.test(raw)) return { refuse: 'đường dẫn có ký tự đại diện hoặc biến, không biết chắc trỏ đi đâu' }
   const abs = path.resolve(cwd, native(raw))
@@ -177,8 +172,11 @@ export function classify(raw, { cwd = process.cwd(), temps = tempRoots() } = {})
 
   const wt = linkedWorktree(target)
   if (wt) {
-    const why = checkWorktree(target, wt)
-    return why ? { refuse: why } : { kind: 'worktree', target, common: wt.common }
+    if (expectedCommon && !same(real(wt.common), real(expectedCommon))) {
+      return { refuse: 'worktree này thuộc repo git khác, không thuộc repo đang quét' }
+    }
+    const chk = checkWorktree(target, wt)
+    return chk.error ? { refuse: chk.error } : { kind: 'worktree', target, common: wt.common, gitDir: wt.gitDir, safeUntracked: chk.safeUntracked }
   }
   if (holdsRepo(target)) return { refuse: 'trong này có repo git độc lập, có thể còn commit chưa đẩy lên', code: 'repo' }
   const parent = path.dirname(target)
@@ -219,60 +217,167 @@ export function classify(raw, { cwd = process.cwd(), temps = tempRoots() } = {})
   return { refuse: 'không phải thư mục tạm, thư mục build hay worktree đã gộp' }
 }
 
+function normWinPath(p) {
+  const fwd = String(p || '').replace(/\//g, '\\').replace(/[\\]+$/, '')
+  return WIN || /^[a-zA-Z]:\\/.test(fwd) ? fwd.toLowerCase() : fwd
+}
+
+function isSameOrUnderPath(candidate, target) {
+  const needle = normWinPath(target)
+  const cand = normWinPath(candidate)
+  if (!needle || !cand) return false
+  return cand === needle || cand.startsWith(needle + '\\')
+}
+
+function stripOuterQuotes(s) {
+  return (s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'")) ? s.slice(1, -1) : s
+}
+
+function extractCmdTokens(text) {
+  if (typeof text !== 'string' || !text.trim()) return []
+  const rawTokens = []
+  let cur = ''
+  let quote = null
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (quote) {
+      if (ch === quote) quote = null
+      else cur += ch
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (/\s/.test(ch)) {
+      if (cur) { rawTokens.push(cur); cur = '' }
+    } else {
+      cur += ch
+    }
+  }
+  if (cur) rawTokens.push(cur)
+  const out = []
+  for (const tok of rawTokens) {
+    out.push(tok)
+    const eq = tok.indexOf('=')
+    if (eq > 0 && tok.startsWith('-')) {
+      out.push(stripOuterQuotes(tok.slice(eq + 1)))
+    }
+  }
+  return out
+}
+
 export function matchesPathInText(text, target) {
   if (typeof text !== 'string' || !text) return false
-  const norm = (s) => {
-    const fwd = s.replace(/\//g, '\\').replace(/[\\]+$/, '')
-    return WIN ? fwd.toLowerCase() : fwd
-  }
-  const needle = norm(target)
-  const hay = WIN ? text.replace(/\//g, '\\').toLowerCase() : text.replace(/\//g, '\\')
-  if (!needle) return false
-  const beforeOk = (ch) => !ch || `"' \t=:(;,`.includes(ch)
-  const afterOk = (ch) => !ch || `\\/"' \t\r\n;,)` .includes(ch)
-  let pos = 0
-  while (true) {
-    const idx = hay.indexOf(needle, pos)
-    if (idx < 0) return false
-    const prev = idx > 0 ? hay[idx - 1] : ''
-    const next = idx + needle.length < hay.length ? hay[idx + needle.length] : ''
-    if (beforeOk(prev) && afterOk(next)) return true
-    pos = idx + 1
-  }
+  return extractCmdTokens(text).some((tok) => isSameOrUnderPath(tok, target))
 }
 
 export function selectHolderPids(procs, target, selfPid = process.pid) {
   if (!Array.isArray(procs)) return []
-  const parentMap = new Map()
+  const byPid = new Map()
+  const childrenMap = new Map()
   for (const p of procs) {
-    if (p && Number.isInteger(p.ProcessId)) parentMap.set(p.ProcessId, p.ParentProcessId)
+    if (!p || !Number.isInteger(p.ProcessId)) continue
+    byPid.set(p.ProcessId, p)
+    if (Number.isInteger(p.ParentProcessId)) {
+      if (!childrenMap.has(p.ParentProcessId)) childrenMap.set(p.ParentProcessId, [])
+      childrenMap.get(p.ParentProcessId).push(p.ProcessId)
+    }
   }
   const ancestors = new Set()
   let cur = selfPid
   for (let i = 0; i < 32 && Number.isInteger(cur) && !ancestors.has(cur); i++) {
     ancestors.add(cur)
-    cur = parentMap.get(cur)
+    cur = byPid.get(cur)?.ParentProcessId
   }
-  const pids = new Set()
+  const isAllowlistedSafe = (p) => {
+    if (!p || !Number.isInteger(p.ProcessId) || ancestors.has(p.ProcessId)) return false
+    if (!SAFE_KILL_PROCS.has(String(p.Name || '').toLowerCase())) return false
+    return !PROTECTED_CMD_RE.test(String(p.CommandLine || ''))
+  }
+  const directlyMatches = (p) =>
+    isSameOrUnderPath(p.CurrentDirectory, target) ||
+    isSameOrUnderPath(p.ExecutablePath, target) ||
+    matchesPathInText(p.CommandLine, target)
+
+  const queue = []
+  const visited = new Set()
   for (const p of procs) {
-    if (!p || !Number.isInteger(p.ProcessId) || ancestors.has(p.ProcessId)) continue
-    if (!SAFE_KILL_PROCS.has(String(p.Name || '').toLowerCase())) continue
-    const cmd = String(p.CommandLine || '')
-    if (PROTECTED_CMD_RE.test(cmd)) continue
-    if (matchesPathInText(p.ExecutablePath, target) || matchesPathInText(cmd, target)) {
-      pids.add(p.ProcessId)
+    if (isAllowlistedSafe(p) && directlyMatches(p) && !visited.has(p.ProcessId)) {
+      visited.add(p.ProcessId)
+      queue.push(p.ProcessId)
     }
   }
-  return [...pids]
+  const selected = []
+  while (queue.length > 0) {
+    const pid = queue.shift()
+    selected.push(pid)
+    for (const childPid of childrenMap.get(pid) ?? []) {
+      if (visited.has(childPid)) continue
+      const ch = byPid.get(childPid)
+      if (!isAllowlistedSafe(ch)) continue
+      const chCwd = typeof ch.CurrentDirectory === 'string' ? ch.CurrentDirectory.trim() : ''
+      if (chCwd && !isSameOrUnderPath(chCwd, target) && !directlyMatches(ch)) continue
+      visited.add(childPid)
+      queue.push(childPid)
+    }
+  }
+  return selected.reverse()
 }
 
 function stopWorktreeHolders(target) {
   if (!WIN) return 0
-  const r = spawnSync(
-    'powershell',
-    ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine | ConvertTo-Json -Compress'],
-    { encoding: 'utf8', maxBuffer: 1 << 25, timeout: 10000, windowsHide: true },
-  )
+  const allowNames = [...SAFE_KILL_PROCS].map((n) => `'${n}'`).join(',')
+  const psScript = `
+$ErrorActionPreference = 'SilentlyContinue'
+$cs = @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class ProcCwd {
+  [StructLayout(LayoutKind.Sequential)] struct PBI { public IntPtr R1, PebBase, R2, R3, Pid, R4; }
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint acc, bool inh, int pid);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll")] static extern bool IsWow64Process(IntPtr h, out bool wow);
+  [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr h, IntPtr addr, byte[] buf, int sz, out int read);
+  [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr h, int cls, ref PBI pbi, int len, out int ret);
+  public static string GetCwd(int pid) {
+    if (!Environment.Is64BitProcess) return null;
+    IntPtr h = OpenProcess(0x0410, false, pid);
+    if (h == IntPtr.Zero) return null;
+    try {
+      bool wow;
+      if (IsWow64Process(h, out wow) && wow) return null;
+      PBI pbi = new PBI(); int ret;
+      if (NtQueryInformationProcess(h, 0, ref pbi, Marshal.SizeOf(pbi), out ret) != 0) return null;
+      byte[] b = new byte[8]; int rd;
+      if (!ReadProcessMemory(h, IntPtr.Add(pbi.PebBase, 0x20), b, 8, out rd)) return null;
+      IntPtr pp = new IntPtr(BitConverter.ToInt64(b, 0));
+      byte[] us = new byte[16];
+      if (!ReadProcessMemory(h, IntPtr.Add(pp, 0x38), us, 16, out rd)) return null;
+      ushort len = BitConverter.ToUInt16(us, 0);
+      IntPtr bufPtr = new IntPtr(BitConverter.ToInt64(us, 8));
+      if (len == 0 || len > 4096 || (len % 2) != 0 || bufPtr == IntPtr.Zero) return null;
+      byte[] str = new byte[len];
+      if (!ReadProcessMemory(h, bufPtr, str, len, out rd)) return null;
+      return Encoding.Unicode.GetString(str);
+    } catch { return null; } finally { CloseHandle(h); }
+  }
+}
+'@
+Add-Type -TypeDefinition $cs
+$allow = @(${allowNames})
+Get-CimInstance Win32_Process | ForEach-Object {
+  $n = if ($_.Name) { $_.Name.ToLowerInvariant() } else { '' }
+  $cwd = if ($allow -contains $n) { [ProcCwd]::GetCwd([int]$_.ProcessId) } else { $null }
+  [pscustomobject]@{
+    ProcessId = [int]$_.ProcessId
+    ParentProcessId = [int]$_.ParentProcessId
+    Name = $_.Name
+    ExecutablePath = $_.ExecutablePath
+    CommandLine = $_.CommandLine
+    CurrentDirectory = $cwd
+  }
+} | ConvertTo-Json -Compress
+`
+  const encoded = Buffer.from(psScript, 'utf16le').toString('base64')
+  const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], { encoding: 'utf8', maxBuffer: 1 << 25, timeout: 15000, windowsHide: true })
   if (r.status !== 0 || !r.stdout?.trim()) return 0
   let parsed
   try { parsed = JSON.parse(r.stdout) } catch { return 0 }
@@ -280,7 +385,7 @@ function stopWorktreeHolders(target) {
   const pids = selectHolderPids(procs, target, process.pid)
   let stopped = 0
   for (const pid of pids) {
-    const tk = spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: 5000 })
+    const tk = spawnSync('taskkill', ['/PID', String(pid), '/F'], { windowsHide: true, timeout: 5000 })
     if (tk.status === 0) { stopped++; continue }
     try { process.kill(pid); stopped++ } catch { /* tiến trình đã tự thoát */ }
   }
@@ -288,25 +393,80 @@ function stopWorktreeHolders(target) {
   return stopped
 }
 
+const isWorktreeLocked = (c) => Boolean(c.gitDir && fs.existsSync(path.join(c.gitDir, 'locked')))
+const isGitSafetyRefusal = (stderr) => /(?:'[^']*'\s+is locked\b|cannot remove a locked\b|contains modified or untracked files\b)/i.test(stderr || '')
+
+function cleanSafeUntrackedFiles(target, safeUntracked) {
+  const realTarget = real(target)
+  const dirs = new Set()
+  for (const rel of safeUntracked) {
+    if (!isSafeUntrackedFile(realTarget, rel)) continue
+    const abs = path.join(realTarget, rel)
+    try { fs.rmSync(abs, { force: true }) } catch { /* sẽ được removeWorktreeDir xử lý tiếp */ }
+    for (let d = path.dirname(abs); under(realTarget, d); d = path.dirname(d)) dirs.add(d)
+  }
+  for (const d of [...dirs].sort((a, b) => b.length - a.length)) {
+    try { fs.rmdirSync(d) } catch { /* còn file khác hoặc đang khoá */ }
+  }
+}
+
 function removeWorktreeDir(c, raw, { killHolders = WIN } = {}) {
-  let r = gitExec(c.common, 'worktree', 'remove', '--force', c.target)
-  if (r.status === 0 && !fs.existsSync(c.target)) {
+  if (isWorktreeLocked(c)) return { ok: false, line: `từ chối: ${raw} — worktree đang bị khoá (phiên khác đang dùng)` }
+  if (c.safeUntracked?.length > 0) {
+    const wtPre = linkedWorktree(c.target)
+    if (!wtPre) return { ok: false, line: `từ chối: ${raw} — không đọc được thông tin worktree` }
+    const chkPre = checkWorktree(c.target, wtPre)
+    if (chkPre.error) return { ok: false, line: `từ chối: ${raw} — ${chkPre.error}` }
+    cleanSafeUntrackedFiles(c.target, chkPre.safeUntracked)
+  }
+
+  const r1 = gitExec(c.common, 'worktree', 'remove', c.target)
+  if (r1.status === 0 && !fs.existsSync(c.target)) {
     git(c.common, 'worktree', 'prune')
     return { ok: true, line: `đã dọn worktree: ${raw}` }
   }
+  if (isWorktreeLocked(c)) return { ok: false, line: `từ chối: ${raw} — worktree đang bị khoá (phiên khác đang dùng)` }
+  const firstErr = (r1.stderr || '').trim().split(/\r?\n/)[0]
+  if (isGitSafetyRefusal(r1.stderr)) return { ok: false, line: `từ chối: ${raw} — ${firstErr}` }
+
   if (killHolders && WIN) {
     stopWorktreeHolders(c.target)
-    r = gitExec(c.common, 'worktree', 'remove', '--force', c.target)
-    if (r.status === 0 && !fs.existsSync(c.target)) {
+    if (isWorktreeLocked(c)) return { ok: false, line: `từ chối: ${raw} — worktree đang bị khoá (phiên khác đang dùng)` }
+    const wtMid = linkedWorktree(c.target)
+    if (wtMid) {
+      const chkMid = checkWorktree(c.target, wtMid)
+      if (chkMid.error) return { ok: false, line: `từ chối: ${raw} — ${chkMid.error}` }
+      if (chkMid.safeUntracked.length > 0) cleanSafeUntrackedFiles(c.target, chkMid.safeUntracked)
+    }
+    const r2 = gitExec(c.common, 'worktree', 'remove', c.target)
+    if (r2.status === 0 && !fs.existsSync(c.target)) {
       git(c.common, 'worktree', 'prune')
       return { ok: true, line: `đã dọn worktree: ${raw}` }
     }
+    if (isWorktreeLocked(c)) return { ok: false, line: `từ chối: ${raw} — worktree đang bị khoá (phiên khác đang dùng)` }
+    if (isGitSafetyRefusal(r2.stderr)) return { ok: false, line: `từ chối: ${raw} — ${(r2.stderr || '').trim().split(/\r?\n/)[0]}` }
   }
+
   let errMsg = ''
   if (fs.existsSync(c.target)) {
+    if (isWorktreeLocked(c)) return { ok: false, line: `từ chối: ${raw} — worktree đang bị khoá (phiên khác đang dùng)` }
+    const wtBefore = linkedWorktree(c.target)
+    if (wtBefore) {
+      const chkBefore = checkWorktree(c.target, wtBefore)
+      if (chkBefore.error) return { ok: false, line: `từ chối: ${raw} — ${chkBefore.error}` }
+    }
     const trash = `${c.target}.don-rac-${process.pid}`
     try {
       fs.renameSync(c.target, trash)
+      const rollback = (reason) => {
+        try { fs.renameSync(trash, c.target) } catch { return { ok: false, line: `từ chối: ${raw} — ${reason} (đang ở ${trash})` } }
+        return { ok: false, line: `từ chối: ${raw} — ${reason}` }
+      }
+      if (isWorktreeLocked(c)) return rollback('worktree đang bị khoá (phiên khác đang dùng)')
+      if (wtBefore) {
+        const chkAfter = checkWorktree(trash, { ...wtBefore, locked: isWorktreeLocked(c) })
+        if (chkAfter.error) return rollback(chkAfter.error)
+      }
       fs.rmSync(trash, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
       git(c.common, 'worktree', 'prune')
       return { ok: true, line: `đã dọn worktree: ${raw}` }
@@ -314,7 +474,7 @@ function removeWorktreeDir(c, raw, { killHolders = WIN } = {}) {
       errMsg = e?.code ?? e?.message ?? ''
     }
   }
-  const detail = (r.stderr || '').trim().split(/\r?\n/)[0] || errMsg || 'git không gỡ được worktree này'
+  const detail = firstErr || errMsg || 'git không gỡ được worktree này'
   return { ok: false, line: `từ chối: ${raw} — ${detail}` }
 }
 
@@ -527,9 +687,9 @@ function isSafeIgnoredPath(target, rel) {
   const base = parts[parts.length - 1].toLowerCase()
   if (!isDir && isSensitiveDataFile(base)) return false
   if (parts[0].toLowerCase() === '.claude') {
-    if (parts.length === 2 && CLAUDE_PROTECTED_FILES.has(base)) return false
-    if (parts.length >= 2 && CLAUDE_PROTECTED_DIRS.has(parts[1].toLowerCase())) return false
-    return true
+    if (parts.length === 1 && isDir) return true
+    if (isDir) return SAFE_CLAUDE_UNTRACKED_DIRS.test(parts[1])
+    return isSafeUntrackedFile(target, clean)
   }
   if (isDir) {
     if (!WORKTREE_IGNORE_DIRS.has(base)) return false
@@ -540,6 +700,37 @@ function isSafeIgnoredPath(target, rel) {
     return true
   }
   return WORKTREE_IGNORE_FILES.has(base) || /\.tsbuildinfo$/i.test(base)
+}
+
+function findUnsafeInsideClaude(target, absDir, relPrefix) {
+  let entries
+  try { entries = fs.readdirSync(absDir, { withFileTypes: true }) } catch { return relPrefix }
+  for (const e of entries) {
+    if (e.name === '.git') continue
+    const childRel = `${relPrefix}/${e.name}`
+    const full = path.join(absDir, e.name)
+    if (e.isDirectory()) {
+      const hit = findUnsafeInsideClaude(target, full, childRel)
+      if (hit) return hit
+    } else if (!isSafeUntrackedFile(target, childRel)) {
+      return childRel
+    }
+  }
+  return null
+}
+
+function findSensitiveInNodeModules(absDir, relPrefix) {
+  let entries
+  try { entries = fs.readdirSync(absDir, { withFileTypes: true }) } catch { return relPrefix }
+  for (const e of entries) {
+    const childRel = `${relPrefix}/${e.name}`
+    if (!e.isDirectory() && isSensitiveDataFile(e.name)) return childRel
+    if (e.isDirectory() && e.name.toLowerCase() === '.cache') {
+      const hit = findSensitiveInside(path.join(absDir, e.name), childRel)
+      if (hit) return hit
+    }
+  }
+  return null
 }
 
 const SENSITIVE_ENV_EXAMPLE = /^\.env\.(?:example|sample|template)$/i
@@ -582,10 +773,13 @@ function nonBuildIgnored(target) {
         const clean = rel.replace(/\/+$/, '')
         const parts = clean.split('/')
         const base = parts[parts.length - 1].toLowerCase()
-        if (base !== 'node_modules') {
-          const hit = findSensitiveInside(path.join(target, clean), clean)
-          if (hit) keep.push(hit)
-        }
+        const full = path.join(target, clean)
+        const hit = parts[0].toLowerCase() === '.claude'
+          ? findUnsafeInsideClaude(target, full, clean)
+          : base === 'node_modules'
+            ? findSensitiveInNodeModules(full, clean)
+            : findSensitiveInside(full, clean)
+        if (hit) keep.push(hit)
       }
       continue
     }
@@ -604,6 +798,7 @@ export function sweepWorktrees(repoDir, { dry = false, minAgeMin = 30, all = fal
   if (listRaw === null) throw new Error('không đọc được danh sách worktree')
   const entries = parseWorktreeList(listRaw)
   const mainTop = real(native(entries[0]?.path ?? topRaw))
+  const mainCommon = real(path.resolve(mainTop, (git(mainTop, 'rev-parse', '--git-common-dir') ?? '.git').trim()))
   const wtRootRaw = path.join(mainTop, '.claude', 'worktrees')
   const wtRoot = real(wtRootRaw)
   const t3Managed = t3Root ? real(t3Root) : null
@@ -623,7 +818,7 @@ export function sweepWorktrees(repoDir, { dry = false, minAgeMin = 30, all = fal
       kept.push({ path: p, branch: e.branch, bytes: null, why: 'worktree ngoài .claude/worktrees và ~/.t3/worktrees (dùng --tat-ca hoặc chỉ định thẳng đường dẫn nếu muốn dọn)' })
       continue
     }
-    const c = classify(p, { cwd })
+    const c = classify(p, { cwd, expectedCommon: mainCommon })
     if (c.refuse) { kept.push({ path: p, branch: e.branch, bytes: null, why: c.refuse }); continue }
     if (c.kind !== 'worktree') { kept.push({ path: p, branch: e.branch, bytes: null, why: 'không phải worktree phụ an toàn để dọn' }); continue }
     const wtMeta = linkedWorktree(p)
@@ -637,7 +832,7 @@ export function sweepWorktrees(repoDir, { dry = false, minAgeMin = 30, all = fal
       continue
     }
     if (dry) { removed.push({ path: p, branch: e.branch, bytes: st.bytes, skippedBuild: st.skippedBuild, branchDeleted: false }); bytes += st.bytes; continue }
-    const r = don(p, { cwd })
+    const r = don(p, { cwd, expectedCommon: mainCommon })
     if (!r.ok) { kept.push({ path: p, branch: e.branch, bytes: null, why: r.line }); continue }
     let branchDeleted = false
     if (e.branch && e.branch !== 'main' && e.branch !== 'master') {

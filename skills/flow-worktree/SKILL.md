@@ -40,8 +40,7 @@ Theo skill `flow-merge`: tự gộp khi việc đã xanh, chỉ hỏi ở các c
 
 Tự dọn ngay mọi worktree **đã gộp sạch vào nhánh chính** và không đang chạy dở (kể cả do AI phụ hoặc phiên cũ tạo); **tuyệt đối không hỏi user** (cấm cả AskUserQuestion lẫn hỏi thầm cuối tin). Luôn đứng ở thư mục chính (`projectRoot`), không đứng trong worktree sắp xoá. Theo đúng thứ tự:
 
-1. **Xem trước:** `git -C <wt> status --porcelain` (còn file dở?), `git log --oneline main..<branch>` (còn commit chưa gộp?), có repo lồng bên
-   trong không. Có thứ gì chưa gộp ⇒ dừng, kể cho user, không dọn.
+1. **Xem trước:** nhánh đã gộp (kể cả cherry-pick hoặc squash-merge) thì gọi thẳng `don.mjs` ở bước 3 — `don.mjs` tự kiểm file code chưa commit, repo lồng, file nhạy cảm (`.env`/DB) và nhánh đã gộp vào `main`; nếu bị từ chối thì giữ im, không hỏi thầm user.
 2. **Dừng tiến trình mình đã bật** trong worktree đó (dev server, watcher). Chỉ dừng cái mình ghi lại, không dừng theo tên chung. Windows
    giữ khoá file khi tiến trình còn chạy nên phải làm trước khi gỡ.
 3. **Gỡ:** `node ~/.claude/hooks/don.mjs "<đường worktree>"` (tự bỏ rác tạm AI như `.claude/shots*`, `*.tsbuildinfo`; nhận cả nhánh squash-merge; tự dừng tiến trình build/dev thừa giữ khoá trên Windows và prune — không bỏ dở than "bị chặn vì đang mở"), rồi
