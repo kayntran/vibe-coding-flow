@@ -139,13 +139,13 @@ export const homeKey = (p, platform = process.platform) => (platform === 'win32'
 
 // Windows: rename đè file đang bị tiến trình khác đọc/đè cùng lúc báo EPERM/EACCES/EBUSY thoáng qua ⇒ thử lại với nghỉ ngắn tăng dần.
 const RENAME_BUSY = new Set(['EPERM', 'EACCES', 'EBUSY'])
-const RENAME_TRIES = 8
+const RENAME_TRIES = 20
 const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 const isDir = (p) => { try { return fs.statSync(p).isDirectory() } catch { return false } }
 
 /**
  * Ghi JSON nguyên tử: file tạm (tên có hậu tố ngẫu nhiên) cạnh đích rồi rename (người đọc không bao giờ thấy file viết dở).
- * Trên Windows rename bị khoá thoáng qua ⇒ thử lại tới 8 lần (tổng nghỉ < 0,4 giây); đích là thư mục ⇒ hỏng ngay, không chờ.
+ * Trên Windows rename bị khoá thoáng qua ⇒ thử lại tới 20 lần có jitter (~1,5 giây tối đa); đích là thư mục ⇒ hỏng ngay, không chờ.
  * Lỗi ⇒ dọn file tạm, ném lỗi. opts.platform / opts.rename chỉ để test.
  */
 export function writeJsonAtomic(file, data, { platform = process.platform, rename = fs.renameSync } = {}) {
@@ -156,7 +156,7 @@ export function writeJsonAtomic(file, data, { platform = process.platform, renam
     for (let i = 1; ; i++) {
       try { rename(tmp, file); break } catch (e) {
         if (platform !== 'win32' || !RENAME_BUSY.has(e?.code) || i >= RENAME_TRIES || isDir(file)) throw e
-        sleepSync(10 * i)
+        sleepSync(Math.min(10 * i, 80) + (crypto.randomBytes(1)[0] % 15))
       }
     }
   } catch (e) {

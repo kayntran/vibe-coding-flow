@@ -229,7 +229,7 @@ test('writeJsonAtomic [jp99]: tên file tạm có hậu tố ngẫu nhiên; Wind
   let calls = 0
   const always = () => { calls++; throw Object.assign(new Error('EACCES'), { code: 'EACCES' }) }
   assert.throws(() => writeJsonAtomic(f, { b: 2 }, { platform: 'win32', rename: always }), /EACCES/)
-  assert.equal(calls, 8, 'khoá mãi ⇒ dừng sau 8 lần, ném lỗi')
+  assert.equal(calls, 20, 'khoá mãi ⇒ dừng sau 20 lần, ném lỗi')
   assert.deepEqual(fs.readdirSync(d), ['s.json'], 'file tạm đã dọn')
 
   calls = 0
