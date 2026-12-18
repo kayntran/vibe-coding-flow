@@ -53,7 +53,7 @@ const put = (root, rel, content) => {
   fs.writeFileSync(f, content)
   return f
 }
-const cli = (args, input) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', input })
+const cli = (args, input) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', input, windowsHide: true })
 
 describe('scanLine: giữ nguyên hành vi của flow-gate', () => {
   test('mọi mẫu cũ được nhận đúng tên; value che còn 4 ký tự đầu', () => {

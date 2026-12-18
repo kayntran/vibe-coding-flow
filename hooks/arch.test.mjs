@@ -18,7 +18,7 @@ const tmp = () => { const d = fs.realpathSync.native(fs.mkdtempSync(path.join(os
 const put = (dir, rel, text = '') => { const f = path.join(dir, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text) }
 const read = (dir, rel) => fs.readFileSync(path.join(dir, ...rel.split('/')), 'utf8')
 const has = (dir, rel) => fs.existsSync(path.join(dir, ...rel.split('/')))
-const cli = (args, opts = {}) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', ...opts })
+const cli = (args, opts = {}) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', ...opts, windowsHide: true })
 const nLines = (n) => `${Array.from({ length: n }, (_, i) => `// ${i}`).join('\n')}\n`
 // dự án web có sẵn: tính năng a, b + shared (init sẽ suy module từ thư mục)
 const webRepo = () => {
@@ -210,7 +210,7 @@ describe('baseline', () => {
     assert.equal(r.status, 1, r.stdout + r.stderr)
     assert.match(r.stdout, /THIẾU depcruise — cài: npm i -D dependency-cruiser@\^18 typescript@\^6 \(chạy trong thư mục có package\.json của phần web/)
   })
-  const sh =(dir, ...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' })
+  const sh =(dir, ...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8', windowsHide: true })
   test('ghi docs/arch-baseline.json với commit hiện tại và file đã quá trần; công cụ thiếu thì exit 1 kèm lệnh cài', () => {
     const dir = webRepo()
     put(dir, 'src/features/a/ui/Big.ts', nLines(450))

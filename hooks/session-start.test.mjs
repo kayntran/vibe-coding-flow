@@ -36,7 +36,7 @@ function fixture() {
   const plain = path.join(root, 'plain')
   const home = path.join(root, 'home')
   for (const d of [repo, plain, home]) fs.mkdirSync(d)
-  const r = spawnSync('git', ['init', '-b', 'main'], { cwd: repo, encoding: 'utf8', env: BASE_ENV })
+  const r = spawnSync('git', ['init', '-b', 'main'], { cwd: repo, encoding: 'utf8', env: BASE_ENV, windowsHide: true })
   assert.equal(r.status, 0, r.stderr)
   return { root, repo, plain, home, usage: path.join(root, 'usage.jsonl'), logs: path.join(home, '.claude', 'logs') }
 }
@@ -52,7 +52,7 @@ function run(fx, { cwd = fx.repo, input, env = {} } = {}) {
     // GIT_CEILING_DIRECTORIES: tmp dù nằm trong một repo nào đó thì `plain` vẫn không bị coi là repo.
     // FLOW_UPDATES=off: máy kiểm cập nhật tắt mặc định để test cũ không kích tiến trình nền / không đọc cache; nhóm test "nhắc cập nhật công cụ" bật lại.
     // FLOW_MODELS=off: phần báo dòng model mới tắt mặc định (không đọc cache model của HOME giả, không kích tiến trình nền); nhóm test "dòng model mới" bật lại.
-    env: { ...RUN_ENV, HOME: fx.home, USERPROFILE: fx.home, MCP_USAGE_LOG: fx.usage, GIT_CEILING_DIRECTORIES: fx.root, FLOW_UPDATES: 'off', FLOW_MODELS: 'off', ...env },
+    env: { ...RUN_ENV, HOME: fx.home, USERPROFILE: fx.home, MCP_USAGE_LOG: fx.usage, GIT_CEILING_DIRECTORIES: fx.root, FLOW_UPDATES: 'off', FLOW_MODELS: 'off', ...env }, windowsHide: true,
   })
   assert.equal(r.error, undefined)
   assert.equal(r.status, 0, r.stderr)
@@ -130,7 +130,7 @@ describe('sổ tiến độ', () => {
     progress(fx, 'no-branch', 'Trạng thái: đang làm\nBước tiếp theo: NOBRANCHMARK\n', 0)
     const onMain = run(fx) ?? ''
     assert.ok(!onMain.includes(PREFIX) && !onMain.includes('OLDMARK') && !onMain.includes('MIDMARK') && !onMain.includes('NEWMARK') && !onMain.includes('NOBRANCHMARK'), onMain)
-    const r = spawnSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/feat/new'], { cwd: fx.repo, encoding: 'utf8', env: BASE_ENV })
+    const r = spawnSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/feat/new'], { cwd: fx.repo, encoding: 'utf8', env: BASE_ENV, windowsHide: true })
     assert.equal(r.status, 0, r.stderr)
     const ctx = run(fx)
     assert.ok(ctx.includes('NEWMARK'))
@@ -266,7 +266,7 @@ describe('sổ chốt trong phiên (SPEC v6, AC10–14, 21, 22b, 23)', () => {
   let tick = 0
   const lucOf = () => new Date(Date.UTC(2026, 0, 1) + tick++ * 60000).toISOString().slice(0, 16).replace('T', ' ')
   const git = (fx, ...args) => {
-    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: fx.repo, encoding: 'utf8', env: BASE_ENV })
+    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: fx.repo, encoding: 'utf8', env: BASE_ENV, windowsHide: true })
     assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`)
     return r.stdout
   }
@@ -947,7 +947,7 @@ describe('nhắc cập nhật công cụ', () => {
     const env = { ...RUN_ENV, HOME: fx.home, USERPROFILE: fx.home, MCP_USAGE_LOG: fx.usage, GIT_CEILING_DIRECTORIES: fx.root, FLOW_UPDATES: 'on', FLOW_UPDATES_SCRIPT: bg.script }
     const input = JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', cwd: fx.repo })
     const launch = () => new Promise((resolve, reject) => {
-      const p = spawn(process.execPath, [SCRIPT], { cwd: fx.plain, env, stdio: ['pipe', 'pipe', 'pipe'] })
+      const p = spawn(process.execPath, [SCRIPT], { cwd: fx.plain, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
       let err = ''
       p.stderr.on('data', (d) => { err += d })
       p.on('error', reject)

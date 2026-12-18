@@ -12,8 +12,8 @@ const roots = []
 after(() => { for (const r of roots) fs.rmSync(r, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) })
 const tmp = () => { const d = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'spec Việt '))); roots.push(d); return d }
 const put = (dir, rel, text = '') => { const f = path.join(dir, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text) }
-const HAS_GIT = spawnSync('git', ['--version']).status === 0
-const git = (dir, ...args) => { const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout }
+const HAS_GIT = spawnSync('git', ['--version'], { windowsHide: true }).status === 0
+const git = (dir, ...args) => { const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', windowsHide: true }); assert.equal(r.status, 0, r.stderr); return r.stdout }
 
 // --- dựng SPEC ----------------------------------------------------------------------------------------------------------------------
 

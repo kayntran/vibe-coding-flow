@@ -442,7 +442,7 @@ test('realRun: mảng tham số (không shell), env undefined gỡ biến, stdin
 })
 
 test('realRun: npm/pnpm/yarn là file .cmd trên Windows nhưng vẫn chạy được (K7 cần chạy `npm run build`); đối số lạ bị từ chối thay vì đi qua cmd.exe', () => {
-  const has = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['npm'], { encoding: 'utf8' })
+  const has = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['npm'], { encoding: 'utf8', windowsHide: true })
   if (has.status !== 0) return // máy không có npm: không kiểm được
   const v = realRun('npm', ['--version'])
   assert.equal(v.error, null, `npm có trên máy mà realRun không chạy được: ${v.error}`)
@@ -456,10 +456,10 @@ test('realRun: npm/pnpm/yarn là file .cmd trên Windows nhưng vẫn chạy đ�
 })
 
 test('tiến trình thật: --help exit 0, lệnh lạ exit 1', () => {
-  const h = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8' })
+  const h = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8', windowsHide: true })
   assert.equal(h.status, 0)
   assert.match(h.stdout, /preflight/)
-  const bad = spawnSync(process.execPath, [CLI, 'khong-co'], { encoding: 'utf8' })
+  const bad = spawnSync(process.execPath, [CLI, 'khong-co'], { encoding: 'utf8', windowsHide: true })
   assert.equal(bad.status, 1)
 })
 
@@ -468,13 +468,13 @@ test('tiến trình thật: preflight nối đúng flow-gate + flow-check — di
   f.put('package.json', JSON.stringify({ name: 'app', dependencies: { vite: '^6.0.0' } }))
   const key = 'sk_' + 'live_' + '51H' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3'
   f.put('dist/index.js', `const k = "${key}"\n`)
-  const bad = spawnSync(process.execPath, [CLI, 'preflight', '--dir', f.dir, '--first-release'], { encoding: 'utf8' })
+  const bad = spawnSync(process.execPath, [CLI, 'preflight', '--dir', f.dir, '--first-release'], { encoding: 'utf8', windowsHide: true })
   assert.equal(bad.status, 1, bad.stdout + bad.stderr)
   assert.match(bad.stdout, /khoá bí mật \(dist\/index\.js\)/)
   assert.doesNotMatch(bad.stdout + bad.stderr, new RegExp(key.slice(0, 20)))
   assert.match(bad.stdout, /Chưa kiểm được dấu review\/QA\/test/, 'thư mục thử không phải git ⇒ không coi là đạt')
   fs.writeFileSync(path.join(f.dir, 'dist', 'index.js'), 'console.log("sạch")\n')
-  const clean = spawnSync(process.execPath, [CLI, 'preflight', '--dir', f.dir, '--first-release'], { encoding: 'utf8' })
+  const clean = spawnSync(process.execPath, [CLI, 'preflight', '--dir', f.dir, '--first-release'], { encoding: 'utf8', windowsHide: true })
   assert.doesNotMatch(clean.stdout, /khoá bí mật/)
   assert.equal(fs.existsSync(statePath(f.dir)), false, 'preflight chỉ đọc, không ghi release.json')
 })

@@ -31,7 +31,7 @@ after(() => {
 // ---------- helpers ----------
 
 function git(cwd, ...args) {
-  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', env: ENV })
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', env: ENV, windowsHide: true })
   assert.equal(r.status, 0, `git ${args.join(' ')} lỗi: ${r.stderr}`)
   return r.stdout
 }
@@ -71,7 +71,7 @@ async function assertAllow(raw, deps) {
 function runHook(mode, input, env = {}) {
   const r = spawnSync(process.execPath, [SCRIPT, mode], {
     input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8', cwd: TMP,
-    env: { ...ENV, AGY_HOOK_LOG: process.env.AGY_HOOK_LOG, FLOW_GATE_LOG: process.env.FLOW_GATE_LOG, ...env },
+    env: { ...ENV, AGY_HOOK_LOG: process.env.AGY_HOOK_LOG, FLOW_GATE_LOG: process.env.FLOW_GATE_LOG, ...env }, windowsHide: true,
   })
   assert.equal(r.error, undefined)
   let json = null
@@ -227,7 +227,7 @@ describe('pre-tool: run_command', () => {
 
   test('import flow-gate.mjs không có tác dụng phụ (không đọc stdin, không in, không đặt exit code)', () => {
     const r = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(path.join(HOOKS_DIR, 'flow-gate.mjs')).href)}); console.log('ok')`],
-      { input: '', encoding: 'utf8', timeout: 20000, env: { ...ENV, FLOW_GATE_LOG: process.env.FLOW_GATE_LOG } })
+      { input: '', encoding: 'utf8', timeout: 20000, env: { ...ENV, FLOW_GATE_LOG: process.env.FLOW_GATE_LOG }, windowsHide: true })
     assert.equal(r.status, 0, r.stderr)
     assert.equal(r.stdout.trim(), 'ok')
     assert.equal(r.stderr, '')
@@ -692,7 +692,7 @@ describe('session-start', () => {
     assert.match(ctx, /docs\/specs\/viec-dang-do\/progress\.md/)
     assert.match(ctx, /viết test cho cổng chặn agy/)
     // chạy qua tiến trình thật của adapter
-    const r = spawnSync(process.execPath, [SCRIPT, 'session-start'], { input: JSON.stringify({ hookEventName: 'SessionStart', cwd: repo }), encoding: 'utf8', env: { ...env, AGY_HOOK_LOG: process.env.AGY_HOOK_LOG } })
+    const r = spawnSync(process.execPath, [SCRIPT, 'session-start'], { input: JSON.stringify({ hookEventName: 'SessionStart', cwd: repo }), encoding: 'utf8', env: { ...env, AGY_HOOK_LOG: process.env.AGY_HOOK_LOG }, windowsHide: true })
     assert.equal(r.status, 0, r.stderr)
     assert.match(JSON.parse(r.stdout).injectSteps[0].systemMessage.systemMessage, /viết test cho cổng chặn agy/)
   })
@@ -712,7 +712,7 @@ describe('session-start', () => {
 
 describe('cli', () => {
   test('deny-rules: in mảng JSON luật lớp 2 (cùng nguồn với hostgen.agyLayer2Deny) để dán vào permissions.deny của agy', async () => {
-    const r = spawnSync(process.execPath, [SCRIPT, 'deny-rules'], { encoding: 'utf8', env: ENV })
+    const r = spawnSync(process.execPath, [SCRIPT, 'deny-rules'], { encoding: 'utf8', env: ENV, windowsHide: true })
     assert.equal(r.status, 0, r.stderr)
     const { agyLayer2Deny } = await import('./lib/hostgen.mjs')
     assert.deepEqual(JSON.parse(r.stdout), agyLayer2Deny())
@@ -720,7 +720,7 @@ describe('cli', () => {
   })
 
   test('chế độ lạ ⇒ in cách dùng, exit 2', () => {
-    const r = spawnSync(process.execPath, [SCRIPT, 'khong-co'], { encoding: 'utf8', env: ENV })
+    const r = spawnSync(process.execPath, [SCRIPT, 'khong-co'], { encoding: 'utf8', env: ENV, windowsHide: true })
     assert.equal(r.status, 2)
     assert.match(r.stderr, /Dùng: agy-hook\.mjs/)
   })

@@ -30,7 +30,7 @@ const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'legacy-m
 
 after(() => fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
 
-const git = (cwd, args, env = {}) => spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...env } })
+const git = (cwd, args, env = {}) => spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...env }, windowsHide: true })
 function gitOk(cwd, ...args) {
   const r = git(cwd, args)
   assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}${r.stdout}`)
@@ -933,7 +933,7 @@ describe('FC7: thiếu git identity', () => {
       assert.ok(exists(root, '.claude/plans/ai-agent.plan.md') && !exists(root, 'docs') && !exists(root, '.claude/so-chot/.migrated.json'))
       assert.equal(porcelain(root), before)
       assert.equal(gitOk(root, 'diff', '--cached', '--name-only').trim(), '', 'chưa stage gì')
-      const r = spawnSync(process.execPath, [SCRIPT, 'apply', root], { encoding: 'utf8', env: process.env })
+      const r = spawnSync(process.execPath, [SCRIPT, 'apply', root], { encoding: 'utf8', env: process.env, windowsHide: true })
       assert.equal(r.status, 1)
       assert.match(r.stderr, /^lỗi: [^\n]*git config user\.name[^\n]*git config user\.email[^\n]*\n$/)
     } finally {
@@ -1171,7 +1171,7 @@ describe('R2: mã commit đọc từ nhật ký', () => {
     assert.throws(() => M.apply(root), RE)
     assert.equal(nCommits(root), n)
     assert.ok(!fs.existsSync(out), 'apply không được tạo tệp')
-    const r = spawnSync(process.execPath, [SCRIPT, 'verify', root], { encoding: 'utf8', env: process.env })
+    const r = spawnSync(process.execPath, [SCRIPT, 'verify', root], { encoding: 'utf8', env: process.env, windowsHide: true })
     assert.equal(r.status, 1)
     assert.match(r.stderr, /^lỗi: [^\n]*không hợp lệ[^\n]*\n$/)
     assert.ok(!fs.existsSync(out), 'CLI không được tạo tệp')
@@ -1459,7 +1459,7 @@ describe('R11: chỗ trỏ đường cũ ở file không phải .md/.txt và ch�
     assert.equal(v.can_sua_tay.tong, 6)
     assert.deepEqual(v.can_sua_tay.mau.map(key).sort(), WANT)
     assert.ok(v.canh_bao.some((c) => /6 chỗ trong 6 file.*sửa tay/.test(c)), v.canh_bao.join(' | '))
-    const r = spawnSync(process.execPath, [SCRIPT, 'verify', root], { encoding: 'utf8', env: process.env })
+    const r = spawnSync(process.execPath, [SCRIPT, 'verify', root], { encoding: 'utf8', env: process.env, windowsHide: true })
     assert.equal(r.status, 0, r.stderr)
   })
 })
@@ -1467,7 +1467,7 @@ describe('R11: chỗ trỏ đường cũ ở file không phải .md/.txt và ch�
 // ---------- CLI ----------
 
 describe('CLI', () => {
-  const cli = (...args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env: process.env })
+  const cli = (...args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env: process.env, windowsHide: true })
 
   test('plan → apply → verify: stdout JSON, exit 0; thiếu đối số / lệnh lạ / chưa duyệt ⇒ exit 1 + một dòng stderr', () => {
     const root = legacyRepo()

@@ -13,6 +13,6 @@ export const GROK_ENV = {
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const r = spawnSync("grok", process.argv.slice(2), { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, ...GROK_ENV } });
+  const r = spawnSync("grok", process.argv.slice(2), { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, ...GROK_ENV }, windowsHide: true });
   process.exit(r.status ?? 1);
 }

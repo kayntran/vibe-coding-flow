@@ -33,7 +33,7 @@ after(() => {
 // ---------- helpers ----------
 
 const git = (cwd, ...args) => {
-  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', env: ENV })
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', env: ENV, windowsHide: true })
   assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`)
   return r.stdout
 }
@@ -114,7 +114,7 @@ async function until(cond, ms = 10000) {
 const ok = async (c, name, args) => { const r = await c.call(name, args); assert.equal(r.isError, false, r.text); return r.text }
 const bad = async (c, name, args) => { const r = await c.call(name, args); assert.equal(r.isError, true, `đáng lẽ lỗi: ${r.text}`); return r.text }
 const ma4Of = (text) => /\[([a-z0-9]{4})\]/.exec(text)?.[1]
-const cli = (cmd, root, arg) => { const r = spawnSync(process.execPath, [CLI, cmd, root, arg], { encoding: 'utf8', env: ENV }); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout) }
+const cli = (cmd, root, arg) => { const r = spawnSync(process.execPath, [CLI, cmd, root, arg], { encoding: 'utf8', env: ENV, windowsHide: true }); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout) }
 
 // ---------- giao thức ----------
 

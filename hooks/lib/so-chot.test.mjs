@@ -29,7 +29,7 @@ const GENV = {
   ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), GIT_CONFIG_GLOBAL: GITCONF, GIT_CONFIG_NOSYSTEM: '1',
   GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'maintenance.auto', GIT_CONFIG_VALUE_0: 'false', GIT_CONFIG_KEY_1: 'gc.auto', GIT_CONFIG_VALUE_1: '0',
 }
-const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', env: GENV })
+const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', env: GENV, windowsHide: true })
 function gitOk(cwd, ...args) {
   const r = git(cwd, ...args)
   assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}${r.stdout}`)
@@ -125,7 +125,7 @@ describe('AC1 định dạng quyết định', () => {
     assert.equal(L.vnTime(T_VN), '2026-10-02 16:41')
     assert.equal(L.vnTime(Date.UTC(2026, 9, 2, 20, 30)), '2026-10-03 03:30')
     const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { vnTime } from ${JSON.stringify(new URL(`file:///${SCRIPT.replace(/\\/g, '/')}`).href)}; process.stdout.write(vnTime(${Date.UTC(2026, 9, 2, 20, 30)}))`],
-      { encoding: 'utf8', env: { ...process.env, TZ: 'America/Los_Angeles' } })
+      { encoding: 'utf8', env: { ...process.env, TZ: 'America/Los_Angeles' }, windowsHide: true })
     assert.equal(r.stdout, '2026-10-03 03:30', r.stderr)
     const root = repo()
     assert.equal(L.ghi(root, { tom_tat: 'x' }, { now: Date.UTC(2026, 9, 2, 20, 30) }).luc, '2026-10-03 03:30')
@@ -893,7 +893,7 @@ describe('pham_vi là thư mục tính năng chỉ có trong worktree khác củ
     return { main, wt: fs.realpathSync(wt), co }
   }
   const cli = (cmd, root, arg) => {
-    const r = spawnSync(process.execPath, [SCRIPT, cmd, root, ...(arg === undefined ? [] : [arg])], { encoding: 'utf8' })
+    const r = spawnSync(process.execPath, [SCRIPT, cmd, root, ...(arg === undefined ? [] : [arg])], { encoding: 'utf8', windowsHide: true })
     assert.equal(r.status, 0, r.stderr)
     return JSON.parse(r.stdout)
   }
@@ -1445,7 +1445,7 @@ describe('FA6 ROADMAP', () => {
     assert.equal(read(root, REL), hand)
     assert.ok(exists(root, INDEX), 'INDEX vẫn sinh')
     assert.ok(!exists(root, LUU), 'ROADMAP bị từ chối thì file lưu trữ đi kèm cũng không tạo')
-    const r = spawnSync(process.execPath, [SCRIPT, 'gen', root], { encoding: 'utf8' })
+    const r = spawnSync(process.execPath, [SCRIPT, 'gen', root], { encoding: 'utf8', windowsHide: true })
     assert.equal(r.status, 0, r.stderr)
     const g = JSON.parse(r.stdout)
     assert.deepEqual(g.bo_qua.map((b) => b.file), [REL])
@@ -1624,7 +1624,7 @@ describe('ensureGitattributes', () => {
 })
 
 describe('CLI', () => {
-  const run = (cmd, root, arg, input) => spawnSync(process.execPath, [SCRIPT, cmd, root, ...(arg === undefined ? [] : [arg])], { encoding: 'utf8', input })
+  const run = (cmd, root, arg, input) => spawnSync(process.execPath, [SCRIPT, cmd, root, ...(arg === undefined ? [] : [arg])], { encoding: 'utf8', input, windowsHide: true })
   const ok = (r) => { assert.equal(r.status, 0, r.stderr); assert.equal(r.stderr, ''); return JSON.parse(r.stdout) }
 
   test('ghi / tim / da-xem / huy / y-tuong / excerpt / gen / close in JSON, exit 0', () => {
@@ -1859,7 +1859,7 @@ describe('ghiSo / withField / soTienDoDangMo / branchOf', () => {
   })
 
   test('CLI ghi-so: in JSON, dùng nhánh git hiện tại để chọn sổ; không có sổ ⇒ exit 1 + một dòng stderr', () => {
-    const run = (cmd, root, arg) => spawnSync(process.execPath, [SCRIPT, cmd, root, arg], { encoding: 'utf8' })
+    const run = (cmd, root, arg) => spawnSync(process.execPath, [SCRIPT, cmd, root, arg], { encoding: 'utf8', windowsHide: true })
     const root = repo()
     write(root, 'a.txt', 'a\n')
     gitOk(root, 'add', '-A')
@@ -1929,7 +1929,7 @@ describe('tim mềm nhiều từ · contextForTask (goi-y) · auditUsage (kiem-t
   })
 
   test('CLI goi-y và kiem-tra chạy đúng, exit 0', () => {
-    const run = (cmd, root, arg) => spawnSync(process.execPath, [SCRIPT, cmd, root, ...(arg === undefined ? [] : [arg])], { encoding: 'utf8' })
+    const run = (cmd, root, arg) => spawnSync(process.execPath, [SCRIPT, cmd, root, ...(arg === undefined ? [] : [arg])], { encoding: 'utf8', windowsHide: true })
     const root = repo()
     const d = L.ghi(root, { tom_tat: 'Dùng custom Select cho form lọc', ap_dung: 'Import Select từ shared/ui' })
     const g = run('goi-y', root, JSON.stringify({ text: 'Sửa Select trong form lọc' }))

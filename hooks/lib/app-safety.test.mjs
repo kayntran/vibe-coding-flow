@@ -367,7 +367,7 @@ describe('luật ast-grep Wails (kit/rules)', () => {
   // Chạy ast-grep thật nếu máy có: bad bị bắt đủ 8 hàm, good không bị bắt.
   const sg = (() => {
     for (const bin of ['ast-grep', 'sg']) {
-      try { if (/ast-grep/i.test(execFileSync(bin, ['--version'], { encoding: 'utf8', shell: process.platform === 'win32' }))) return bin } catch { /* thử tên khác */ }
+      try { if (/ast-grep/i.test(execFileSync(bin, ['--version'], { encoding: 'utf8', shell: process.platform === 'win32', windowsHide: true }))) return bin } catch { /* thử tên khác */ }
     }
     return null
   })()
@@ -376,7 +376,7 @@ describe('luật ast-grep Wails (kit/rules)', () => {
     fs.copyFileSync(path.join(FIX, 'bad.go'), path.join(work, 'bad.go'))
     fs.copyFileSync(path.join(FIX, 'good.go'), path.join(work, 'good.go'))
     let out
-    try { out = execFileSync(sg, ['scan', '--config', path.join(RULES, 'sgconfig.yml'), '--json', '.'], { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], shell: process.platform === 'win32' }) } catch (e) { out = e.stdout }
+    try { out = execFileSync(sg, ['scan', '--config', path.join(RULES, 'sgconfig.yml'), '--json', '.'], { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], shell: process.platform === 'win32', windowsHide: true }) } catch (e) { out = e.stdout }
     const hits = JSON.parse(out || '[]').filter((h) => h.ruleId === 'ai-wails-binding-exec-write')
     assert.equal(hits.filter((h) => path.basename(h.file) === 'bad.go').length, 8)
     assert.equal(hits.filter((h) => path.basename(h.file) === 'good.go').length, 0)

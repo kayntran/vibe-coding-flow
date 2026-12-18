@@ -13,7 +13,7 @@ const roots = []
 after(() => { for (const r of roots) fs.rmSync(r, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) })
 const tmp = () => { const d = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'spec CLI Việt '))); roots.push(d); return d }
 const put = (dir, rel, text = '') => { const f = path.join(dir, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text) }
-const cli = (args, opts = {}) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', ...opts })
+const cli = (args, opts = {}) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', ...opts, windowsHide: true })
 
 const table = (first, whens = ['Có dữ liệu', 'Trống', 'Đang tải', 'Lỗi']) =>
   `| mã | khi | thấy gì | làm được gì |\n|---|---|---|---|\n${whens.map((w, i) => `| S-0${first + i} | ${w} | thấy | làm |\n`).join('')}`

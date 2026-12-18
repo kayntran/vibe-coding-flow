@@ -59,7 +59,7 @@ const opts = (net, extra = {}) => ({ fetch: net.fetch, now: NOW, ...extra })
 // ---------- repo git tạm ----------
 const tmp = (p = 'deps-test-') => fs.mkdtempSync(path.join(os.tmpdir(), p))
 const git = (dir, ...args) => {
-  const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' })
+  const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', windowsHide: true })
   assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`)
   return r.stdout.trim()
 }
@@ -697,7 +697,7 @@ describe('deps-check CLI', () => {
     const dir = mkRepo()
     const base = commit(dir, { 'a.txt': 'x' })
     const head = commit(dir, { 'package.json': pj({ dependencies: { zod: '^3.0.0' } }) })
-    const node = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' })
+    const node = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', windowsHide: true })
     const help = node('--help')
     assert.equal(help.status, 0)
     assert.match(help.stdout, /deps-check/)

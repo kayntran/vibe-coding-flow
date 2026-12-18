@@ -14,14 +14,14 @@ const SHA = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
 // Windows: dùng bash của Git (ngoài PATH có thể là stub WSL chưa cài distro); nơi khác: bash trên PATH.
 function findBash() {
   if (process.platform === 'win32') {
-    const ep = spawnSync('git', ['--exec-path'], { encoding: 'utf8' }).stdout?.trim()
+    const ep = spawnSync('git', ['--exec-path'], { encoding: 'utf8', windowsHide: true }).stdout?.trim()
     const cand = ep && path.join(ep, '..', '..', '..', 'bin', 'bash.exe')
     if (cand && fs.existsSync(cand)) return cand
   }
   return 'bash'
 }
 const BASH = findBash()
-const HAS_BASH = spawnSync(BASH, ['--version'], { encoding: 'utf8' }).status === 0
+const HAS_BASH = spawnSync(BASH, ['--version'], { encoding: 'utf8', windowsHide: true }).status === 0
 
 test('tên CLI không khớp mẫu file test mặc định của node --test (khớp ⇒ chạy toàn bộ test sẽ tự gọi sang Mac)', () => {
   assert.doesNotMatch('mac-check.mjs', /^test[-.]|[-._]test\.[cm]?js$|^test\.[cm]?js$/)
@@ -147,11 +147,11 @@ describe('remoteScript', () => {
   test('cú pháp bash hợp lệ (bỏ qua nếu máy không có bash)', (t) => {
     if (!HAS_BASH) return t.skip('không có bash')
     for (const mode of ['run', 'clean']) {
-      const r = spawnSync(BASH, ['-n'], { input: remoteScript({ dir: DIR, sha: SHA, only: ['hooks/*.test.mjs'], mode }), encoding: 'utf8' })
+      const r = spawnSync(BASH, ['-n'], { input: remoteScript({ dir: DIR, sha: SHA, only: ['hooks/*.test.mjs'], mode }), encoding: 'utf8', windowsHide: true })
       if (r.error) return t.skip('không có bash')
       assert.equal(r.status, 0, `bash -n (${mode}): ${r.stderr}`)
     }
-    const m = spawnSync(BASH, ['-n'], { input: buildCommands({ host: 'macmini', repo: REPO, bundleDir: TMP_DIR }).mkdir.input, encoding: 'utf8' })
+    const m = spawnSync(BASH, ['-n'], { input: buildCommands({ host: 'macmini', repo: REPO, bundleDir: TMP_DIR }).mkdir.input, encoding: 'utf8', windowsHide: true })
     if (m.error) return t.skip('không có bash')
     assert.equal(m.status, 0, `bash -n (mkdir): ${m.stderr}`)
   })
@@ -400,7 +400,7 @@ describe('devinScript', () => {
   test('sha/link lạ ⇒ ném lỗi (không bao giờ ghép giá trị lạ vào script); bash -n ổn', (t) => {
     for (const bad of [{ sha: 'HEAD; ls' }, { url: 'http://x/y' }, { url: "https://x/'; rm -rf ~; '" }, { url: 'file:///etc/passwd' }, { url: undefined }]) assert.throws(() => devinScript({ url: SIGNED, sha: SHA, ...bad }), undefined, JSON.stringify(bad))
     if (!HAS_BASH) return t.skip('không có bash')
-    const r = spawnSync(BASH, ['-n'], { input: s, encoding: 'utf8' })
+    const r = spawnSync(BASH, ['-n'], { input: s, encoding: 'utf8', windowsHide: true })
     if (r.error) return t.skip('không có bash')
     assert.equal(r.status, 0, r.stderr)
   })
@@ -546,7 +546,7 @@ describe('main mặc định (Devin)', () => {
 describe('tích hợp: mac-check ⇒ lib/devin.mjs', () => {
   test('bundle THẬT của HEAD lên qua tệp đính kèm; script tới máy ảo trong đối số base64 (không stdin); máy macOS được tạo không nối kho; xong thì ngủ; khoá/link không ra stdout', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-int-'))
-    const gitIn = (cwd, ...a) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', ...a], { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim() }
+    const gitIn = (cwd, ...a) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', ...a], { cwd, encoding: 'utf8', windowsHide: true }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim() }
     const repo = path.join(root, 'kit mẫu')
     fs.mkdirSync(path.join(repo, 'hooks'), { recursive: true })
     fs.writeFileSync(path.join(repo, 'hooks', 'a.test.mjs'), 'export {}\n')

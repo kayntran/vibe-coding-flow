@@ -70,7 +70,7 @@ test('runGit: thư mục làm việc chứa git giả (bản sao node.exe trên 
   else { fs.writeFileSync(fake, '#!/bin/sh\necho GIT-GIA\n'); fs.chmodSync(fake, 0o755) }
   const probe = path.join(tmp(), 'probe.mjs')
   fs.writeFileSync(probe, `import { runGit } from ${JSON.stringify(new URL('./git-bin.mjs', import.meta.url).href)}\nconst r = runGit(['--version'], { cwd: process.argv[2], encoding: 'utf8' })\nprocess.stdout.write(String(r.stdout))\n`)
-  const out = spawnSync(process.execPath, [probe, proj], { encoding: 'utf8', env: { ...process.env, NoDefaultCurrentDirectoryInExePath: undefined, PATH: process.env.PATH } })
+  const out = spawnSync(process.execPath, [probe, proj], { encoding: 'utf8', env: { ...process.env, NoDefaultCurrentDirectoryInExePath: undefined, PATH: process.env.PATH }, windowsHide: true })
   assert.equal(out.status, 0, out.stderr)
   assert.match(out.stdout, /^git version/, `phải là git thật, không phải bản giả trong thư mục dự án: ${out.stdout}`)
 })

@@ -7,7 +7,7 @@ import path from 'node:path'
 import { kitPull } from './kit-pull.mjs'
 
 const git = (dir, ...a) => {
-  const r = spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8' })
+  const r = spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', windowsHide: true })
   if (r.status !== 0) throw new Error(r.stderr)
   return r.stdout.trim()
 }
@@ -17,9 +17,9 @@ const commit = (dir, file, text) => { fs.writeFileSync(path.join(dir, file), tex
 function world() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-pull-'))
   const origin = path.join(root, 'origin.git'), may = path.join(root, 'may'), khac = path.join(root, 'khac')
-  spawnSync('git', ['init', '-q', '--bare', '-b', 'main', origin])
+  spawnSync('git', ['init', '-q', '--bare', '-b', 'main', origin], { windowsHide: true })
   for (const d of [may, khac]) {
-    spawnSync('git', ['clone', '-q', origin, d])
+    spawnSync('git', ['clone', '-q', origin, d], { windowsHide: true })
     git(d, 'config', 'user.email', 't@t'); git(d, 'config', 'user.name', 't'); git(d, 'checkout', '-q', '-B', 'main')
   }
   commit(khac, 'a.txt', 'v1'); git(khac, 'push', '-q', 'origin', 'main')

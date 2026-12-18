@@ -26,9 +26,9 @@ let seq = 0
 const mk = (name = 'dự án thử') => { const d = path.join(TMP, `${name} ${++seq}`); fs.mkdirSync(d, { recursive: true }); return d }
 const wr = (root, rel, text) => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text) }
 const rd = (root, rel) => fs.readFileSync(path.join(root, rel), 'utf8')
-const cli = (args, env = ENV) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env })
+const cli = (args, env = ENV) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env, windowsHide: true })
 function g(root, ...args) {
-  const r = spawnSync('git', ['-c', 'core.quotepath=off', ...args], { cwd: root, encoding: 'utf8', env: ENV })
+  const r = spawnSync('git', ['-c', 'core.quotepath=off', ...args], { cwd: root, encoding: 'utf8', env: ENV, windowsHide: true })
   assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`)
   return r.stdout.trim()
 }
@@ -93,7 +93,7 @@ describe('bat · tao · ds · tim · xem', () => {
     assert.equal(r.status, 1)
     assert.match(r.stderr, /cfg\.js:1/)
     assert.equal((r.stdout + r.stderr).includes('ghp_'), false)
-    assert.notEqual(spawnSync('git', ['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd: root, env: ENV }).status, 0)
+    assert.notEqual(spawnSync('git', ['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd: root, env: ENV, windowsHide: true }).status, 0)
   })
 
   test('tao: tên nhiều từ không cần nháy; HEAD đã có điểm ⇒ báo không tạo thêm', () => {

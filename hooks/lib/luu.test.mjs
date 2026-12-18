@@ -35,17 +35,17 @@ const wr = (root, rel, text) => { fs.mkdirSync(path.dirname(path.join(root, rel)
 const rd = (root, rel) => fs.readFileSync(path.join(root, rel), 'utf8')
 const has = (root, rel) => fs.existsSync(path.join(root, rel))
 function g(root, ...args) {
-  const r = spawnSync('git', ['-c', 'core.quotepath=off', ...args], { cwd: root, encoding: 'utf8', env: process.env })
+  const r = spawnSync('git', ['-c', 'core.quotepath=off', ...args], { cwd: root, encoding: 'utf8', env: process.env, windowsHide: true })
   assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`)
   return r.stdout.trim()
 }
-const gStatus = (root, ...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8', env: process.env }).status
+const gStatus = (root, ...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8', env: process.env, windowsHide: true }).status
 const commit = (root, msg) => { g(root, 'add', '-A'); g(root, 'commit', '-q', '-m', msg); return g(root, 'rev-parse', 'HEAD') }
 const at = (min, hour = 10) => new Date(2026, 9, 12, hour, min)
 const tagsOf = (root) => g(root, 'tag', '-l', 'luu/*').split('\n').filter(Boolean)
 const caught = (fn) => { try { fn() } catch (e) { return e } return assert.fail('đáng lẽ phải ném LuuError') }
 const noCheck = { runCheck: null }
-const cliLuu = (...args) => spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'luu.mjs'), ...args], { encoding: 'utf8', env: process.env })
+const cliLuu = (...args) => spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'luu.mjs'), ...args], { encoding: 'utf8', env: process.env, windowsHide: true })
 function snapshot(root) {
   const out = {}
   const walk = (d) => {
@@ -795,7 +795,7 @@ describe('quay', () => {
   describe('bản đã stage khác cả HEAD lẫn đĩa', () => {
     // Có `rel` = `text` ở một commit nào đó trong lịch sử đi tới `rev`.
     const inHistory = (root, rev, rel, text) => g(root, 'rev-list', rev).split('\n').filter(Boolean).some((c) => {
-      const r = spawnSync('git', ['show', `${c}:${rel}`], { cwd: root, encoding: 'utf8', env: process.env })
+      const r = spawnSync('git', ['show', `${c}:${rel}`], { cwd: root, encoding: 'utf8', env: process.env, windowsHide: true })
       return r.status === 0 && r.stdout === text
     })
     // HEAD có README.md = v1; stage v2; sửa đĩa về v1 (stageAll sẽ ghi đè bản v2 ở chỉ mục bằng v1 = HEAD).

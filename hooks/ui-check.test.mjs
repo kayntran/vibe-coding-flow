@@ -484,7 +484,7 @@ describe('bật và tắt app', () => {
     return false
   }
   const SERVER = "import http from 'node:http'\nimport fs from 'node:fs'\nconst [port, pidFile] = process.argv.slice(2)\nfs.writeFileSync(pidFile, String(process.pid))\nhttp.createServer((q, r) => r.end('ok')).listen(Number(port), '127.0.0.1')\n"
-  const PARENT = "import { spawn } from 'node:child_process'\nimport fs from 'node:fs'\nconst [port, serverPid, parentPid] = process.argv.slice(2)\nfs.writeFileSync(parentPid, String(process.pid))\nspawn(process.execPath, ['server.mjs', port, serverPid], { stdio: 'ignore' })\nsetInterval(() => {}, 1000)\n"
+  const PARENT = "import { spawn } from 'node:child_process'\nimport fs from 'node:fs'\nconst [port, serverPid, parentPid] = process.argv.slice(2)\nfs.writeFileSync(parentPid, String(process.pid))\nspawn(process.execPath, ['server.mjs', port, serverPid], { stdio: 'ignore', windowsHide: true })\nsetInterval(() => {}, 1000)\n"
   const IDLE = "import fs from 'node:fs'\nfs.writeFileSync('idle.pid', String(process.pid))\nsetInterval(() => {}, 1000)\n"
   const proj = async (start, files) => {
     const port = await freePort()
@@ -563,7 +563,7 @@ describe('bật và tắt app', () => {
 })
 
 describe('chạy như lệnh (exit code thật)', () => {
-  const cli = (args, cwd) => spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8', timeout: 30_000 })
+  const cli = (args, cwd) => spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8', timeout: 30_000, windowsHide: true })
 
   test('--help ⇒ 0; đối số lạ ⇒ 2; thiếu ui.json ⇒ 2 (lời báo ở stderr)', () => {
     assert.equal(cli(['--help']).status, 0)

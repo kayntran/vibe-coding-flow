@@ -18,7 +18,7 @@ const IMAGE = process.env.FLOW_PG_IMAGE || 'postgres:17-alpine'
 const CONTROL_LINES = ['tắt RLS: bắt được truy cập chéo', 'vai BYPASSRLS: bắt được truy cập chéo']
 
 const read = (f) => fs.readFileSync(f, 'utf8')
-const docker = (args, opts = {}) => spawnSync('docker', args, { encoding: 'utf8', timeout: 180000, ...opts })
+const docker = (args, opts = {}) => spawnSync('docker', args, { encoding: 'utf8', timeout: 180000, ...opts, windowsHide: true })
 
 describe('postgres-rls: bộ mẫu đúng khuôn (không cần Docker)', () => {
   const schema = read(path.join(RECIPE, 'schema.sql'))
@@ -78,7 +78,7 @@ describe('postgres-rls: chạy thật trên Postgres Docker riêng', { skip: SKI
   let db
 
   before(async () => {
-    const r = spawnSync(process.execPath, [path.join(ROOT, 'hooks', 'wt-env.mjs'), 'alloc', ROOT], { encoding: 'utf8' })
+    const r = spawnSync(process.execPath, [path.join(ROOT, 'hooks', 'wt-env.mjs'), 'alloc', ROOT], { encoding: 'utf8', windowsHide: true })
     assert.equal(r.status, 0, `wt-env alloc lỗi: ${r.stderr}`)
     const env = Object.fromEntries(r.stdout.trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]))
     const base = Number(env.PORT_BASE)
@@ -124,7 +124,7 @@ describe('postgres-rls: chạy thật trên Postgres Docker riêng', { skip: SKI
     const { NODE_TEST_CONTEXT: _ctx, ...parentEnv } = process.env
     const r = spawnSync(process.execPath, ['--test', '--test-reporter=spec', path.join(RECIPE, 'rls.test.mjs')], {
       encoding: 'utf8', timeout: 600000,
-      env: { ...parentEnv, FLOW_PG_TEST: '1', FLOW_PG_CONTAINER: name, FLOW_PG_DB: db, FLOW_PG_APP_PASSWORD: appPw },
+      env: { ...parentEnv, FLOW_PG_TEST: '1', FLOW_PG_CONTAINER: name, FLOW_PG_DB: db, FLOW_PG_APP_PASSWORD: appPw }, windowsHide: true,
     })
     const out = `${r.stdout}\n${r.stderr}`
     for (const line of out.split('\n').filter((l) => !/^\s*ℹ/.test(l) && CONTROL_LINES.some((c) => l.includes(c)))) {

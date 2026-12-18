@@ -22,7 +22,7 @@ after(() => fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 5, retryD
 
 let seq = 0
 const mk = () => { const d = path.join(TMP, `cha ${++seq}`); fs.mkdirSync(d, { recursive: true }); return d }
-const cli = (args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env: process.env })
+const cli = (args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env: process.env, windowsHide: true })
 
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '', error: null })
 // Dự án mà create-cloudflare (--framework react-router) sinh ra: mã app ở app/, Worker ở workers/, welcome mẫu, chưa có git (--no-git).
@@ -43,7 +43,7 @@ function fakeRun({ missing = [] } = {}) {
   const run = (cmd, args = [], o = {}) => {
     calls.push({ cmd, args, cwd: o.cwd })
     if (missing.includes(cmd)) return ENOENT
-    if (cmd === 'git') return spawnSync('git', args, { cwd: o.cwd, encoding: 'utf8' })
+    if (cmd === 'git') return spawnSync('git', args, { cwd: o.cwd, encoding: 'utf8', windowsHide: true })
     if (/[\\/]ast-grep$/.test(cmd) && args[0] === '--version') return ok('ast-grep 0.40.0\n')
     if (/^(--version|version)$/.test(args[0] ?? '')) return ok(cmd === 'pnpm' ? '12.9.1\n' : '11.19.0\n')
     const c3 = args.findIndex((a) => String(a).startsWith('create-cloudflare@'))
@@ -213,7 +213,7 @@ describe('create (lệnh ngoài giả)', () => {
     const parent = mk()
     const run = (cmd, args = []) => {
       if (/[\\/]ast-grep$/.test(cmd) && args[0] === '--version') return ok('ast-grep 0.40.0\n')
-      if (/^(--version|version)$/.test(args[0] ?? '')) return cmd === 'git' ? spawnSync('git', args, { encoding: 'utf8' }) : ok('1.0.0\n')
+      if (/^(--version|version)$/.test(args[0] ?? '')) return cmd === 'git' ? spawnSync('git', args, { encoding: 'utf8', windowsHide: true }) : ok('1.0.0\n')
       return { status: 1, stdout: '', stderr: 'getaddrinfo ENOTFOUND registry.npmjs.org', error: null }
     }
     const r = await main(['create', '--type', 'web', '--name', 'don-hang', '--dir', parent], { run, platform: 'win32', nodeVersion: '26.8.1' })
@@ -228,7 +228,7 @@ describe('create (lệnh ngoài giả)', () => {
     const parent = mk()
     const run = (cmd, args = []) => {
       if (/[\\/]ast-grep$/.test(cmd) && args[0] === '--version') return ok('ast-grep 0.40.0\n')
-      if (/^(--version|version)$/.test(args[0] ?? '')) return cmd === 'git' ? spawnSync('git', args, { encoding: 'utf8' }) : ok('1.0.0\n')
+      if (/^(--version|version)$/.test(args[0] ?? '')) return cmd === 'git' ? spawnSync('git', args, { encoding: 'utf8', windowsHide: true }) : ok('1.0.0\n')
       return { status: 1, stdout: '', stderr: 'ERR_PNPM_META_FETCH_FAIL request to https://registry.npmjs.org/shadcn failed, reason: connect EACCES 104.16.6.34:443', error: null }
     }
     const r = await main(['create', '--type', 'web', '--name', 'don-hang', '--dir', parent], { run, platform: 'win32', nodeVersion: '26.8.1' })

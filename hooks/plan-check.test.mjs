@@ -13,7 +13,7 @@ const codes = (r) => r.findings.map((f) => f.code)
 
 function repo(files = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-check-'))
-  const g = (...a) => spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' })
+  const g = (...a) => spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8', windowsHide: true })
   g('init', '-q', '-b', 'main')
   for (const [f, c] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), c) }
   g('add', '.'); g('commit', '-qm', 'a'); g('checkout', '-qb', 'viec')
@@ -113,7 +113,7 @@ test('CLI: 0 sạch, 1 có phát hiện, 2 không chạy được; không chạy
   fs.writeFileSync(path.join(planDir, 'SPEC.md'), '- AC-01\n')
   const plan = path.join(planDir, 'PLAN.md')
   fs.writeFileSync(plan, task(' ', 'T1', 'AC-01', 'a.ts', `\`node -e "require('fs').writeFileSync('${canary.replace(/\\/g, '/')}','x')"\` → xong`))
-  const run = (...a) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8' })
+  const run = (...a) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8', windowsHide: true })
   assert.equal(run(plan).status, 0)
   assert.ok(!fs.existsSync(canary))
   fs.writeFileSync(path.join(planDir, 'SPEC.md'), '- AC-01\n- AC-02\n')

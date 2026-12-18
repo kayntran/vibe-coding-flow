@@ -24,19 +24,19 @@ const write = (p, c) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs
 // Windows: dùng bash của Git (ngoài PATH có thể là bash của WSL, chạy khác hẳn); nơi khác: bash trên PATH.
 function findBash() {
   if (process.platform === 'win32') {
-    const ep = spawnSync('git', ['--exec-path'], { encoding: 'utf8' }).stdout?.trim()
+    const ep = spawnSync('git', ['--exec-path'], { encoding: 'utf8', windowsHide: true }).stdout?.trim()
     const cand = ep && path.join(ep, '..', '..', '..', 'bin', 'bash.exe')
     if (cand && fs.existsSync(cand)) return cand
   }
   return 'bash'
 }
 const BASH = findBash()
-const HAS_BASH = spawnSync(BASH, ['--version'], { encoding: 'utf8' }).status === 0
+const HAS_BASH = spawnSync(BASH, ['--version'], { encoding: 'utf8', windowsHide: true }).status === 0
 
 // ---------- git thật ----------
 const GIT = ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false']
 const g = (cwd, ...args) => {
-  const r = spawnSync('git', [...GIT, ...args], { cwd, encoding: 'utf8' })
+  const r = spawnSync('git', [...GIT, ...args], { cwd, encoding: 'utf8', windowsHide: true })
   assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`)
   return r.stdout.trim()
 }
@@ -230,7 +230,7 @@ describe('chuỗi', () => {
     const cmd = D.wrapRemote(script)
     assert.ok(!/["\n\r]/.test(cmd))
     assert.equal(decodeCommand(cmd), script)
-    if (HAS_BASH) assert.equal(spawnSync(BASH, ['-n'], { input: cmd, encoding: 'utf8' }).status, 0)
+    if (HAS_BASH) assert.equal(spawnSync(BASH, ['-n'], { input: cmd, encoding: 'utf8', windowsHide: true }).status, 0)
   })
   test('psCommand: -EncodedCommand UTF-16LE base64', () => {
     const c = D.psCommand('Write-Output "ê"')
@@ -569,7 +569,7 @@ describe('up (AC-05, 06, 14)', () => {
 
 // ---------- Node theo devin.json ----------
 describe('devin.json node (cài đúng major)', () => {
-  const PS_OK = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', '1'], { encoding: 'utf8' }).status === 0
+  const PS_OK = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', '1'], { encoding: 'utf8', windowsHide: true }).status === 0
   const setNode = (repo, node) => write(path.join(repo, '.claude', 'devin.json'), JSON.stringify(node === undefined ? {} : { node }))
   // máy ảo giả báo đúng major vừa cài (script tải sẽ chứa latest-v<major>.x hoặc $major = '<major>')
   const installer = (rec) => {
@@ -601,7 +601,7 @@ describe('devin.json node (cài đúng major)', () => {
     assert.match(ex, /rm -rf -- "\$HOME\/\.local\/lib\/node_modules\/npm" "\$HOME\/\.local\/lib\/node_modules\/corepack"\ntar -xzf/)
     assert.ok(D.nodePrepScript().includes('latest-v24.x'), 'mặc định LTS 24')
     for (const bad of ['x', '0', '100', '25; ls', null]) assert.throws(() => D.nodePrepScript({ major: bad }), undefined, String(bad))
-    if (HAS_BASH) for (const s of [ex, loose]) assert.equal(spawnSync(BASH, ['-n'], { input: s, encoding: 'utf8' }).status, 0)
+    if (HAS_BASH) for (const s of [ex, loose]) assert.equal(spawnSync(BASH, ['-n'], { input: s, encoding: 'utf8', windowsHide: true }).status, 0)
   })
   test('nodePrepScript chạy thật với node giả trong ~/.local/bin: exact + đúng major ⇒ thoát 0 ngay, không tải; không exact + có node ⇒ thoát 0', (t) => {
     if (!HAS_BASH) return t.skip('không có bash')
@@ -610,7 +610,7 @@ describe('devin.json node (cài đúng major)', () => {
       write(path.join(home, '.local', 'bin', n), n === 'node' ? '#!/bin/sh\necho v25.1.0\n' : '#!/bin/sh\necho 10.0.0\n')
       fs.chmodSync(path.join(home, '.local', 'bin', n), 0o755)
     }
-    const run = (script) => spawnSync(BASH, ['-s'], { input: script, env: { ...process.env, HOME: home }, encoding: 'utf8', timeout: 30_000 })
+    const run = (script) => spawnSync(BASH, ['-s'], { input: script, env: { ...process.env, HOME: home }, encoding: 'utf8', timeout: 30_000, windowsHide: true })
     if (!/v25\.1\.0/.test(run('export PATH="$HOME/.local/bin:$PATH"; node -v\n').stdout)) return t.skip('bash này không chạy được script giả')
     for (const s of [D.nodePrepScript({ major: '25', exact: true }), D.nodePrepScript({ major: '24' })]) {
       const r = run(s)
@@ -623,7 +623,7 @@ describe('devin.json node (cài đúng major)', () => {
     assert.throws(() => D.nodeWinScript({ major: "25'; calc" }))
     if (!PS_OK) return t.skip('không có PowerShell')
     const wrapper = '$t=$null;$e=$null;[void][System.Management.Automation.Language.Parser]::ParseInput([Console]::In.ReadToEnd(),[ref]$t,[ref]$e);if($e.Count){$e|%{$_.Message};exit 1}else{"ok"}'
-    const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', wrapper], { input: s, encoding: 'utf8' })
+    const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', wrapper], { input: s, encoding: 'utf8', windowsHide: true })
     assert.deepEqual([r.status, r.stdout.trim()], [0, 'ok'], r.stdout)
   })
 
@@ -840,10 +840,10 @@ describe('snapshot / bundle (AC-08, 09)', () => {
     g(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
     const out = fresh('bundle')
     const full = await D.buildBundle(ctx, { top: repo, mode: 'full', file: path.join(out, 'full.bundle') })
-    assert.equal(spawnSync('git', ['rev-parse', `${full.sha}^`], { cwd: repo }).status !== 0, true, 'full: commit không cha')
+    assert.equal(spawnSync('git', ['rev-parse', `${full.sha}^`], { cwd: repo, windowsHide: true }).status !== 0, true, 'full: commit không cha')
     const delta = await D.buildBundle(ctx, { top: repo, mode: 'delta', file: path.join(out, 'delta.bundle') })
     assert.equal(g(repo, 'for-each-ref', 'refs/devin-vm'), '', 'ref tạm đã xoá')
-    assert.equal(spawnSync('git', ['bundle', 'verify', path.join(out, 'delta.bundle')], { cwd: repo }).status, 0, 'gói delta hợp lệ (commit nền có ở origin)')
+    assert.equal(spawnSync('git', ['bundle', 'verify', path.join(out, 'delta.bundle')], { cwd: repo, windowsHide: true }).status, 0, 'gói delta hợp lệ (commit nền có ở origin)')
     assert.ok(!ssh.git.some((a) => a[0] === 'push'))
     assert.equal(delta.tree, full.tree, 'cùng cây làm việc')
   })
@@ -863,12 +863,12 @@ function vmSim(api, home, { onScript } = {}) {
     // máy ảo Linux không có autocrlf của Git for Windows: bỏ cấu hình hệ thống/người dùng của máy test
     const env = { ...process.env, HOME: home, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(home, 'empty.gitconfig') }
     fs.writeFileSync(env.GIT_CONFIG_GLOBAL, '')
-    const r = spawnSync(BASH, ['-s'], { input: script, env, encoding: 'utf8' })
+    const r = spawnSync(BASH, ['-s'], { input: script, env, encoding: 'utf8', windowsHide: true })
     return { code: r.status, stdout: r.stdout, stderr: r.stderr }
   }
 }
 const vmGit = (cwd, ...args) => {
-  const r = spawnSync('git', ['-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8' })
+  const r = spawnSync('git', ['-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', windowsHide: true })
   assert.equal(r.status, 0, r.stderr)
   return r.stdout.trim()
 }
@@ -879,9 +879,9 @@ describe('syncScript + syncProject trên "máy ảo" bash thật', { skip: !HAS_
     const ok = { name: 'demo', url: 'https://s3.example.test/x?a=1&b=2', ref: 'refs/devin-vm/snap-0a1b2c3d', sha: 'a'.repeat(40), delta: true }
     const s = D.syncScript(ok)
     assert.ok(s.includes("'https://s3.example.test/x?a=1&b=2'"))
-    assert.equal(spawnSync(BASH, ['-n'], { input: s, encoding: 'utf8' }).status, 0)
+    assert.equal(spawnSync(BASH, ['-n'], { input: s, encoding: 'utf8', windowsHide: true }).status, 0)
     for (const bad of [{ name: '..' }, { name: 'a b' }, { name: 'a;rm' }, { sha: 'HEAD' }, { ref: 'refs/heads/main' }, { url: 'file:///etc/passwd' }]) assert.throws(() => D.syncScript({ ...ok, ...bad }), undefined, JSON.stringify(bad))
-    assert.equal(spawnSync(BASH, ['-n'], { input: D.nodePrepScript(), encoding: 'utf8' }).status, 0)
+    assert.equal(spawnSync(BASH, ['-n'], { input: D.nodePrepScript(), encoding: 'utf8', windowsHide: true }).status, 0)
   })
   test('full: máy ảo trống ⇒ git init + lấy gói + checkout đúng W + dọn file thừa; cây khớp máy bạn; chạy lại sau khi sửa/xoá file thì máy ảo theo kịp (clean -fd)', async () => {
     const home = asciiHome()
@@ -1289,7 +1289,7 @@ describe('get qua cổng chuyển', () => {
     assert.ok(s.includes(`src="$HOME"/'ảnh/x y.png'`))
     assert.ok(!/base64/.test(s))
     assert.match(D.getStartScript({ ...args, os: 'windows', node: '25' }), /^export PATH="\/c\/devinvm\/node-v25:\$PATH"\n/)
-    if (HAS_BASH) assert.equal(spawnSync(BASH, ['-n'], { input: s, encoding: 'utf8' }).status, 0)
+    if (HAS_BASH) assert.equal(spawnSync(BASH, ['-n'], { input: s, encoding: 'utf8', windowsHide: true }).status, 0)
     for (const bad of [{ gid: 'xyz' }, { gid: 'A1B2C3D4' }, { gid: 'a1b2c3d4; ls' }, { name: '..' }, { name: 'a b' }]) assert.throws(() => D.getStartScript({ ...args, ...bad }), undefined, JSON.stringify(bad))
   })
   test('getCleanScript: dừng server theo pid (có đường Git Bash taskkill), chỉ xoá đúng thư mục riêng của lần này (rào case), báo cleaned/not-cleaned; chạy được khi chưa có gì (gọi lại được)', (t) => {
@@ -1300,7 +1300,7 @@ describe('get qua cổng chuyển', () => {
     assert.throws(() => D.getCleanScript({ gid: '../x' }))
     if (!HAS_BASH) return t.skip('không có bash')
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dvmvm-'))
-    const run = () => spawnSync(BASH, ['-s'], { input: s, env: { ...process.env, HOME: home }, encoding: 'utf8', timeout: 30_000 })
+    const run = () => spawnSync(BASH, ['-s'], { input: s, env: { ...process.env, HOME: home }, encoding: 'utf8', timeout: 30_000, windowsHide: true })
     assert.match(run().stdout, /@@DEVINVM@@ cleaned/)
     fs.mkdirSync(path.join(home, '.devinvm-get-a1b2c3d4', 'serve'), { recursive: true })
     fs.mkdirSync(path.join(home, '.devinvm-get-deadbeef'), { recursive: true })
@@ -1308,12 +1308,12 @@ describe('get qua cổng chuyển', () => {
     assert.deepEqual(fs.readdirSync(home), ['.devinvm-get-deadbeef'], 'thư mục của lần khác không bị đụng')
   })
 
-  const PY = ['python', 'python3'].find((c) => spawnSync(c, ['-c', 'import http.server'], { encoding: 'utf8' }).status === 0)
+  const PY = ['python', 'python3'].find((c) => spawnSync(c, ['-c', 'import http.server'], { encoding: 'utf8', windowsHide: true }).status === 0)
   test('THẬT (bash + python): server tạm chạy nền thật, tải qua HTTP, byte về nguyên vẹn, rồi server chết + thư mục sạch', { skip: (!HAS_BASH || !PY) && 'cần bash và python' }, async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dvmvm-'))
     let realPort = null
     let forwarded = false
-    const runBash =(script) => spawnSync(BASH, ['-s'], { input: script, env: { ...process.env, HOME: home }, encoding: 'utf8', timeout: 90_000 })
+    const runBash =(script) => spawnSync(BASH, ['-s'], { input: script, env: { ...process.env, HOME: home }, encoding: 'utf8', timeout: 90_000, windowsHide: true })
     const api = fakeApi()
     // "máy ảo" = bash thật: chạy mọi script có `.devinvm-get-`; cổng chuyển giả = đổi cổng 54321 của máy bạn thành cổng thật mà python vừa mở
     const { ctx } = mkCtx({

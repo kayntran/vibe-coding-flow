@@ -175,7 +175,7 @@ describe('thư viện cũ không đổi hành vi', () => {
 describe('hooks/skills-check.mjs (CLI) thấy cả hai nguồn', () => {
   const run = (sb, args) => {
     const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !['codex_home'].includes(k.toLowerCase())))
-    const r = spawnSync(process.execPath, [CLI, '--host', 'claude', '--dir', sb.proj, ...args], { encoding: 'utf8', cwd: sb.root, env: { ...base, HOME: sb.home, USERPROFILE: sb.home } })
+    const r = spawnSync(process.execPath, [CLI, '--host', 'claude', '--dir', sb.proj, ...args], { encoding: 'utf8', cwd: sb.root, env: { ...base, HOME: sb.home, USERPROFILE: sb.home }, windowsHide: true })
     return { code: r.status, out: r.stdout, err: r.stderr }
   }
 

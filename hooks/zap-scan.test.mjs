@@ -99,13 +99,13 @@ describe('zap-scan', () => {
   test('tiến trình thật: target ngoài máy ⇒ exit 3; localhost nhưng ZAP_PATH sai ⇒ exit 3 + nói thiếu ZAP; --help ⇒ 0', () => {
     const cwd = tmp()
     const env = { ...process.env, ZAP_PATH: path.join(cwd, 'khong-co', 'zap.bat') }
-    const a = spawnSync(process.execPath, [ZAP_SCRIPT, '-t', 'https://example.com'], { cwd, env, encoding: 'utf8' })
+    const a = spawnSync(process.execPath, [ZAP_SCRIPT, '-t', 'https://example.com'], { cwd, env, encoding: 'utf8', windowsHide: true })
     assert.equal(a.status, 3)
     assert.match(a.stderr, /zap-scan từ chối/)
-    const b = spawnSync(process.execPath, [ZAP_SCRIPT, '-t', 'http://localhost:9'], { cwd, env, encoding: 'utf8' })
+    const b = spawnSync(process.execPath, [ZAP_SCRIPT, '-t', 'http://localhost:9'], { cwd, env, encoding: 'utf8', windowsHide: true })
     assert.equal(b.status, 3)
     assert.match(b.stderr, /Chưa quét được: thiếu .*ZAP/)
-    const c = spawnSync(process.execPath, [ZAP_SCRIPT, '--help'], { cwd, env, encoding: 'utf8' })
+    const c = spawnSync(process.execPath, [ZAP_SCRIPT, '--help'], { cwd, env, encoding: 'utf8', windowsHide: true })
     assert.equal(c.status, 0)
     assert.match(c.stdout, /^zap-scan -t http:\/\/localhost/)
   })
@@ -231,7 +231,7 @@ describe('strix-scan', () => {
     const emptyBin = tmp('khong-co-docker ')
     const noDockerEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^path$/i.test(k)))
     noDockerEnv.PATH = emptyBin
-    const run = (args, env = process.env) => spawnSync(process.execPath, [STRIX_SCRIPT, ...args], { cwd, env, encoding: 'utf8' })
+    const run = (args, env = process.env) => spawnSync(process.execPath, [STRIX_SCRIPT, ...args], { cwd, env, encoding: 'utf8', windowsHide: true })
 
     const a = run(['-t', 'https://example.com', '--max-budget', '5'])
     assert.equal(a.status, 3)

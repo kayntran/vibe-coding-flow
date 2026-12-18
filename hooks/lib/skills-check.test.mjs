@@ -813,7 +813,7 @@ describe('hooks/skills-check.mjs (CLI)', () => {
     const r = spawnSync(process.execPath, [CLI, ...args], {
       encoding: 'utf8',
       cwd: sb.root,
-      env: { ...base, HOME: sb.home, USERPROFILE: sb.home, PATH: `${sb.bin}${path.delimiter}${process.env.PATH ?? process.env.Path ?? ''}`, ...env },
+      env: { ...base, HOME: sb.home, USERPROFILE: sb.home, PATH: `${sb.bin}${path.delimiter}${process.env.PATH ?? process.env.Path ?? ''}`, ...env }, windowsHide: true,
     })
     return { code: r.status, out: r.stdout, err: r.stderr }
   }

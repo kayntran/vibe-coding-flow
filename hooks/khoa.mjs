@@ -83,9 +83,9 @@ function guardGit(dir, envFile) {
   if (!root) return ''
   const rel = path.relative(root, envFile).replaceAll('\\', '/')
   // Đã nằm trong git (commit hoặc add trước đó) ⇒ .gitignore không cứu được: báo để bỏ theo dõi trước khi commit tiếp.
-  const tracked = spawnSync('git', ['-C', root, 'ls-files', '--error-unmatch', '--', rel], { encoding: 'utf8' }).status === 0
+  const tracked = spawnSync('git', ['-C', root, 'ls-files', '--error-unmatch', '--', rel], { encoding: 'utf8', windowsHide: true }).status === 0
   if (tracked) return ` ⚠ ${rel} đang nằm trong git: phải bỏ nó khỏi git (giữ file trên máy) trước lần commit sau, kẻo khoá lên GitHub.`
-  const chk = spawnSync('git', ['-C', root, 'check-ignore', '-q', '--', rel], { encoding: 'utf8' })
+  const chk = spawnSync('git', ['-C', root, 'check-ignore', '-q', '--', rel], { encoding: 'utf8', windowsHide: true })
   if (chk.status === 0) return ''
   const ignoreFile = path.join(root, '.gitignore')
   const ignore = read(ignoreFile)

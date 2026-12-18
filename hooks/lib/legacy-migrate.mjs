@@ -80,7 +80,7 @@ const slugify = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]
 const sameDir = (a, b) => (process.platform === 'win32' ? lc(path.resolve(a)) === lc(path.resolve(b)) : path.resolve(a) === path.resolve(b))
 
 function git(root, args, { allowFail = false } = {}) {
-  const r = spawnSync('git', ['-c', 'core.quotepath=off', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+  const r = spawnSync('git', ['-c', 'core.quotepath=off', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true })
   if (r.error) throw new Error(`không chạy được git: ${r.error.message}`)
   if (r.status !== 0 && !allowFail) throw new Error(`git ${args.slice(0, 3).join(' ')} lỗi: ${oneLine(r.stderr || r.stdout, 200)}`)
   return r
@@ -202,7 +202,7 @@ function needIdentity(root) {
 // FC1: các đường dẫn (chưa được theo dõi) mà .gitignore đang bỏ qua. File ĐÃ theo dõi không bao giờ nằm trong kết quả (check-ignore không báo).
 function ignoredSet(root, paths) {
   if (!paths.length) return new Set()
-  const r = spawnSync('git', ['-c', 'core.quotepath=off', 'check-ignore', '-z', '--stdin'], { cwd: root, encoding: 'utf8', input: `${paths.join('\0')}\0`, maxBuffer: 64 * 1024 * 1024 })
+  const r = spawnSync('git', ['-c', 'core.quotepath=off', 'check-ignore', '-z', '--stdin'], { cwd: root, encoding: 'utf8', input: `${paths.join('\0')}\0`, maxBuffer: 64 * 1024 * 1024, windowsHide: true })
   if (r.error) throw new Error(`không chạy được git: ${r.error.message}`)
   if (r.status !== 0 && r.status !== 1) throw new Error(`git check-ignore lỗi: ${oneLine(r.stderr || r.stdout, 200)}`)
   return new Set(r.stdout.split('\0').filter(Boolean))

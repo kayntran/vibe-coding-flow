@@ -44,12 +44,12 @@ function fixture() {
 const envFor = (state) => ({ ...BASE_ENV, FLOW_STATE_DIR: state })
 
 function run(state, args, cwd) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', env: envFor(state) })
+  return spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', env: envFor(state), windowsHide: true })
 }
 
 function runAsync(state, args) {
   return new Promise((resolve) => {
-    const p = spawn(process.execPath, [SCRIPT, ...args], { env: envFor(state), stdio: ['ignore', 'pipe', 'pipe'] })
+    const p = spawn(process.execPath, [SCRIPT, ...args], { env: envFor(state), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
     let stdout = ''
     let stderr = ''
     p.stdout.on('data', (c) => (stdout += c))
@@ -91,7 +91,7 @@ function makeLock(state, { pid, token, ageMs = 0 }) {
 
 // pid của một tiến trình vừa chạy xong => process.kill(pid, 0) báo ESRCH.
 function deadPid() {
-  const r = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' })
+  const r = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8', windowsHide: true })
   return Number(r.stdout)
 }
 
@@ -145,7 +145,7 @@ describe('alloc', () => {
     const { root, state } = fixture()
     const repo = path.join(root, 'repo')
     fs.mkdirSync(path.join(repo, 'sub', 'deep'), { recursive: true })
-    const g = spawnSync('git', ['init', '-q'], { cwd: repo, encoding: 'utf8', env: BASE_ENV })
+    const g = spawnSync('git', ['init', '-q'], { cwd: repo, encoding: 'utf8', env: BASE_ENV, windowsHide: true })
     assert.equal(g.status, 0, g.stderr)
     const viaSub = alloc(state, undefined, path.join(repo, 'sub', 'deep'))
     assert.equal(alloc(state, repo), viaSub)
@@ -259,7 +259,7 @@ describe('alloc: biến cô lập làn', () => {
     const repo = path.join(root, 'Shop-Web')
     fs.mkdirSync(repo)
     const g = (cwd, ...args) => {
-      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8', env: BASE_ENV })
+      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8', env: BASE_ENV, windowsHide: true })
       assert.equal(r.status, 0, r.stderr)
     }
     g(repo, 'init', '-q')
@@ -297,7 +297,7 @@ describe('env', () => {
     const { root, state } = fixture()
     const repo = path.join(root, 'repo')
     fs.mkdirSync(path.join(repo, 'sub'), { recursive: true })
-    const g = spawnSync('git', ['init', '-q'], { cwd: repo, encoding: 'utf8', env: BASE_ENV })
+    const g = spawnSync('git', ['init', '-q'], { cwd: repo, encoding: 'utf8', env: BASE_ENV, windowsHide: true })
     assert.equal(g.status, 0, g.stderr)
     const allocated = kv(run(state, ['alloc'], repo).stdout)
     assert.deepEqual(kv(run(state, ['env'], path.join(repo, 'sub')).stdout), allocated)
@@ -515,7 +515,7 @@ describe('check', () => {
     const repo = path.join(root, 'shop')
     fs.mkdirSync(path.join(repo, '.claude'), { recursive: true })
     const g = (cwd, ...args) => {
-      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8', env: BASE_ENV })
+      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8', env: BASE_ENV, windowsHide: true })
       assert.equal(r.status, 0, r.stderr)
     }
     g(repo, 'init', '-q')

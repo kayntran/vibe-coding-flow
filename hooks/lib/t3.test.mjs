@@ -92,7 +92,7 @@ test('reply-vietnamese: luồng con T3 nhận brief "[T3 Code: the agent…" ⇒
   const run = (id, prompt) => {
     const env = { ...process.env, T3CODE_THREAD_ID: id }
     delete env.PASEO_AGENT_ID
-    const r = spawnSync(process.execPath, [hook], { input: JSON.stringify({ prompt }), encoding: 'utf8', env })
+    const r = spawnSync(process.execPath, [hook], { input: JSON.stringify({ prompt }), encoding: 'utf8', env, windowsHide: true })
     return JSON.parse(r.stdout).hookSpecificOutput.additionalContext
   }
   const brief = '[T3 Code: the agent in T3 thread "mcp:x" sent this message, not the user.]\n\nlàm việc X'
@@ -253,7 +253,7 @@ test('CLI het-luot / con-luot / trang-thai: ghi, báo giờ mở lại, chặn i
 const CLI = fileURLToPath(new URL('../t3.mjs', import.meta.url))
 function cliHome() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 't3-cli-home-'))
-  const run = (...a) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, CI: '1' } })
+  const run = (...a) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, CI: '1' }, windowsHide: true })
   return { home, run, file: t3StatePath(home) }
 }
 

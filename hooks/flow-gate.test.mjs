@@ -28,7 +28,7 @@ after(() => {
 // ---------- helpers ----------
 
 function git(cwd, ...args) {
-  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', env: ENV })
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', env: ENV, windowsHide: true })
   assert.equal(r.status, 0, `git ${args.join(' ')} lỗi: ${r.stderr}`)
   return r.stdout
 }
@@ -63,7 +63,7 @@ function fixture({ outsideTmp = false } = {}) {
 function run(fx, args, { input, cwd, env } = {}) {
   const r = spawnSync(process.execPath, [SCRIPT, ...args], {
     input: input === undefined ? undefined : typeof input === 'string' ? input : JSON.stringify(input),
-    encoding: 'utf8', cwd: cwd ?? fx.root, env: { ...ENV, FLOW_GATE_LOG: fx.log, ...env },
+    encoding: 'utf8', cwd: cwd ?? fx.root, env: { ...ENV, FLOW_GATE_LOG: fx.log, ...env }, windowsHide: true,
   })
   assert.equal(r.error, undefined)
   let json = null
@@ -372,7 +372,7 @@ describe('stop khi stamp test đang chạy nền (running-test-<pid>.json)', () 
     fs.mkdirSync(fx.gates, { recursive: true })
     fs.writeFileSync(markFile(fx, pid), JSON.stringify({ pid: process.pid, ts: new Date().toISOString(), patchId: pid, ...over }))
   }
-  const deadPid = () => spawnSync(process.execPath, ['-e', '0']).pid // tiến trình vừa chạy xong ⇒ pid chết
+  const deadPid = () => spawnSync(process.execPath, ['-e', '0'], { windowsHide: true }).pid // tiến trình vừa chạy xong ⇒ pid chết
   const nudgedFiles = (fx) => (fs.existsSync(fx.gates) ? fs.readdirSync(fx.gates).filter((n) => n.startsWith('nudged-')) : [])
 
   test('đánh dấu còn hạn + tiến trình còn sống ⇒ không chặn, không ghi nudged; gỡ đánh dấu thì chặn như cũ', () => {

@@ -59,7 +59,7 @@ function describe(r) {
 // Package nguồn git/URL user đã duyệt: .claude/flow.json {"trustedDepSources": ["tên@nguồn", …]} của HEAD (cùng cách đọc với cổng flow-gate).
 // Chỉ đọc bản đã commit, không đọc đĩa/index. Không có repo, HEAD hoặc flow.json, hoặc file hỏng/sai kiểu ⇒ [] (không tin ai, như cũ).
 function trustedDepSources(repo) {
-  const r = spawnSync('git', ['cat-file', 'blob', 'HEAD:.claude/flow.json'], { cwd: repo, encoding: 'utf8' })
+  const r = spawnSync('git', ['cat-file', 'blob', 'HEAD:.claude/flow.json'], { cwd: repo, encoding: 'utf8', windowsHide: true })
   if (r.error || r.status !== 0) return []
   try {
     const list = JSON.parse(r.stdout.replace(/^﻿/, ''))?.trustedDepSources

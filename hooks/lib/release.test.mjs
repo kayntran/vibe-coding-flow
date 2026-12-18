@@ -581,7 +581,7 @@ test('PROBE_SRC chạy thật (node + HTTP cục bộ): gửi header override, �
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address()
-  const probe = (url, headers) => execFileP(process.execPath, ['-e', PROBE_SRC], { env: { ...process.env, PROBE_URL: url, PROBE_HEADERS: JSON.stringify(headers) }, timeout: 30_000 })
+  const probe = (url, headers) => execFileP(process.execPath, ['-e', PROBE_SRC], { env: { ...process.env, PROBE_URL: url, PROBE_HEADERS: JSON.stringify(headers) }, timeout: 30_000, windowsHide: true })
   try {
     const hit = await probe(`http://127.0.0.1:${port}/`, { [OVERRIDE_HEADER]: 'my-app="abc"' })
     assert.deepEqual(JSON.parse(hit.stdout), { status: 302, version: 'ABC' })

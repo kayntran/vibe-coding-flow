@@ -368,7 +368,7 @@ describe('don --quet: đồ tạm cũ không ai đụng [12e1]', () => {
     const dang = path.join(root, 'dang-dung')
     fs.mkdirSync(path.join(dang, 'con'), { recursive: true })
     fs.writeFileSync(path.join(dang, 'con', 'a.txt'), 'x')
-    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { cwd: dang, stdio: 'ignore' })
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { cwd: dang, stdio: 'ignore', windowsHide: true })
     try {
       await new Promise((r) => setTimeout(r, 500))
       const r = quet({ roots: [root], cwd, now: later })

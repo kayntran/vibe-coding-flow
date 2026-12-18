@@ -36,7 +36,7 @@ const put = (root, rel, text) => { fs.mkdirSync(path.dirname(path.join(root, rel
 const read = (root, rel) => fs.readFileSync(path.join(root, rel), 'utf8')
 const has = (root, rel) => fs.existsSync(path.join(root, rel))
 function g(cwd, ...args) {
-  const r = spawnSync('git', ['-c', 'core.quotepath=off', ...args], { cwd, encoding: 'utf8' })
+  const r = spawnSync('git', ['-c', 'core.quotepath=off', ...args], { cwd, encoding: 'utf8', windowsHide: true })
   assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`)
   return r.stdout.trim()
 }

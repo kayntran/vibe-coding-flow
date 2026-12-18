@@ -85,12 +85,12 @@ function readJsonObject(file) {
 const sameBytes = (a, b) => a.equals(b) || a.toString('latin1').replaceAll('\r\n', '\n') === b.toString('latin1').replaceAll('\r\n', '\n')
 
 function backupMatching(root, ref, stamp) {
-  const names = execFileSync('git', ['-C', root, 'ls-tree', '-r', '-z', '--name-only', ref], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0').filter(Boolean)
+  const names = execFileSync('git', ['-C', root, 'ls-tree', '-r', '-z', '--name-only', ref], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true }).split('\0').filter(Boolean)
   const saved = []
   for (const f of names) {
     const dest = join(root, f)
     if (!existsSync(dest) || !statSync(dest).isFile()) continue
-    const blob = execFileSync('git', ['-C', root, 'show', `${ref}:${f}`], { maxBuffer: 64 * 1024 * 1024 })
+    const blob = execFileSync('git', ['-C', root, 'show', `${ref}:${f}`], { maxBuffer: 64 * 1024 * 1024, windowsHide: true })
     if (sameBytes(blob, readFileSync(dest))) continue // trùng y hệt ⇒ checkout không làm mất gì
     copyFileSync(dest, freePath(`${dest}.before-kit-${stamp}`))
     saved.push(f)

@@ -34,7 +34,7 @@ const GIT_ENV = (() => {
 })()
 
 function git(cwd, args) {
-  const r = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: GIT_ENV, maxBuffer: 1 << 28 })
+  const r = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: GIT_ENV, maxBuffer: 1 << 28, windowsHide: true })
   if (r.error) fail(`không chạy được git: ${r.error.message}`)
   return r
 }

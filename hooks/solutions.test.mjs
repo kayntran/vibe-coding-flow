@@ -11,7 +11,7 @@ const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'solution
 const roots = []
 after(() => { for (const r of roots) fs.rmSync(r, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) })
 const tmp = () => { const d = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'solutions-cli-'))); roots.push(d); return d }
-const cli = (args, input) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', input })
+const cli = (args, input) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', input, windowsHide: true })
 const bai = (o = {}) => JSON.stringify({
   dang_loi: 'Quên đổi .env.example', tom_tat: 'Thêm biến mà không cập nhật .env.example', tags: ['env'],
   vi_sao_khong_suy_ra: 'Chỉ lộ khi người khác clone repo', cach_tranh: 'Thêm cả vào .env.example', ...o,

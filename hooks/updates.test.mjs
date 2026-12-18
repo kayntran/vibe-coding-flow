@@ -321,22 +321,22 @@ describe('note', () => {
 describe('chạy thật `node updates.mjs` (chỉ đường không chạm mạng)', () => {
   const env = (extra = {}) => ({ ...process.env, UPDATES_CACHE_DIR: tmp(), UPDATES_LOG: path.join(tmp(), 'u.log'), ...extra })
   test('không đối số ⇒ exit 2 + cách dùng; tên lạ ⇒ exit 2', () => {
-    const a = spawnSync(process.execPath, [SCRIPT], { encoding: 'utf8', env: env() })
+    const a = spawnSync(process.execPath, [SCRIPT], { encoding: 'utf8', env: env(), windowsHide: true })
     assert.equal(a.status, 2)
     assert.match(a.stderr, /Dùng: node updates\.mjs check/)
-    const b = spawnSync(process.execPath, [SCRIPT, 'cmd', 'vim'], { encoding: 'utf8', env: env() })
+    const b = spawnSync(process.execPath, [SCRIPT, 'cmd', 'vim'], { encoding: 'utf8', env: env(), windowsHide: true })
     assert.equal(b.status, 2)
   })
   test('note với bộ nhớ trống ⇒ exit 0, không in gì; bộ nhớ có bản mới ⇒ in một dòng', () => {
     const e = env()
-    const a = spawnSync(process.execPath, [SCRIPT, 'note'], { encoding: 'utf8', env: e })
+    const a = spawnSync(process.execPath, [SCRIPT, 'note'], { encoding: 'utf8', env: e, windowsHide: true })
     assert.equal(a.status, 0)
     assert.equal(a.stdout, '')
     fs.writeFileSync(path.join(e.UPDATES_CACHE_DIR, 'updates.json'), JSON.stringify({
       at: Date.now(),
       tools: { codex: { tool: 'codex', installed: '0.153.0', latest: '0.162.1', method: 'pnpm', cmd: 'pnpm add -g @openai/codex@latest' } },
     }))
-    const b = spawnSync(process.execPath, [SCRIPT, 'note'], { encoding: 'utf8', env: e })
+    const b = spawnSync(process.execPath, [SCRIPT, 'note'], { encoding: 'utf8', env: e, windowsHide: true })
     assert.equal(b.status, 0)
     assert.equal(b.stdout.trim(), 'Có bản mới: Codex 0.153 → 0.162. Nói "cập nhật Codex" để AI cập nhật.')
   })

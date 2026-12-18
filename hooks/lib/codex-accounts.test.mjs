@@ -269,7 +269,7 @@ test('writeJsonAtomic [jp99]: nhiều tiến trình cùng ghi và đọc một s
     }`
   const { spawn } = await import('node:child_process')
   const runs = Array.from({ length: 6 }, (_, id) => new Promise((resolve) => {
-    const p = spawn(process.execPath, ['--input-type=module', '-e', script, f, String(id)], { stdio: ['ignore', 'ignore', 'pipe'] })
+    const p = spawn(process.execPath, ['--input-type=module', '-e', script, f, String(id)], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
     let err = ''
     p.stderr.on('data', (b) => { err += b })
     p.on('close', (code) => resolve({ code, err }))

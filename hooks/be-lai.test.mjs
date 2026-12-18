@@ -33,7 +33,7 @@ function fixture({ local, cost = [] } = {}) {
 
 function agent(fx, subagent_type, prompt) {
   const r = spawnSync(process.execPath, [DISPATCH, 'agent'], {
-    input: JSON.stringify({ cwd: fx.root, tool_name: 'Agent', tool_input: { subagent_type, prompt } }), encoding: 'utf8', env: fx.env,
+    input: JSON.stringify({ cwd: fx.root, tool_name: 'Agent', tool_input: { subagent_type, prompt } }), encoding: 'utf8', env: fx.env, windowsHide: true,
   })
   assert.equal(r.status, 0, r.stderr)
   return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput : null
@@ -139,7 +139,7 @@ describe('công tắc', () => {
 
   test('CLI nhac|chan|tat ghi khoá beLai, giữ các khoá khác; xem in chế độ + bảng; lệnh sai ⇒ exit 2', () => {
     const fx = fixture({ local: { khac: { giu: 1 } } })
-    const cli = (...a) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8', env: fx.env })
+    const cli = (...a) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8', env: fx.env, windowsHide: true })
     assert.equal(cli('tat').status, 0)
     const data = JSON.parse(fs.readFileSync(path.join(fx.home, '.claude', 'be-lai.local.json'), 'utf8'))
     assert.equal(data.beLai, 'tat')
@@ -192,7 +192,7 @@ test('report: lượt AI ngoài ở dự án khác không tính là nghe theo; C
   fs.writeFileSync(fx.logFile, JSON.stringify({ t: ago(60), project: 'A', role: 'recon', action: 'nhac' }) + '\n')
   fs.writeFileSync(fx.costFile, JSON.stringify({ id: 'x', t: ago(50), project: 'B', role: 'recon', host: 'agy', result: 'xong' }) + '\n')
   assert.equal(report({ logFile: fx.logFile, costFile: fx.costFile })[0].ngheTheo, 0)
-  const r = spawnSync(process.execPath, [CLI, 'tat'], { encoding: 'utf8', env: fx.env })
+  const r = spawnSync(process.execPath, [CLI, 'tat'], { encoding: 'utf8', env: fx.env, windowsHide: true })
   assert.equal(r.status, 1)
   assert.match(r.stderr, /phải là một đối tượng JSON/)
 })
@@ -213,7 +213,7 @@ test('report: nhắc coder tính nghe theo khi có lượt coder; lượt AI ngo
 
 test('session-start in dòng tỉ lệ lượt worker từ chi-phi.jsonl; chế độ tat ⇒ không in', () => {
   const fx = fixture({ cost: [{ id: '1', t: ago(10), host: 'codex', result: 'xong' }] })
-  const run = (env) => spawnSync(process.execPath, [path.join(HERE, 'session-start.mjs')], { input: JSON.stringify({ cwd: fx.root }), encoding: 'utf8', env: { ...fx.env, FLOW_MODELS: 'off', FLOW_DON: 'off', ...env } })
+  const run = (env) => spawnSync(process.execPath, [path.join(HERE, 'session-start.mjs')], { input: JSON.stringify({ cwd: fx.root }), encoding: 'utf8', env: { ...fx.env, FLOW_MODELS: 'off', FLOW_DON: 'off', ...env }, windowsHide: true })
   assert.match(run({}).stdout, /24 giờ qua \(máy này\): Claude 0% · Codex 100% · Gemini 0% lượt worker \(1 lượt\)/)
   assert.doesNotMatch(run({ FLOW_BE_LAI: 'tat' }).stdout, /24 giờ qua/)
 })

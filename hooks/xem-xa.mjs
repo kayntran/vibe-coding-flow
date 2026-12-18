@@ -191,7 +191,7 @@ function writeState(cong, s) {
 }
 function killPid(pid) {
   if (!pid || !alive(pid)) return
-  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
   else try { process.kill(pid, 'SIGTERM') } catch {}
 }
 

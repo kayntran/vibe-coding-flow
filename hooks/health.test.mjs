@@ -119,14 +119,14 @@ describe('chạy tiến trình thật', () => {
 
   test('node health.mjs <dự án mẫu> --no-write: flow-check con + findTool thật chạy được, đếm nợ kỹ thuật, exit 0', () => {
     const fx = app({ 'src/a.js': '// TODO: x\n' })
-    const r = spawnSync(process.execPath, [SCRIPT, fx.dir, '--no-write'], { encoding: 'utf8', env, timeout: 120000 })
+    const r = spawnSync(process.execPath, [SCRIPT, fx.dir, '--no-write'], { encoding: 'utf8', env, timeout: 120000, windowsHide: true })
     assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
     assert.match(r.stdout, /^Khám xong: đỏ 0 · vàng 0 · xanh 3\./)
     assert.deepEqual(fs.readdirSync(fx.dir).sort(), ['src'])
   })
 
   test('node health.mjs <thư mục không có> ⇒ exit 3', () => {
-    const r = spawnSync(process.execPath, [SCRIPT, path.join(os.tmpdir(), 'khong-co-thu-muc-nay-health')], { encoding: 'utf8', env, timeout: 30000 })
+    const r = spawnSync(process.execPath, [SCRIPT, path.join(os.tmpdir(), 'khong-co-thu-muc-nay-health')], { encoding: 'utf8', env, timeout: 30000, windowsHide: true })
     assert.equal(r.status, 3)
     assert.match(r.stderr, /không thấy thư mục app/)
   })

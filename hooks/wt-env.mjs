@@ -46,7 +46,7 @@ function normalizePath(p) {
 }
 
 function gitToplevel() {
-  const r = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: process.cwd(), encoding: 'utf8' })
+  const r = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: process.cwd(), encoding: 'utf8', windowsHide: true })
   if (r.error) throw new Error(`không chạy được git: ${r.error.message}`)
   if (r.status !== 0) throw new Error(`cwd không nằm trong git repo (${process.cwd()}); truyền path tường minh. ${r.stderr.trim()}`)
   return r.stdout.trim()
@@ -238,7 +238,7 @@ const prune = (dir) =>
 // Tên repo (chính, không phải thư mục worktree) làm sạch cho tên DB: chữ thường a-z0-9_, không `_` đầu/cuối/lặp.
 function repoName(worktree) {
   let name = path.basename(worktree)
-  const r = spawnSync('git', ['rev-parse', '--git-common-dir'], { cwd: worktree, encoding: 'utf8' })
+  const r = spawnSync('git', ['rev-parse', '--git-common-dir'], { cwd: worktree, encoding: 'utf8', windowsHide: true })
   if (!r.error && r.status === 0 && r.stdout.trim()) {
     const common = path.resolve(worktree, r.stdout.trim())
     name = path.basename(common) === '.git' ? path.basename(path.dirname(common)) : path.basename(common).replace(/\.git$/i, '')
@@ -333,7 +333,7 @@ function findEnvFiles(root) {
 
 // Thư mục chính của repo + worktree này có phải worktree liên kết (git worktree add) không. Không phải git repo => ném lỗi.
 function gitLayout(worktree) {
-  const r = spawnSync('git', ['rev-parse', '--show-toplevel', '--git-dir', '--git-common-dir'], { cwd: worktree, encoding: 'utf8' })
+  const r = spawnSync('git', ['rev-parse', '--show-toplevel', '--git-dir', '--git-common-dir'], { cwd: worktree, encoding: 'utf8', windowsHide: true })
   if (r.error || r.status !== 0) throw new Error(`${worktree} không nằm trong git repo; chạy check trên thư mục worktree của làn (git worktree list để xem)`)
   const [top, gitDir, common] = r.stdout.split(/\r?\n/).map((s) => s.trim())
   if (!top || !gitDir || !common) throw new Error(`${worktree} không nằm trong git repo; chạy check trên thư mục worktree của làn (git worktree list để xem)`)

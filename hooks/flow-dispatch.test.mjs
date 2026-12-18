@@ -25,7 +25,7 @@ after(() => {
 // ---------- helpers ----------
 
 function git(cwd, ...args) {
-  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', env: ENV })
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', env: ENV, windowsHide: true })
   assert.equal(r.status, 0, `git ${args.join(' ')} lỗi: ${r.stderr}`)
   return r.stdout
 }
@@ -67,7 +67,7 @@ function repoWithPlan(plan = CLEAN_PLAN, planRel = 'PLAN.md') {
 function run(fx, mode, input, cwd) {
   const r = spawnSync(process.execPath, [SCRIPT, ...(mode === undefined ? [] : [mode])], {
     input: input === undefined ? undefined : typeof input === 'string' ? input : JSON.stringify(input),
-    encoding: 'utf8', cwd: cwd ?? fx.root, env: { ...ENV, FLOW_DISPATCH_LOG: fx.log },
+    encoding: 'utf8', cwd: cwd ?? fx.root, env: { ...ENV, FLOW_DISPATCH_LOG: fx.log }, windowsHide: true,
   })
   assert.equal(r.error, undefined)
   let json = null
@@ -569,7 +569,7 @@ function sessionSheets(fx) {
   fs.mkdirSync(home, { recursive: true })
   const r = spawnSync(process.execPath, [SESSION_START], {
     input: JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', cwd: fx.repo }), encoding: 'utf8', cwd: fx.root,
-    env: { ...ENV, HOME: home, USERPROFILE: home, MCP_USAGE_LOG: path.join(fx.root, 'khong-co.jsonl') },
+    env: { ...ENV, HOME: home, USERPROFILE: home, MCP_USAGE_LOG: path.join(fx.root, 'khong-co.jsonl') }, windowsHide: true,
   })
   assert.equal(r.status, 0, r.stderr)
   const ctx = r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : ''

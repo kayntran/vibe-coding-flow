@@ -89,7 +89,7 @@ export function main(args = process.argv.slice(2), deps = {}) {
     ...env0, STRIX_TELEMETRY: "0", STRIX_LLM: llm,
     PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8",
   };
-  const r = spawn(bin, ["-n", ...args], { stdio: "inherit", env });
+  const r = spawn(bin, ["-n", ...args], { stdio: "inherit", env, windowsHide: true });
   return r.status ?? 1;
 }
 

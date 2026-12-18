@@ -247,12 +247,12 @@ test('agyHooksJson: lệnh sinh ra chạy được thật qua shell và trỏ đ
   const env = { ...process.env, AGY_HOOK_LOG: path.join(os.tmpdir(), `agy-hook-hostgen-${process.pid}.log`) }
   const pre = j[AGY_HOOK_NAME].PreToolUse[0].hooks[0].command
   const rm = JSON.stringify({ hookEventName: 'PreToolUse', cwd: os.tmpdir(), toolCall: { name: 'run_command', args: { CommandLine: 'rm -rf C:\\Windows\\khong-ton-tai' } } })
-  const r = spawnSync(pre, { shell: true, input: rm, encoding: 'utf8', env, timeout: 60000 })
+  const r = spawnSync(pre, { shell: true, input: rm, encoding: 'utf8', env, timeout: 60000, windowsHide: true })
   assert.equal(r.status, 0, r.stderr)
   assert.equal(JSON.parse(r.stdout).decision, 'deny')
-  const broken = spawnSync(pre, { shell: true, input: '{hỏng', encoding: 'utf8', env, timeout: 60000 })
+  const broken = spawnSync(pre, { shell: true, input: '{hỏng', encoding: 'utf8', env, timeout: 60000, windowsHide: true })
   assert.equal(JSON.parse(broken.stdout).decision, 'deny')
-  const stop = spawnSync(j[AGY_HOOK_NAME].Stop[0].command, { shell: true, input: JSON.stringify({ hookEventName: 'Stop', cwd: os.tmpdir(), terminationReason: 'NO_TOOL_CALL' }), encoding: 'utf8', env, timeout: 60000 })
+  const stop = spawnSync(j[AGY_HOOK_NAME].Stop[0].command, { shell: true, input: JSON.stringify({ hookEventName: 'Stop', cwd: os.tmpdir(), terminationReason: 'NO_TOOL_CALL' }), encoding: 'utf8', env, timeout: 60000, windowsHide: true })
   assert.deepEqual(JSON.parse(stop.stdout), { decision: 'stop' })
 })
 

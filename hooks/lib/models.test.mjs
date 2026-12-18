@@ -597,7 +597,7 @@ test('resolve/codex: models_cache.json đang bị Codex ghi dở (JSON hỏng) �
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, '{"fetched_at":"' + new Date(NOW).toISOString() + '","models":[{"slug":"gpt-5.6-s') // ghi dở
   const good = JSON.stringify({ ...MAC, fetched_at: new Date(NOW).toISOString() })
-  const child = spawn(process.execPath, ['-e', `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(file)}, ${JSON.stringify(good)}), 150)`], { stdio: 'ignore' })
+  const child = spawn(process.execPath, ['-e', `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(file)}, ${JSON.stringify(good)}), 150)`], { stdio: 'ignore', windowsHide: true })
   try {
     const r = resolve('codex', 'coder', { home, now: NOW, env: {}, exec: () => ({ ok: false, error: 'bận' }), catalog: {} })
     assert.equal(r.model, 'gpt-5.6-sol', JSON.stringify(r))

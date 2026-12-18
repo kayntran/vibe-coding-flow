@@ -197,13 +197,13 @@ test('TOML: model của Factory (resolve bật allowFallbackHost ⇒ host droid)
 
 test('TOML: parser độc lập Python stdlib tomllib đọc toàn bộ bản xuất thật và chuỗi biên', (t) => {
   const candidates = [['python3', []], ['python', []], ['py', ['-3']]]
-  const python = candidates.find(([cmd, args]) => spawnSync(cmd, [...args, '-c', 'import tomllib'], { timeout: 5000 }).status === 0)
+  const python = candidates.find(([cmd, args]) => spawnSync(cmd, [...args, '-c', 'import tomllib'], { timeout: 5000, windowsHide: true }).status === 0)
   if (!python) return t.skip('Không có Python 3.11+ tomllib; không cài ngầm. Test giá trị TOML vẫn chạy.')
   const docs = [...codexFiles.map((f) => codexAgentToml(read(`agents/${f}`), registry, resolved)),
     codexAgentToml(trickyMd, registry, resolved), codexAgentToml(agent('coder'), registry, { model: null, effort: null })]
   const result = spawnSync(python[0], [...python[1], '-c',
     'import sys,json,tomllib; docs=json.loads(sys.stdin.buffer.read().decode("utf-8")); print(json.dumps([tomllib.loads(s) for s in docs],ensure_ascii=True))'],
-  { input: JSON.stringify(docs), encoding: 'utf8', timeout: 10000 })
+  { input: JSON.stringify(docs), encoding: 'utf8', timeout: 10000, windowsHide: true })
   assert.equal(result.status, 0, result.stderr)
   const parsed = JSON.parse(result.stdout)
   assert.equal(parsed.length, codexFiles.length + 2)
@@ -314,7 +314,7 @@ test('Hooks Windows: shell cmd → PowerShell giữ nguyên đối số metachar
   // Thay node bằng function trả đối số và exit code; không chạy hook thật hay ghi file.
   const mock = 'function node { ConvertTo-Json -InputObject @($args) -Compress; $global:LASTEXITCODE = 2 }; '
   const cmd = hook.commandWindows.replace(/\S+$/, Buffer.from(mock + ps, 'utf16le').toString('base64'))
-  const result = spawnSync('cmd.exe', ['/d', '/s', '/c', cmd], { encoding: 'utf8', timeout: 10000 })
+  const result = spawnSync('cmd.exe', ['/d', '/s', '/c', cmd], { encoding: 'utf8', timeout: 10000, windowsHide: true })
   assert.equal(result.status, 2, result.stderr)
   assert.deepEqual(JSON.parse(result.stdout.trim()), [root.replaceAll('\\', '/') + '/hooks/flow-gate.mjs', 'bash'])
 })

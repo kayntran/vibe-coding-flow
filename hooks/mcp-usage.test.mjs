@@ -27,7 +27,7 @@ function run(fx, args, input) {
   const r = spawnSync(process.execPath, [SCRIPT, ...args], {
     input: input === undefined ? '' : typeof input === 'string' ? input : JSON.stringify(input),
     encoding: 'utf8', cwd: fx.home,
-    env: { ...process.env, HOME: fx.home, USERPROFILE: fx.home, MCP_USAGE_LOG: fx.usage },
+    env: { ...process.env, HOME: fx.home, USERPROFILE: fx.home, MCP_USAGE_LOG: fx.usage }, windowsHide: true,
   })
   assert.equal(r.error, undefined)
   return r

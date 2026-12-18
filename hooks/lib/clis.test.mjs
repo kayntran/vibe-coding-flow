@@ -683,7 +683,7 @@ test('cli-check (spawn thật): shim codex giả trong thư mục có dấu các
     ComSpec: process.env.ComSpec, SystemRoot: process.env.SystemRoot, windir: process.env.windir,
   }
   for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k]
-  const go = (...args) => spawnSync(process.execPath, [CLI_SCRIPT, ...args], { env, encoding: 'utf8', timeout: 60000 })
+  const go = (...args) => spawnSync(process.execPath, [CLI_SCRIPT, ...args], { env, encoding: 'utf8', timeout: 60000, windowsHide: true })
   const r = go('codex', '--json')
   assert.equal(r.status, 0, r.stderr)
   const j = JSON.parse(r.stdout).codex

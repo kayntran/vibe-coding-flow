@@ -22,9 +22,9 @@ const GENV = {
 const ENV = { ...GENV, FLOW_CHI_HOC_DIR: CACHE, FLOW_KHO_CHO_LOCAL: '1' }
 let seq = 0
 const tmp = (name = 'p') => { const d = path.join(TMP, `${name}-${++seq}`); fs.mkdirSync(d, { recursive: true }); return d }
-const cli = (args, input, env = ENV) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', input, env })
+const cli = (args, input, env = ENV) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', input, env, windowsHide: true })
 function git(cwd, ...args) {
-  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', env: GENV })
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', env: GENV, windowsHide: true })
   assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`)
   return r.stdout.trim()
 }

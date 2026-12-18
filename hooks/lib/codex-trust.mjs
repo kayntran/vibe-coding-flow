@@ -49,7 +49,7 @@ function appServer(bin, env) {
   // .cmd trên Windows phải qua cmd.exe; đối số là hằng 'app-server' nên không có gì để chèn.
   const child = win
     ? spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${bin}" app-server`], { env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, windowsVerbatimArguments: true })
-    : spawn(bin, ['app-server'], { env, stdio: ['pipe', 'pipe', 'ignore'] })
+    : spawn(bin, ['app-server'], { env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
   const wait = new Map()
   let buf = ''
   let id = 0

@@ -20,7 +20,7 @@ const NO_MAINT = { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'maintenance.auto', 
 Object.assign(process.env, NO_MAINT)
 const GENV = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), GIT_CONFIG_GLOBAL: GITCONF, GIT_CONFIG_NOSYSTEM: '1', ...NO_MAINT }
 function git(cwd, ...args) {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', env: GENV })
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', env: GENV, windowsHide: true })
   assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}${r.stdout}`)
   return r.stdout.trim()
 }

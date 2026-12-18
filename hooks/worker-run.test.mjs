@@ -14,7 +14,7 @@ after(() => { try { fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 
 let seq = 0
 const mk = (name) => { const d = path.join(ROOT, `${name}-${++seq}`); fs.mkdirSync(d, { recursive: true }); return d }
 const GIT_ENV = (() => { const e = { ...process.env }; for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX']) delete e[k]; return e })()
-const sh = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: GIT_ENV }).trim()
+const sh = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: GIT_ENV, windowsHide: true }).trim()
 const put = (dir, file, text) => { const p = path.join(dir, file); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text) }
 const realp = (p) => fs.realpathSync.native(p)
 
@@ -250,7 +250,7 @@ test('worker viết lại lịch sử (amend: HEAD không còn kế thừa mốc
   assert.notEqual(headOf(r.wt), r.pre)
   assert.equal(r.cost[0].result, 'ngoai-pham-vi')
   // accept (code của worker) tự amend sau khi phạm vi đã qua lần một
-  const amend = 'import { execFileSync } from \'node:child_process\'\nexecFileSync(\'git\', [\'-c\', \'user.name=a\', \'-c\', \'user.email=a@a\', \'commit\', \'-q\', \'--allow-empty\', \'--amend\', \'-m\', \'x\'])\n'
+  const amend = 'import { execFileSync } from \'node:child_process\'\nexecFileSync(\'git\', [\'-c\', \'user.name=a\', \'-c\', \'user.email=a@a\', \'commit\', \'-q\', \'--allow-empty\', \'--amend\', \'-m\', \'x\'], { windowsHide: true })\n'
   const late = await scenario({ setup: ({ wt }) => { put(wt, 'amend.mjs', amend); sh(wt, 'add', '-A'); sh(wt, 'commit', '-q', '-m', 'amend.mjs') }, brief: { accept: '`node amend.mjs`' } })
   assert.equal(late.code, 6, late.err + late.out)
   assert.match(late.err, /lịch sử bị viết lại/)

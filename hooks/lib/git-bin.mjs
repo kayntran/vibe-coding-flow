@@ -48,5 +48,5 @@ const NOT_FOUND = () => ({ status: null, signal: null, stdout: '', stderr: '', p
 /** spawnSync(git tuyệt đối, args, opts). opts.env (nếu có) cũng dùng để tìm git. Không có git ⇒ { status: null, error } thay vì ném. */
 export function runGit(args, opts = {}) {
   const bin = gitBin(opts.env ?? process.env)
-  return bin ? spawnSync(bin, args, opts) : NOT_FOUND()
+  return bin ? spawnSync(bin, args, { ...opts, windowsHide: true }) : NOT_FOUND()
 }

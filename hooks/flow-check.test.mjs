@@ -533,7 +533,7 @@ test('main: --json in JSON đọc được; exit 0/1; dùng sai (thư mục khô
 test('CLI thật (spawn): thư mục có dấu cách, checker giả chạy `node` thật ⇒ JSON + exit đúng', () => {
   const dir = project({ 'package.json': '{}' })
   const mkFile = (args) => path.join(project({ 'c.json': { checkers: [{ id: 'n', stack: 'web', title: 'N', cmd: 'node', args, hint: 'Sửa đi.', required: true, install: 'cài node' }] } }), 'c.json')
-  const run = (file) => spawnSync(process.execPath, [SCRIPT, '--dir', dir, '--json', '--checkers', file], { encoding: 'utf8' })
+  const run = (file) => spawnSync(process.execPath, [SCRIPT, '--dir', dir, '--json', '--checkers', file], { encoding: 'utf8', windowsHide: true })
   const pass = run(mkFile(['-e', 'process.exit(0)']))
   assert.equal(pass.status, 0, pass.stderr)
   assert.equal(JSON.parse(pass.stdout).results[0].status, 'pass')
@@ -780,7 +780,7 @@ function findAstGrep() {
   for (const name of ['ast-grep', 'sg']) {
     const f = findTool(name, { cwd: HERE, env: process.env })
     if (!f) continue
-    const v = spawnSync(f, ['--version'], { encoding: 'utf8', shell: IS_WIN && /\.(cmd|bat)$/i.test(f) })
+    const v = spawnSync(f, ['--version'], { encoding: 'utf8', shell: IS_WIN && /\.(cmd|bat)$/i.test(f), windowsHide: true })
     if (/ast-grep/i.test(`${v.stdout}${v.stderr}`)) return f
   }
   return null
@@ -794,7 +794,7 @@ test('luật SAST chạy THẬT bằng ast-grep: fixture bad bị luật bắt, 
     const work = project({}, 'sast ')
     fs.copyFileSync(path.join(FIXTURES_DIR, id, `bad.${ext}`), path.join(work, `bad.${ext}`))
     fs.copyFileSync(path.join(FIXTURES_DIR, id, `good.${ext}`), path.join(work, `good.${ext}`))
-    const r = spawnSync(AST_GREP, ['scan', '--config', sgconfig, '--json', '.'], { cwd: work, encoding: 'utf8', shell: IS_WIN && /\.(cmd|bat)$/i.test(AST_GREP) })
+    const r = spawnSync(AST_GREP, ['scan', '--config', sgconfig, '--json', '.'], { cwd: work, encoding: 'utf8', shell: IS_WIN && /\.(cmd|bat)$/i.test(AST_GREP), windowsHide: true })
     assert.ok(r.status === 0 || r.status === 1, `${id}: ast-grep lỗi (${r.status}): ${r.stderr}`)
     let hits
     try { hits = JSON.parse(r.stdout || '[]') } catch { hits = r.stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l)) }
@@ -822,7 +822,7 @@ test('ui-token: bắt buộc, quét theo diff qua plan ui-token, chỉ cho stack
 test('ui-token chạy THẬT bằng ast-grep: bắt màu/cỡ gõ cứng (Tailwind [#…]/[13px], style={{ color: "#…" }}), không bắt token', { skip: AST_GREP ? false : 'máy không có ast-grep/sg' }, () => {
   const work = project({}, 'ui token ')
   for (const f of ['bad.tsx', 'good.tsx']) fs.copyFileSync(path.join(RULES_DIR, 'ui', 'fixtures', 'ui-token-hardcoded', f), path.join(work, f))
-  const r = spawnSync(AST_GREP, ['scan', '--config', path.join(RULES_DIR, 'ui', 'sgconfig.yml').replace(/\\/g, '/'), '--json', '.'], { cwd: work, encoding: 'utf8', shell: IS_WIN && /\.(cmd|bat)$/i.test(AST_GREP) })
+  const r = spawnSync(AST_GREP, ['scan', '--config', path.join(RULES_DIR, 'ui', 'sgconfig.yml').replace(/\\/g, '/'), '--json', '.'], { cwd: work, encoding: 'utf8', shell: IS_WIN && /\.(cmd|bat)$/i.test(AST_GREP), windowsHide: true })
   let hits
   try { hits = JSON.parse(r.stdout || '[]') } catch { hits = r.stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l)) }
   assert.equal(hits.filter((h) => path.basename(h.file) === 'bad.tsx').length, 4)
@@ -843,7 +843,7 @@ test('ui-native-select + ui-cursor-default chạy THẬT bằng ast-grep: fixtur
     'src/components/ui/native-select.tsx': 'export function NativeSelect() { return <select /> }\n',
     'src/components/ui/dropdown-menu.tsx': "export const cls = 'relative flex cursor-default select-none'\n",
   }, 'ui chung ')
-  const r = spawnSync(AST_GREP, ['scan', '--config', path.join(RULES_DIR, 'ui', 'sgconfig.yml').replace(/\\/g, '/'), '--json', '.'], { cwd: work, encoding: 'utf8', shell: IS_WIN && /\.(cmd|bat)$/i.test(AST_GREP) })
+  const r = spawnSync(AST_GREP, ['scan', '--config', path.join(RULES_DIR, 'ui', 'sgconfig.yml').replace(/\\/g, '/'), '--json', '.'], { cwd: work, encoding: 'utf8', shell: IS_WIN && /\.(cmd|bat)$/i.test(AST_GREP), windowsHide: true })
   assert.ok(r.status === 0 || r.status === 1, `ast-grep lỗi (${r.status}): ${r.stderr}`)
   let hits
   try { hits = JSON.parse(r.stdout || '[]') } catch { hits = r.stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l)) }
@@ -870,7 +870,7 @@ test('chạy THẬT: src/components/ui bị SAST quét (dangerouslySetInnerHTML 
   const hard = fs.readFileSync(path.join(RULES_DIR, 'ui', 'fixtures', 'ui-token-hardcoded', 'bad.tsx'), 'utf8')
   const work = project({ 'src/components/ui/x.tsx': `${bad}\n${hard}`, 'src/features/home/ui/y.tsx': hard }, 'sast shadcn ')
   const scan = (cfg) => {
-    const r = spawnSync(AST_GREP, ['scan', '--config', path.join(RULES_DIR, ...cfg).replace(/\\/g, '/'), '--json', '.'], { cwd: work, encoding: 'utf8', shell: IS_WIN && /\.(cmd|bat)$/i.test(AST_GREP) })
+    const r = spawnSync(AST_GREP, ['scan', '--config', path.join(RULES_DIR, ...cfg).replace(/\\/g, '/'), '--json', '.'], { cwd: work, encoding: 'utf8', shell: IS_WIN && /\.(cmd|bat)$/i.test(AST_GREP), windowsHide: true })
     assert.ok(r.status === 0 || r.status === 1, `ast-grep lỗi (${r.status}): ${r.stderr}`)
     let hits
     try { hits = JSON.parse(r.stdout || '[]') } catch { hits = r.stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l)) }
@@ -886,7 +886,7 @@ test('chạy THẬT: src/components/ui bị SAST quét (dangerouslySetInnerHTML 
 // --- đợt 2 (làn B): máy kiểm kiến trúc / API / migration --------------------------------------------------------------------------------------
 
 const git = (cwd, ...args) => {
-  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' })
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', windowsHide: true })
   assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`)
   return r.stdout.trim()
 }

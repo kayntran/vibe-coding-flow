@@ -81,14 +81,14 @@ test('parseArgs: --role', () => {
 })
 
 test('CLI thiếu tham số ⇒ exit 1, không gọi model', () => {
-  const r = spawnSync(process.execPath, [SCRIPT, '--model', 'gpt'], { encoding: 'utf8' })
+  const r = spawnSync(process.execPath, [SCRIPT, '--model', 'gpt'], { encoding: 'utf8', windowsHide: true })
   assert.equal(r.status, 1)
   assert.match(r.stderr, /--model grok\|flash/)
 })
 
 test('CLI nhận cả codex và opus (thiếu --wt/--out vẫn exit 1 nhưng không báo sai --model)', () => {
   for (const m of ['codex', 'opus']) {
-    const r = spawnSync(process.execPath, [SCRIPT, '--model', m], { encoding: 'utf8' })
+    const r = spawnSync(process.execPath, [SCRIPT, '--model', m], { encoding: 'utf8', windowsHide: true })
     assert.equal(r.status, 1)
     assert.match(r.stderr, /--wt/)
   }
@@ -216,14 +216,14 @@ describe('parseNameStatusZ', () => {
 // ---------- repo git tạm ----------
 
 function git(cwd, ...args) {
-  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8' })
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', windowsHide: true })
   assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`)
   return r.stdout.trim()
 }
 
 // Đưa một file vào index mà không tạo trong cây làm việc (liên kết tượng trưng, đường dẫn dài hơn MAX_PATH của Windows).
 function indexOnly(cwd, mode, file, content) {
-  const h = spawnSync('git', ['hash-object', '-w', '--stdin'], { cwd, input: content, encoding: 'utf8' })
+  const h = spawnSync('git', ['hash-object', '-w', '--stdin'], { cwd, input: content, encoding: 'utf8', windowsHide: true })
   assert.equal(h.status, 0, h.stderr)
   git(cwd, '-c', 'core.protectNTFS=false', 'update-index', '--add', '--cacheinfo', `${mode},${h.stdout.trim()},${file}`) // protectNTFS=false: Windows từ chối " và tab trong tên
 }
@@ -1153,7 +1153,7 @@ describe('runReviewer', () => {
     const d = tmp('rx-run-')
     const pidFile = path.join(d, 'pid')
     const child = `require("fs").writeFileSync(${JSON.stringify(pidFile)},String(process.pid));setInterval(()=>{},1000)`
-    const parent = `const {spawn}=require("child_process");spawn(process.execPath,["-e",${JSON.stringify(child)}],{stdio:"ignore"});setInterval(()=>{},1000)`
+    const parent = `const {spawn}=require("child_process");spawn(process.execPath,["-e",${JSON.stringify(child)}],{stdio:"ignore",windowsHide:true});setInterval(()=>{},1000)`
     const t0 = Date.now()
     const r = await runReviewer(process.execPath, ['-e', parent], { cwd: d, timeoutMs: 3000 })
     assert.equal(r.timedOut, true)
@@ -1229,7 +1229,7 @@ function e2e({ auth = 'ok' } = {}) {
   env[pk] = bin + path.delimiter + (env[pk] ?? '')
   delete env.CODEX_HOME
   const out = path.join(tmp('rx-out-'), 'review.json')
-  const go = (repo, extra = []) => spawnSync(process.execPath, [SCRIPT, '--model', 'codex', '--wt', repo, '--out', out, '--base', 'main', '--timeout', '120', ...extra], { env, encoding: 'utf8', timeout: 120000 })
+  const go = (repo, extra = []) => spawnSync(process.execPath, [SCRIPT, '--model', 'codex', '--wt', repo, '--out', out, '--base', 'main', '--timeout', '120', ...extra], { env, encoding: 'utf8', timeout: 120000, windowsHide: true })
   return { go, log, out }
 }
 

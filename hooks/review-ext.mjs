@@ -200,7 +200,7 @@ export function buildWorkspace(wt, dest, projectCfg, { maxFileBytes = MAX_FILE_B
   const cfg = outboundCfg(projectCfg);
   // tên thật (git archive) lẫn dạng đã đổi \ → / (đường dẫn kiểu Windows): thà loại dư còn hơn sót
   const forced = new Set(exclude.flatMap((p) => [String(p), String(p).replace(/\\/g, "/").replace(/^\.\//, "")]));
-  const a = spawnSync("git", ["-C", wt, "-c", "core.autocrlf=false", "archive", "--format=tar", "HEAD"], { maxBuffer: 1 << 30 });
+  const a = spawnSync("git", ["-C", wt, "-c", "core.autocrlf=false", "archive", "--format=tar", "HEAD"], { maxBuffer: 1 << 30, windowsHide: true });
   if (a.status !== 0) throw new Error(`git archive lỗi: ${a.error?.message ?? String(a.stderr ?? "").trim()}`);
   const omitted = { private: 0, links: 0, large: 0, skipped: 0, agentConfig: 0 };
   let files = 0;
@@ -486,14 +486,14 @@ async function review(o, io, deps) {
     io.err(`${o.model}: KHÔNG GỬI — không đọc được .claude/flow.json (${e.message}) nên không biết glob dữ liệu riêng của dự án. Sửa file rồi chạy lại.`);
     return 3;
   }
-  const git = spawnSync("git", ["-C", wt, "-c", "core.quotepath=off", "diff", "-M", "-C", `${o.base}...HEAD`, "--", ".", ...LOCKFILES], { encoding: "utf8", maxBuffer: 64 << 20 });
+  const git = spawnSync("git", ["-C", wt, "-c", "core.quotepath=off", "diff", "-M", "-C", `${o.base}...HEAD`, "--", ".", ...LOCKFILES], { encoding: "utf8", maxBuffer: 64 << 20, windowsHide: true });
   if (git.status !== 0) { io.err(`git diff lỗi: ${git.stderr}`); return 1; }
   if (!git.stdout.trim()) { io.err("Diff rỗng — không có gì để review."); return 1; }
   // Danh sách đổi tên/sao chép với tên THÔ (-z, không nháy C-quote), không giới hạn pathspec (nguồn nằm trong lockfile bị loại vẫn ghép được với đích).
   // Không đọc được ⇒ không biết đích nào mang nội dung của file riêng ⇒ KHÔNG GỬI.
   let moves;
   try {
-    const ns = spawnSync("git", ["-C", wt, "diff", "-z", "--name-status", "-M", "-C", `${o.base}...HEAD`], { encoding: "utf8", maxBuffer: 64 << 20 });
+    const ns = spawnSync("git", ["-C", wt, "diff", "-z", "--name-status", "-M", "-C", `${o.base}...HEAD`], { encoding: "utf8", maxBuffer: 64 << 20, windowsHide: true });
     if (ns.status !== 0) throw new Error(String(ns.stderr ?? ns.error?.message ?? "").trim() || `exit ${ns.status}`);
     moves = parseNameStatusZ(ns.stdout);
   } catch (e) {
