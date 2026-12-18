@@ -1091,12 +1091,25 @@ describe('don --worktrees: tự dọn worktree sạch đã gộp, giữ worktree
     assert.deepEqual(r.removed.map((x) => path.basename(x.path)).sort(), ['evidence-png', 'nm-nested-clean'])
   })
 
-  test('vá review v2 #2: không nhận nhầm squash-merge khi repo dùng merge driver ours (.gitattributes hoặc merge.default)', () => {
-    for (const mode of ['attr', 'default']) {
+  test('vá review v2 #2 & v3: không nhận nhầm squash-merge khi repo dùng merge driver ours hoặc TEXT viết hoa (.gitattributes / merge.default / ghi đè text)', () => {
+    for (const mode of ['attr', 'default', 'upper-attr', 'upper-default', 'override-text']) {
       const repoDir = repo()
-      git(repoDir, 'config', 'merge.ours.driver', 'true')
-      if (mode === 'attr') fs.writeFileSync(path.join(repoDir, '.gitattributes'), 'cfg.txt merge=ours\n')
-      else git(repoDir, 'config', 'merge.default', 'ours')
+      if (mode === 'attr') {
+        git(repoDir, 'config', 'merge.ours.driver', 'true')
+        fs.writeFileSync(path.join(repoDir, '.gitattributes'), 'cfg.txt merge=ours\n')
+      } else if (mode === 'default') {
+        git(repoDir, 'config', 'merge.ours.driver', 'true')
+        git(repoDir, 'config', 'merge.default', 'ours')
+      } else if (mode === 'upper-attr') {
+        git(repoDir, 'config', 'merge.TEXT.driver', 'true')
+        fs.writeFileSync(path.join(repoDir, '.gitattributes'), 'cfg.txt merge=TEXT\n')
+      } else if (mode === 'upper-default') {
+        git(repoDir, 'config', 'merge.TEXT.driver', 'true')
+        git(repoDir, 'config', 'merge.default', 'TEXT')
+      } else {
+        git(repoDir, 'config', 'merge.text.driver', 'true')
+        fs.writeFileSync(path.join(repoDir, '.gitattributes'), 'cfg.txt merge=text\n')
+      }
       fs.writeFileSync(path.join(repoDir, 'cfg.txt'), 'base\n')
       git(repoDir, 'add', '.')
       git(repoDir, 'commit', '-qm', 'base cfg')
@@ -1162,11 +1175,15 @@ describe('don --worktrees: tự dọn worktree sạch đã gộp, giữ worktree
       { ProcessId: 22, ParentProcessId: 20, Name: 'node.exe', ExecutablePath: 'C:\\Program Files\\nodejs\\node.exe', CommandLine: 'node "C:/another-repo/worker.js"', CurrentDirectory: '' },
       { ProcessId: 23, ParentProcessId: 20, Name: 'node.exe', ExecutablePath: 'C:\\Program Files\\nodejs\\node.exe', CommandLine: 'node --config=C:/another-repo/cfg.js', CurrentDirectory: '' },
       { ProcessId: 24, ParentProcessId: 20, Name: 'esbuild.exe', ExecutablePath: 'C:\\tools\\esbuild.exe', CommandLine: 'esbuild.exe --service', CurrentDirectory: '' },
+      { ProcessId: 25, ParentProcessId: 20, Name: 'node.exe', ExecutablePath: 'C:\\Program Files\\nodejs\\node.exe', CommandLine: 'node C:/other/worker.js --config=C:/repo/wt/config.js', CurrentDirectory: '' },
+      { ProcessId: 26, ParentProcessId: 20, Name: 'node.exe', ExecutablePath: 'C:\\Program Files\\nodejs\\node.exe', CommandLine: 'node //server/share/other/worker.js', CurrentDirectory: '' },
       { ProcessId: 30, ParentProcessId: 10, Name: 'node.exe', ExecutablePath: 'C:\\Program Files\\nodejs\\node.exe', CommandLine: 'node "C:/repo/wt/../other/worker.js"', CurrentDirectory: 'C:\\' },
     ]
     const pids = selectHolderPids(procs, target, 999)
     assert.equal(pids.includes(22), false, 'không chọn con ở repo khác khi thiếu cwd')
     assert.equal(pids.includes(23), false, 'không chọn con có cờ đường dẫn repo khác khi thiếu cwd')
+    assert.equal(pids.includes(25), false, 'không chọn con chạy script ngoài kèm --config trong target khi thiếu cwd')
+    assert.equal(pids.includes(26), false, 'không chọn con chạy đường dẫn UNC viết dấu / khi thiếu cwd')
     assert.equal(pids.includes(30), false, 'không chọn tiến trình path traversal')
     assert.equal(pids.includes(24), true, 'vẫn giữ con không lộ đường dẫn ngoài')
     assert.ok(pids.indexOf(21) < pids.indexOf(20), `con 21 phải trước cha 20: ${JSON.stringify(pids)}`)

@@ -86,8 +86,18 @@ function allCherryPicked(dir, base, head = 'HEAD') {
 const SAFE_MERGE_ATTRS = new Set(['unspecified', 'set', 'unset', 'text', 'binary'])
 
 function hasCustomMergeDriver(dir, mb, base, head) {
-  const def = (git(dir, 'config', '--get', 'merge.default') ?? '').trim().toLowerCase()
-  if (def && def !== 'text' && def !== 'binary') return true
+  const customDrivers = new Set()
+  const driverOut = git(dir, 'config', '--get-regexp', '^merge\\..+\\.driver$')
+  if (driverOut) {
+    for (const line of driverOut.split(/\r?\n/)) {
+      const key = line.split(/\s+/)[0] || ''
+      const m = /^merge\.(.+)\.driver$/i.exec(key)
+      if (m) customDrivers.add(m[1])
+    }
+  }
+  if (customDrivers.has('text') || customDrivers.has('binary')) return true
+  const def = (git(dir, 'config', '--get', 'merge.default') ?? '').trim()
+  if (def && (customDrivers.has(def) || (def !== 'text' && def !== 'binary'))) return true
   const diffOut = git(dir, 'diff', '--name-only', '--no-renames', '-z', mb, head)
   if (diffOut === null) return true
   const files = diffOut.split('\0').filter(Boolean)
@@ -104,8 +114,8 @@ function hasCustomMergeDriver(dir, mb, base, head) {
     if (r.status !== 0) return true
     const parts = (r.stdout || '').split('\0')
     for (let i = 0; i + 2 < parts.length; i += 3) {
-      const val = (parts[i + 2] || '').trim().toLowerCase()
-      if (!SAFE_MERGE_ATTRS.has(val)) return true
+      const val = (parts[i + 2] || '').trim()
+      if (!SAFE_MERGE_ATTRS.has(val) || customDrivers.has(val)) return true
     }
   }
   return false
@@ -251,7 +261,7 @@ export function classify(raw, { cwd = process.cwd(), temps = tempRoots(), expect
 function normWinPath(p) {
   let raw = String(p || '').trim()
   if (!raw) return ''
-  if (WIN || /^[a-zA-Z]:[\\/]|^\\\\/.test(raw)) {
+  if (WIN || /^[a-zA-Z]:[\\/]|^\\\\|^\/\//.test(raw)) {
     raw = raw.replace(/^\\\\\?\\/, '').replace(/\//g, '\\')
     return path.win32.normalize(raw).replace(/[\\]+$/, '').toLowerCase()
   }
@@ -266,7 +276,7 @@ function isSameOrUnderPath(candidate, target) {
   return cand === needle || cand.startsWith(needle + sep)
 }
 
-const ABS_PATH_RE = /^(?:[a-zA-Z]:[\\/]|\\\\|\/[^/\s]+\/)/
+const ABS_PATH_RE = /^(?:[a-zA-Z]:[\\/]|\\\\|\/\/|\/[^/\s]+\/)/
 function hasExternalPathArg(proc, target) {
   const raw = String(proc?.CommandLine || '')
   if (!raw.trim()) return false
@@ -342,10 +352,13 @@ export function selectHolderPids(procs, target, selfPid = process.pid) {
     if (!SAFE_KILL_PROCS.has(String(p.Name || '').toLowerCase())) return false
     return !PROTECTED_CMD_RE.test(String(p.CommandLine || ''))
   }
-  const directlyMatches = (p) =>
-    isSameOrUnderPath(p.CurrentDirectory, target) ||
-    isSameOrUnderPath(p.ExecutablePath, target) ||
-    matchesPathInText(p.CommandLine, target)
+  const directlyMatches = (p) => {
+    if (isSameOrUnderPath(p.CurrentDirectory, target) || isSameOrUnderPath(p.ExecutablePath, target)) return true
+    if (!matchesPathInText(p.CommandLine, target)) return false
+    const cwd = typeof p.CurrentDirectory === 'string' ? p.CurrentDirectory.trim() : ''
+    if (cwd && !isSameOrUnderPath(cwd, target)) return false
+    return !hasExternalPathArg(p, target)
+  }
 
   const queue = []
   const visited = new Set()
