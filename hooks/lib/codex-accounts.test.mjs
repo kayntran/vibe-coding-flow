@@ -161,6 +161,124 @@ test('waitMs [jp99]: chỉ một khoảng thời gian (--den của user/script):
   assert.equal(waitMs('try again in 2 months'), 3600_000, '"months" không phải phút')
 })
 
+test('waitMs [jp99]: giờ không kèm ngày ("try again at 9:38 PM", "Resets at 21:38", "resets at 9pm (UTC)") ⇒ lần tới giờ đó, đã qua ⇒ ngày mai', () => {
+  const now = new Date(2026, 11, 18, 19, 14).getTime() // 19:14 giờ máy
+  const at = (h, m, s = 0, dayPlus = 0) => new Date(2026, 11, 18 + dayPlus, h, m, s).getTime() - now
+  assert.equal(waitMs("ERROR: You've hit your usage limit. Upgrade to Pro, or try again at 9:38 PM.", now), at(21, 38), 'lỗi thật của Codex 18/12')
+  assert.equal(waitMs('Resets at 21:38', now), at(21, 38))
+  assert.equal(waitMs('Resets at 21:38:30.', now), at(21, 38, 30))
+  assert.equal(waitMs('usage limit, try again 9:38 pm', now), at(21, 38), 'không có "at", chữ thường')
+  assert.equal(waitMs('Try again at 6:00 AM', now), at(6, 0, 0, 1), 'giờ đã qua hôm nay ⇒ ngày mai')
+  assert.equal(waitMs('Resets at 19:14', now), at(19, 14, 0, 1), 'đúng bằng giờ hiện tại ⇒ ngày mai')
+  assert.equal(waitMs('try again at 12:30 AM', now), at(0, 30, 0, 1), '12 AM = 0 giờ')
+  assert.equal(waitMs('try again at 12:30 PM', now), at(12, 30, 0, 1), '12 PM = 12 giờ')
+  const u = Date.UTC(2026, 11, 18, 12, 14) // 12:14 UTC
+  assert.equal(waitMs('resets at 9pm (UTC)', u), Date.UTC(2026, 11, 18, 21, 0) - u, 'múi giờ ghi trong chuỗi')
+  assert.equal(waitMs('Resets at 10:00 UTC', u), Date.UTC(2026, 11, 19, 10, 0) - u, 'đã qua theo UTC ⇒ ngày mai theo UTC')
+  assert.equal(waitMs('Resets at 21:38 +07:00', u), Date.UTC(2026, 11, 18, 14, 38) - u, 'múi +07:00')
+  assert.equal(waitMs('Resets at 01:00 (GMT-0500)', u), Date.UTC(2026, 11, 19, 6, 0) - u, 'GMT-0500: 01:00 hôm nay đã qua ⇒ 01:00 ngày mai giờ -05')
+  assert.equal(waitMs('try again at 9:00 PM UTC+7', u), Date.UTC(2026, 11, 18, 14, 0) - u, 'UTC+7')
+  assert.equal(waitMs('Resets at 13:00 +25:00', u), 3600_000, 'múi sai ⇒ không đoán, 1 giờ')
+  assert.equal(waitMs('21:38', now), at(21, 38), '--den chỉ giờ')
+  assert.equal(waitMs('9:38 PM', now), at(21, 38))
+  assert.equal(waitMs('try again at 9', now), 3600_000, 'không phút, không AM/PM ⇒ không phải giờ')
+  assert.equal(waitMs('try again at 25:00', now), 3600_000, 'giờ sai ⇒ 1 giờ')
+  assert.equal(waitMs('try again at 13:00 PM', now), 3600_000, '13 PM sai ⇒ 1 giờ')
+  assert.equal(waitMs('Try again in 2 hours.', now), 2 * 3600_000, 'khoảng thời gian không bị nhánh giờ bắt nhầm')
+})
+
+test('waitMs [jp99]: mốc ISO trong dòng nhật ký thường ("failed at <ISO>", "valid until <ISO>") không phải giờ mở lại', () => {
+  const now = Date.UTC(2026, 11, 18, 0, 0)
+  assert.equal(waitMs('ERROR: failed at 2026-12-18T12:00:05Z: usage limit. Try again in 3 hours.', now), 3 * 3600_000)
+  assert.equal(waitMs('Token valid until 2026-12-25T00:00:00Z. Usage limit hit. Try again in 2 hours.', now), 2 * 3600_000)
+  assert.equal(waitMs('started after 2026-12-19T00:00:00Z, usage limit', now), 3600_000)
+  assert.equal(waitMs('Try again after 2026-12-19T00:00:00Z', now), 86_400_000)
+  assert.equal(waitMs('Available again on 2026-12-19T00:00:00Z', now), 86_400_000)
+  assert.equal(waitMs('quota exceeded until 2026-12-19T00:00:00Z', now), 86_400_000)
+  assert.equal(waitMs('account blocked until 2026-12-19T06:00:00Z', now), 30 * 3600_000)
+})
+
+test('waitMs [jp99]: dấu nối khoảng thời gian chỉ là phẩy / "and" / khoảng trắng; ngày-giờ cụ thể nhận cả giây', () => {
+  assert.equal(waitMs('30m dan'), 3600_000, '"dan" không phải dấu nối')
+  assert.equal(waitMs('30m nd'), 3600_000)
+  assert.equal(waitMs('2 hours and 30 minutes'), 2.5 * 3600_000)
+  assert.equal(waitMs('try again in 2 hours, and 30 minutes'), 2.5 * 3600_000)
+  assert.equal(waitMs('1d, 2h, 3m'), (26 * 60 + 3) * 60_000)
+  assert.equal(waitMs(`30m${' '.repeat(5000)}x`), 3600_000, 'chuỗi dài khoảng trắng không làm treo regex')
+  const now = Date.UTC(2026, 11, 18, 0, 0)
+  assert.equal(waitMs('Try again at Dec 20th, 2026 1:53:45 PM UTC.', now), Date.UTC(2026, 11, 20, 13, 53, 45) - now)
+  assert.equal(waitMs('try again at Dec 20th, 2026 1:53 PM UTC', now), Date.UTC(2026, 11, 20, 13, 53) - now, 'không giây vẫn như cũ')
+})
+
+test('writeJsonAtomic [jp99]: tên file tạm có hậu tố ngẫu nhiên; Windows rename bị khoá thoáng qua (EPERM/EACCES/EBUSY) ⇒ thử lại rồi thành công', () => {
+  const d = tmp()
+  const f = path.join(d, 's.json')
+  const seen = []
+  let fails = 2
+  const flaky = (from, to) => {
+    seen.push(path.basename(from))
+    if (fails-- > 0) throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: fails ? 'EPERM' : 'EBUSY' })
+    fs.renameSync(from, to)
+  }
+  writeJsonAtomic(f, { a: 1 }, { platform: 'win32', rename: flaky })
+  assert.deepEqual(readState(f), { a: 1 })
+  assert.equal(seen.length, 3, 'hai lần khoá thoáng qua + một lần thành công')
+  assert.match(seen[0], /^s\.json\.\d+\.\d+\.[0-9a-f]{8}\.tmp$/)
+  assert.deepEqual(fs.readdirSync(d), ['s.json'])
+
+  let calls = 0
+  const always = () => { calls++; throw Object.assign(new Error('EACCES'), { code: 'EACCES' }) }
+  assert.throws(() => writeJsonAtomic(f, { b: 2 }, { platform: 'win32', rename: always }), /EACCES/)
+  assert.equal(calls, 8, 'khoá mãi ⇒ dừng sau 8 lần, ném lỗi')
+  assert.deepEqual(fs.readdirSync(d), ['s.json'], 'file tạm đã dọn')
+
+  calls = 0
+  assert.throws(() => writeJsonAtomic(f, { b: 2 }, { platform: 'linux', rename: always }), /EACCES/)
+  assert.equal(calls, 1, 'ngoài Windows không thử lại')
+  calls = 0
+  const other = () => { calls++; throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }) }
+  assert.throws(() => writeJsonAtomic(f, { b: 2 }, { platform: 'win32', rename: other }), /ENOSPC/)
+  assert.equal(calls, 1, 'lỗi khác khoá ⇒ không thử lại')
+  assert.deepEqual(readState(f), { a: 1 })
+})
+
+test('writeJsonAtomic [jp99]: đích là thư mục ⇒ hỏng ngay, không chờ thử lại (Windows báo EPERM)', () => {
+  const d = tmp()
+  const dirAsFile = path.join(d, 'la-thu-muc')
+  fs.mkdirSync(dirAsFile)
+  let calls = 0
+  const eperm = () => { calls++; throw Object.assign(new Error('EPERM'), { code: 'EPERM' }) }
+  const t0 = Date.now()
+  assert.throws(() => writeJsonAtomic(dirAsFile, { x: 1 }, { platform: 'win32', rename: eperm }), /EPERM/)
+  assert.equal(calls, 1)
+  assert.ok(Date.now() - t0 < 200, 'không ngủ chờ')
+  assert.deepEqual(fs.readdirSync(d), ['la-thu-muc'])
+})
+
+test('writeJsonAtomic [jp99]: nhiều tiến trình cùng ghi và đọc một sổ ⇒ không tiến trình nào lỗi (EPERM trên Windows), sổ luôn là JSON hợp lệ', { timeout: 60_000 }, async () => {
+  const d = tmp()
+  const f = path.join(d, 'sổ.json')
+  const lib = new URL('./codex-accounts.mjs', import.meta.url).href
+  const script = `
+    const { writeJsonAtomic, readState } = await import(${JSON.stringify(lib)})
+    const [file, id] = process.argv.slice(1)
+    for (let i = 0; i < 60; i++) {
+      writeJsonAtomic(file, { id, i, pad: 'x'.repeat(2000) })
+      const s = readState(file)
+      if (typeof s.i !== 'number') throw new Error('đọc ra sổ hỏng: ' + JSON.stringify(s).slice(0, 80))
+    }`
+  const { spawn } = await import('node:child_process')
+  const runs = Array.from({ length: 6 }, (_, id) => new Promise((resolve) => {
+    const p = spawn(process.execPath, ['--input-type=module', '-e', script, f, String(id)], { stdio: ['ignore', 'ignore', 'pipe'] })
+    let err = ''
+    p.stderr.on('data', (b) => { err += b })
+    p.on('close', (code) => resolve({ code, err }))
+  }))
+  for (const r of await Promise.all(runs)) assert.equal(r.code, 0, r.err)
+  assert.equal(typeof readState(f).i, 'number')
+  assert.deepEqual(fs.readdirSync(d), ['sổ.json'], 'không sót file tạm')
+})
+
 test('writeJsonAtomic: ghi qua file tạm rồi rename, không để sót file tạm; lỗi ⇒ ném và dọn file tạm', () => {
   const d = tmp()
   const f = path.join(d, 'sub', 's.json')

@@ -93,6 +93,8 @@ function tomlString(value) {
  * kết quả của Factory (host:'droid', do allowFallbackHost) bị từ chối: id đó không chạy được trong TOML của Codex.
  * Không truyền resolver ⇒ bỏ model và dùng effort Codex từ registry, KHÔNG lấy model/effort Claude.
  * Resolver effort:null ⇒ bỏ khoá effort để host kế thừa. Vai writesCode:true kế thừa sandbox cha.
+ * Vai runsApp (không sửa mã nguồn nhưng phải tự chạy app thật: dev server, Playwright, ghi báo cáo QA) ⇒ null: sandbox read-only của vai chỉ đọc
+ * không chạy được app, còn mở quyền ghi thì trái writesCode:false. Vai đó chỉ chạy trên Codex qua T3 (delegate_task), không qua agent TOML.
  */
 export function codexAgentToml(agentMdText, rolesJson, resolvedModel) {
   const source = text(agentMdText, 'agentMdText')
@@ -106,6 +108,7 @@ export function codexAgentToml(agentMdText, rolesJson, resolvedModel) {
   if (!role) throw new Error(`Không tìm thấy vai ${name} trong kit/roles.json.`)
   if (role.agent === false || !role.models?.codex) return null
   if (typeof role.writesCode !== 'boolean') throw new Error(`Vai ${name} thiếu writesCode boolean.`)
+  if (role.runsApp === true && !role.writesCode) return null
   if (resolvedModel != null && (typeof resolvedModel !== 'object' || Array.isArray(resolvedModel))) {
     throw new TypeError('resolvedModel phải là kết quả resolve: {model, effort}.')
   }

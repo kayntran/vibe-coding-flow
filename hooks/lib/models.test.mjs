@@ -128,6 +128,7 @@ test('roles.json v3: cấu trúc hợp lệ, mỗi vai có chain + cờ boolean,
     for (const k of ['writesCode', 'receipt', 'audit']) assert.equal(typeof r[k], 'boolean', `${name}.${k}`)
     if (r.audit) assert.ok(r.writesCode, `${name}: audit mà không writesCode`)
     if (r.receipt3) assert.ok(r.receipt, `${name}: receipt3 mà không receipt`)
+    if (r.runsApp !== undefined) assert.equal(typeof r.runsApp, 'boolean', `${name}.runsApp`)
     assert.ok(Array.isArray(r.chain) && r.chain.length > 0, `${name}: thiếu chain`)
     assert.deepEqual(Object.keys(r.models), [...new Set(r.chain.map((s) => s.split(':')[0]))], `${name}: models phải suy từ chain, mỗi app một lần, theo thứ tự chain`)
     for (const [host, m] of Object.entries(r.models)) {
@@ -183,6 +184,7 @@ test('roles.json: tập vai theo cờ (receipt/receipt3/audit/writesCode/agent:f
   assert.deepEqual([...roleSet('receipt3')].sort(), receipt.filter((r) => r !== 'test-runner'), 'biên nhận ba mục: mọi vai có biên nhận trừ test-runner')
   assert.deepEqual([...roleSet('audit')].sort(), ['coder', 'coder-lite', 'coder-mini', 'ui'])
   assert.deepEqual([...roleSet('writesCode')].sort(), ['coder', 'coder-lite', 'coder-mini', 'ui'])
+  assert.deepEqual([...roleSet('runsApp')], ['qa-tester'], '[jp99] vai không sửa mã nguồn nhưng phải tự chạy app thật')
   const noAgent = Object.entries(loadRoles().roles).filter(([, r]) => r.agent === false).map(([n]) => n).sort()
   assert.deepEqual(noAgent, ['architect', 'explore', 'health', 'plan-reviewer', 'planner', 'reviewer', 'security-reviewer', 'sensitive-reviewer'])
   for (const role of ['coder-mini', 'ui']) {
@@ -258,7 +260,11 @@ test('chainSteps/coder và coder-lite: Codex sol ở bậc 0–1, Factory hydrog
 
 test('chainSteps: vai chain 1 phần tử có 2 bậc, 2 phần tử có 3 bậc; mức theo nhóm: opus low→high, luna high→xhigh; dòng ngoài nhóm (grok) không có mức và không có bậc leo', () => {
   assert.deepEqual(chainSteps('code-reviewer', chainCtx()).map(sig), ['0|claude|opus:low|opus|claude', '1|claude|opus:high|opus|claude'])
-  assert.deepEqual(chainSteps('qa-tester', chainCtx()).map(sig), ['0|claude|sonnet:medium|sonnet|claude', '1|claude|sonnet:xhigh|sonnet|claude', '2|agy|hydrogen:medium|gemini-4-hydrogen-medium|agy', '3|codex|sol:medium|gpt-6.1-sol|codex'])
+  // qa-tester runsApp: bậc agy/Codex vẫn chọn model (t3.mjs giao trong T3) nhưng worker-run ngoài T3 bỏ qua (bản sao chỉ đọc không chạy được app).
+  const qa = chainSteps('qa-tester', chainCtx())
+  assert.deepEqual(qa.map(sig), ['0|claude|sonnet:medium|sonnet|claude', '1|claude|sonnet:xhigh|sonnet|claude', '2|agy|hydrogen:medium|gemini-4-hydrogen-medium|skip', '3|codex|sol:medium|gpt-6.1-sol|skip'])
+  assert.deepEqual(qa.map((x) => x.ready), [true, true, false, false])
+  for (const x of qa.slice(2)) assert.match(x.skipReason, /ngoài T3 .*bản sao chỉ đọc.*trong T3 vẫn giao/)
   assert.deepEqual(chainSteps('coder-mini', chainCtx()).map(sig), ['0|codex|luna:high|gpt-6-luna|codex', '1|codex|luna:xhigh|gpt-6-luna|codex', '2|claude|haiku:high|haiku|claude'])
   assert.deepEqual(chainSteps('plan-reviewer', chainCtx()).map(sig).slice(0, 2), ['0|codex|astra:low|gpt-6-astra|codex', '1|codex|astra:high|gpt-6-astra|codex'])
   const rv = chainSteps('reviewer', chainCtx())
@@ -281,6 +287,21 @@ test('chainSteps/runner: agy chỉ đọc, Factory đọc và viết; Grok riên
   assert.equal(chainSteps('w2', chainCtx({ roles: roles2 }))[0].runner, 'droid')
   assert.equal(chainSteps('r2', chainCtx({ roles: roles2 }))[0].runner, 'droid')
   assert.deepEqual(chainSteps('r', chainCtx({ roles })).map((x) => [x.bac, x.runner, x.ready]), [[0, 'agy', true], [1, 'agy', true], [2, 'skip', false], [3, 'skip', false]])
+})
+
+test('chainSteps/runner [jp99]: vai runsApp chỉ đọc ⇒ mọi app ngoài Claude skip kèm lý do (worker-run không chạy app trong bản sao chỉ đọc); runsApp + viết code ⇒ như vai viết code', () => {
+  const reg = loadRoles()
+  const roles = { ...reg, roles: { ...reg.roles,
+    app: { ...FLAGS, runsApp: true, chain: ['codex:sol', 'agy:hydrogen', 'claude:sonnet'] },
+    appW: { ...FLAGS, runsApp: true, writesCode: true, chain: ['codex:sol', 'droid:sol', 'claude:sonnet'] },
+    plain: { ...FLAGS, chain: ['codex:sol', 'agy:hydrogen', 'claude:sonnet'] },
+  } }
+  const app = chainSteps('app', chainCtx({ roles }))
+  assert.deepEqual(app.map((x) => [x.bac, x.host, x.runner, x.ready]), [[0, 'codex', 'skip', false], [1, 'codex', 'skip', false], [2, 'agy', 'skip', false], [3, 'claude', 'claude', true]])
+  assert.match(app[0].skipReason, /^Codex ngoài T3/); assert.match(app[2].skipReason, /^agy ngoài T3/)
+  assert.ok(app.every((x) => x.host === 'claude' || x.model), 'vẫn chọn model cho bậc bị bỏ (t3.mjs cần id để giao trong T3)')
+  assert.deepEqual(chainSteps('appW', chainCtx({ roles })).map((x) => x.runner), ['codex', 'codex', 'droid', 'claude'])
+  assert.deepEqual(chainSteps('plain', chainCtx({ roles })).map((x) => x.runner), ['codex', 'codex', 'agy', 'claude'], 'không có cờ ⇒ như cũ')
 })
 
 test('chainSteps/claudeAgent: tên vai nếu có agents/<vai>.md, null nếu người điều phối tự làm (vai agent:false); thư mục agent tiêm được', () => {

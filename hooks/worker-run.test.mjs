@@ -810,6 +810,24 @@ test('chainSteps thật (catalog tiêm) → worker-run: coder-mini bậc 0 chạ
   assert.match(c.out, /^CLAUDE subagent_type=coder-mini model=haiku effort=high$/m)
 })
 
+test('chainSteps thật → worker-run [jp99]: qa-tester (runsApp) --bac 2 ⇒ bỏ qua agy và Codex (bản sao chỉ đọc không chạy được app), không gọi app nào; bậc 0 ⇒ Claude', async () => {
+  const slug = (s) => ({ slug: s, visibility: 'list', priority: 1, supported_reasoning_levels: ['low', 'medium', 'high', 'xhigh'].map((effort) => ({ effort })) })
+  const agy = fs.readFileSync(new URL('./lib/fixtures/models/agy.txt', import.meta.url), 'utf8')
+  const home = mk('home')
+  const chainOpts = { home, env: {}, now: Date.parse('2026-11-27T12:00:00Z'), catalog: { codex: { models: [slug('gpt-6.1-sol')] }, agy }, exec: () => { throw new Error('exec không được gọi') } }
+  const steps = chainSteps('qa-tester', chainOpts)
+  assert.deepEqual(steps.map((s) => [s.bac, s.host, s.runner]), [[0, 'claude', 'claude'], [1, 'claude', 'claude'], [2, 'agy', 'skip'], [3, 'codex', 'skip']])
+  const r = await scenario({ role: 'qa-tester', bac: 2, wtPick: ({ repo }) => repo, deps: { chain: undefined, chainOpts } })
+  assert.equal(r.code, 1, r.err)
+  assert.equal(r.calls.length, 0, 'không gọi agy/Codex trong bản sao git archive')
+  assert.match(r.err, /bậc 2 .*bỏ qua — agy ngoài T3 .*không tự chạy được app thật/)
+  assert.match(r.err, /bậc 3 .*bỏ qua — Codex ngoài T3/)
+  assert.deepEqual(r.cost.map((x) => [x.bac, x.result]), [[2, 'bo-qua'], [3, 'bo-qua']])
+  const c = await scenario({ role: 'qa-tester', wtPick: ({ repo }) => repo, deps: { chain: undefined, chainOpts } })
+  assert.equal(c.code, 4)
+  assert.match(c.out, /^CLAUDE subagent_type=qa-tester model=sonnet effort=medium$/m)
+})
+
 test('--brief là dữ liệu riêng của dự án nằm trong --wt (Note/…, glob private) ⇒ KHÔNG GỬI, exit 1, không gọi app; brief ngoài --wt vẫn chạy', async () => {
   const repo = mkRepo('repo'), err = []
   put(repo, 'Note/khach-hang.md', 'outcome=Tóm tắt khách hàng\nscope=chỉ đọc\n')

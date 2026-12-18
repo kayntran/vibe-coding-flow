@@ -4,8 +4,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { clearT3Spent, laneTargets, listT3Spent, markT3Spent, readT3State, spentUntil, t3Providers, t3Session, t3StatePath } from './t3.mjs'
-import { conLai, conLuot, giao, hetLuot, trangThai } from '../t3.mjs'
+import { clearT3Spent, laneTargets, listT3Spent, markT3Spent, normModel, readT3State, spentUntil, t3Key, t3Providers, t3Session, t3StatePath } from './t3.mjs'
+import { conLai, conLuot, giao, hetLuot, parseFlags, trangThai } from '../t3.mjs'
+import { chainSteps, loadRoles } from './models.mjs'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
@@ -69,7 +70,7 @@ test('mức suy nghĩ đúng khoá của từng nhà cung cấp; bậc skip khô
 
 test('giao(): dùng dòng bảng xin của vai và --bac bỏ bậc đầu', () => {
   const roles = { roles: { coder: { chain: ['codex:sol', 'droid:hydrogen', 'claude:sonnet'] } } }
-  const r = giao('coder', { lan: 1, bac: 2, roles, steps: CODER, providers: P })
+  const r = giao('coder', { lan: 1, bac: 2, roles, steps: CODER, providers: P, spent: {} }) // spent tường minh: không đọc sổ thật của máy
   assert.deepEqual(ids(r.buoc), ['ag1:gemini-4-hydrogen', 'cl1:claude-sonnet'])
 })
 
@@ -248,12 +249,124 @@ test('CLI het-luot / con-luot / trang-thai: ghi, báo giờ mở lại, chặn i
   assert.equal(conLai(45_000), '45 giây')
 })
 
+// CLI chạy thật với HOME giả (USERPROFILE trên Windows): không bao giờ đọc/ghi sổ hết lượt thật của máy (~/.claude/cache/t3-het-luot.json).
+const CLI = fileURLToPath(new URL('../t3.mjs', import.meta.url))
+function cliHome() {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 't3-cli-home-'))
+  const run = (...a) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, CI: '1' } })
+  return { home, run, file: t3StatePath(home) }
+}
+
 test('CLI chạy thật: lệnh sai ⇒ exit 2 kèm hướng dẫn; con-luot không nhận --den', () => {
-  const cli = fileURLToPath(new URL('../t3.mjs', import.meta.url))
-  const run = (...a) => spawnSync(process.execPath, [cli, ...a], { encoding: 'utf8', env: { ...process.env, CI: '1' } })
+  const { run, file } = cliHome()
   const u = run('lam-gi')
   assert.equal(u.status, 2)
   assert.match(u.stderr, /het-luot <instanceId>[\s\S]*trang-thai/)
   assert.equal(run('het-luot').status, 2)
-  assert.equal(run('con-luot', 'x', '--den', '30m').status, 2)
+  const den = run('con-luot', 'x', '--den', '30m')
+  assert.equal(den.status, 2)
+  assert.match(den.stderr, /con-luot không nhận --den/)
+  assert.equal(fs.existsSync(file), false, 'lỗi cú pháp không ghi sổ')
+})
+
+test('CLI [jp99]: --den nhận giá trị bắt đầu bằng "-" (cả --den=…); mọi lỗi cú pháp ⇒ exit 2 + hướng dẫn, không rơi xuống exit 1', () => {
+  const { run, file } = cliHome()
+  const ok = run('het-luot', 'codex', '--model', 'GPT-6.2-Sol', '--den', "- ERROR: You've hit your usage limit. Try again in 2 hours.")
+  assert.equal(ok.status, 0, ok.stderr)
+  assert.match(ok.stdout, /codex · gpt-6\.2-sol hết lượt tới .*còn 2 giờ/)
+  assert.match(ok.stdout, /Chạy lại t3\.mjs giao <vai> --lan <n> để lấy bước\/tài khoản kế/)
+  assert.deepEqual(Object.keys(readT3State(file)), ['codex|gpt-6.2-sol'], 'model chuẩn hoá chữ thường')
+  assert.equal(run('het-luot', 'ag1', '--den=-30m').status, 0, '--den=<giá trị bắt đầu bằng ->')
+  const usageErr = (args, re) => {
+    const r = run(...args)
+    assert.equal(r.status, 2, `${args.join(' ')} ⇒ exit 2 (stderr: ${r.stderr})`)
+    assert.match(r.stderr, re, args.join(' '))
+    assert.match(r.stderr, /Dùng: t3\.mjs giao <vai>/, `${args.join(' ')} kèm hướng dẫn`)
+  }
+  usageErr(['giao', '--lan', '2', 'coder'], /giao cần <vai> ngay sau tên lệnh/)
+  usageErr(['giao', 'coder', '--lan'], /--lan thiếu giá trị/)
+  usageErr(['giao', 'coder', '--lan', 'hai'], /--lan ≥ 1/)
+  usageErr(['giao', 'coder', '--lan', '0'], /--lan ≥ 1/)
+  usageErr(['giao', 'coder', '--bac', '-1'], /--bac ≥ 0/)
+  usageErr(['giao', 'coder', '--lan', '1', '--lan', '2'], /--lan ghi hai lần/)
+  usageErr(['giao', 'coder', '--model', 'x'], /giao không nhận --model/)
+  usageErr(['giao', 'coder', 'thua'], /tham số thừa thua/)
+  usageErr(['giao', 'khong-co-vai'], /Không có vai "khong-co-vai"/)
+  usageErr(['het-luot', '--model', 'x'], /het-luot cần <instanceId>/)
+  usageErr(['het-luot', 'codex', '--den'], /--den thiếu giá trị/)
+  usageErr(['het-luot', 'codex', '--model', '  '], /--model thiếu giá trị/)
+  usageErr(['het-luot', 'codex', '-x'], /het-luot không nhận -x/)
+  usageErr(['con-luot', 'codex', 'thua'], /tham số thừa/)
+  usageErr(['trang-thai', 'thua'], /trang-thai không nhận tham số/)
+  usageErr([], /Thiếu lệnh/)
+  const st = run('trang-thai')
+  assert.equal(st.status, 0)
+  assert.match(st.stdout, /Đang hết lượt \(2\)/)
+})
+
+test('parseFlags: --ten giá trị / --ten=giá trị, giá trị bắt đầu bằng "-" giữ nguyên văn; tách tham số vị trí', () => {
+  assert.deepEqual(parseFlags('het-luot', ['--den', '- limit', '--model=m'], ['den', 'model']), { pos: [], opts: { den: '- limit', model: 'm' } })
+  assert.deepEqual(parseFlags('giao', ['x', '--lan', '-3'], ['lan']), { pos: ['x'], opts: { lan: '-3' } })
+  assert.throws(() => parseFlags('giao', ['--lan='], ['lan']), /--lan thiếu giá trị/)
+})
+
+test('sổ hết lượt [jp99]: model chuẩn hoá (hoa/thường, khoảng trắng, hậu tố mức) ⇒ một model chỉ một khoá, ghi lại thay mục cũ khác cách viết', () => {
+  assert.equal(normModel(' Gemini-4-Hydrogen-Medium '), 'gemini-4-hydrogen')
+  assert.equal(normModel('gpt-6.2-sol'), 'gpt-6.2-sol')
+  assert.equal(normModel('gpt-5.1-codex-max'), 'gpt-5.1-codex-max', '"-max" có thể là tên model thật ⇒ không cắt')
+  assert.equal(normModel('  '), null)
+  assert.equal(t3Key('ag1', 'Gemini-4-Hydrogen-XHIGH'), 'ag1|gemini-4-hydrogen')
+  assert.equal(t3Key('ag1', ''), 'ag1')
+  const file = tmpFile()
+  fs.writeFileSync(file, JSON.stringify({ 'codex|GPT-6.2-Sol': { until: NOW + H }, 'ag1|Gemini-4-Hydrogen': { until: NOW + H } }))
+  markT3Spent('codex', { model: 'gpt-6.2-sol', text: '3h', file, now: NOW })
+  markT3Spent('ag1', { model: 'gemini-4-hydrogen-medium', text: '2h', file, now: NOW })
+  markT3Spent('ag1', { model: 'GEMINI-4-HYDROGEN', text: '4h', file, now: NOW })
+  assert.deepEqual(readT3State(file), {
+    'codex|gpt-6.2-sol': { until: NOW + 3 * H, at: new Date(NOW).toISOString(), why: '3h' },
+    'ag1|gemini-4-hydrogen': { until: NOW + 4 * H, at: new Date(NOW).toISOString(), why: '4h' },
+  }, 'không bao giờ có hai khoá cùng model')
+  assert.equal(spentUntil(readT3State(file), 'ag1', 'gemini-4-hydrogen', NOW), NOW + 4 * H, 'nhập kèm hậu tố mức vẫn khớp model của bước')
+  assert.equal(spentUntil({ 'ag1|Gemini-4-Hydrogen-High': { until: NOW + H } }, 'ag1', 'gemini-4-hydrogen', NOW), NOW + H, 'sổ ghi tay khác cách viết vẫn khớp')
+  assert.equal(clearT3Spent('ag1', { model: 'Gemini-4-Hydrogen-Low', file, now: NOW }), 1, 'con-luot khớp sau chuẩn hoá')
+  assert.equal(hetLuot('cl1', { model: ' Claude-Sonnet-5-5 ', file, now: NOW, providers: [] }).code, 0)
+  assert.ok(readT3State(file)['cl1|claude-sonnet-5-5'])
+})
+
+test('con-luot [jp99]: mẫu dòng Claude ⇄ id đầy đủ khớp hai chiều; model khác dòng hay model ngoài Claude không bị xoá nhầm', () => {
+  const file = tmpFile()
+  hetLuot('cl1', { model: 'claude-sonnet-5-5', file, now: NOW, providers: [] })
+  assert.match(conLuot('cl1', { model: 'claude-sonnet', file, now: NOW }).out, /Đã mở lại cl1 · claude-sonnet \(xoá 1 mục/, 'id đầy đủ ⇒ mở bằng mẫu dòng')
+  hetLuot('cl1', { model: 'claude-sonnet', file, now: NOW, providers: [] })
+  assert.match(conLuot('cl1', { model: 'claude-sonnet-5-5', file, now: NOW }).out, /xoá 1 mục/, 'mẫu dòng ⇒ mở bằng id đầy đủ')
+  assert.deepEqual(readT3State(file), {})
+  for (const m of ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-sonnet']) markT3Spent('cl1', { model: m, file, now: NOW })
+  markT3Spent('codex', { model: 'gpt-6.2-sol', file, now: NOW })
+  assert.equal(clearT3Spent('cl1', { model: 'claude-sonnet', file, now: NOW }), 2)
+  assert.deepEqual(Object.keys(readT3State(file)).sort(), ['cl1|claude-opus-5-5', 'codex|gpt-6.2-sol'], 'dòng opus và Codex giữ nguyên')
+  assert.equal(clearT3Spent('codex', { model: 'gpt-6', file, now: NOW }), 0, 'model ngoài Claude không khớp tiền tố')
+})
+
+test('sổ hết lượt [jp99]: until phải là số hữu hạn (null, "", "123" bị bỏ); khoá hỏng "ag1|" hiểu là cả tài khoản', () => {
+  const file = tmpFile()
+  fs.writeFileSync(file, JSON.stringify({ a: { until: null }, b: { until: '' }, c: { until: String(NOW + H) }, d: { until: NOW + H }, 'ag1|': { until: NOW + 2 * H } }))
+  assert.deepEqual(Object.keys(readT3State(file)).sort(), ['ag1|', 'd'])
+  assert.deepEqual(listT3Spent(readT3State(file), NOW).map((e) => [e.instanceId, e.model]), [['d', null], ['ag1', null]])
+  assert.equal(spentUntil(readT3State(file), 'ag1', 'gemini-4-hydrogen', NOW), NOW + 2 * H)
+  assert.match(trangThai({ file, now: NOW }).out, /ag1 \(cả tài khoản\)/)
+  assert.equal(spentUntil({ x: { until: null } }, 'x', null, NOW), 0)
+})
+
+test('giao qa-tester [jp99]: thang thật (runsApp ⇒ worker-run bỏ agy/Codex) vẫn ra đủ 3 bước trong T3: Claude Sonnet → Gemini Hydrogen → Codex Sol', () => {
+  const slug = (s) => ({ slug: s, visibility: 'list', priority: 1, supported_reasoning_levels: ['low', 'medium', 'high', 'xhigh'].map((effort) => ({ effort })) })
+  const agy = fs.readFileSync(new URL('./fixtures/models/agy.txt', import.meta.url), 'utf8')
+  const roles = loadRoles()
+  const steps = chainSteps('qa-tester', { roles, home: fs.mkdtempSync(path.join(os.tmpdir(), 't3-qa-')), env: {}, now: Date.parse('2026-11-27T12:00:00Z'), catalog: { codex: { models: [slug('gpt-6.1-sol')] }, agy }, exec: () => { throw new Error('exec không được gọi') } })
+  assert.deepEqual(steps.filter((s) => s.host !== 'claude').map((s) => s.runner), ['skip', 'skip'], 'ngoài T3 worker-run bỏ qua')
+  const r = giao('qa-tester', { roles, steps, providers: P, spent: {} })
+  assert.deepEqual(ids(r.buoc), ['cl1:claude-sonnet', 'ag1:gemini-4-hydrogen', 'codex:gpt-6.1-sol'])
+  assert.deepEqual(r.buoc.map((b) => b.target.options), [{ effort: 'medium' }, { thought_level: 'medium' }, { reasoningEffort: 'medium' }])
+  assert.deepEqual(ids(giao('qa-tester', { roles, steps, providers: P, spent: {}, lan: 2 }).buoc), ['cl1:claude-sonnet', 'ag2:gemini-4-hydrogen', 'codex:gpt-6.1-sol'], 'vai chính Claude giữ thứ tự bảng, chỉ xoay tài khoản')
+  const codexSkip = [{ bac: 0, host: 'codex', line: 'sol', effort: 'medium', model: 'gpt-6.2-sol', runner: 'skip', skipReason: 'x' }]
+  assert.deepEqual(ids(laneTargets(codexSkip, P, 1)), ['codex:gpt-6.2-sol'], 'stepTarget không xét runner skip của worker-run')
 })

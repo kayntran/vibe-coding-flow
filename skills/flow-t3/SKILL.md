@@ -27,9 +27,9 @@ User hay ra lệnh từ điện thoại ⇒ báo cáo, câu hỏi ngắn, đọc
    `commit=<sha>`." (làn `shared` không commit). Brief không chứa khoá hay dữ liệu thật.
 4. Giao xong là thôi: không chờ, không ngủ, không `task_status` lặp; T3 tự gọi lại khi luồng con xong. Chỉ chia việc khi nhanh hơn hoặc cần kiểm độc lập; mặc định một bản làm việc.
 5. Bước lỗi, không gọi được ⇒ giao lại bằng `buoc[1]`… [f232]. Hết lượt (`quota reached`, `usage limit`) ⇒ ngay
-   `node ~/.claude/hooks/t3.mjs het-luot <instanceId> [--model <id>] --den "<dòng lỗi>"` rồi giao bước kế. Bước có `spentUntil` là đang hết
-   lượt (đã xếp cuối); `t3.mjs trang-thai` xem sổ, `t3.mjs con-luot <instanceId>` mở lại sớm. Claude luôn cuối, báo user một dòng khi phải
-   dùng. Luồng con không cần nữa ⇒ `task_cancel`.
+   `node ~/.claude/hooks/t3.mjs het-luot <instanceId> [--model <id>] --den "<dòng lỗi>"` rồi chạy lại `t3.mjs giao <vai> --lan <n>` lấy
+   bước/tài khoản kế. Bước có `spentUntil` là đang hết lượt (đã xếp cuối); `t3.mjs trang-thai` xem sổ, `t3.mjs con-luot <instanceId>` mở
+   lại sớm. Claude luôn cuối, báo user một dòng khi phải dùng. Luồng con không cần nữa ⇒ `task_cancel`.
 
 Trong T3 không dùng `worker-run.mjs`, không gọi Agent chạy ngầm. Agent (`run_in_background: false`) chỉ khi lượt này cần kết quả ngay và
 vai đó bảng giao chính Claude (`ui`, `qa-tester`, `explore`…).
@@ -89,5 +89,5 @@ Phiên trên máy phụ cũng giao sang máy phụ khác được (vd code trên
 - Chống treo 3 tầng (`~/.claude/skills/flow-team/references/chong-treo.md`): lệnh nền đặt `CI=1`, `GIT_TERMINAL_PROMPT=0`, cờ không hỏi, đóng stdin,
   timeout cứng; brief có câu dừng `return=blocked`. Shell nền mình chạy ⇒ `t3_background_wait`. Luồng con: không chờ, không đặt timer
   poll `delegate_task`; chỉ khi được đánh thức mới `t3_thread_read`/`task_status` — treo ⇒ `task_cancel` + giao bước kế, hết lượt ⇒
-  `t3.mjs het-luot`. Thức dậy sau restart ⇒ kiểm trạng thái thật (`git status`, log, `trang-thai`) trước khi chạy lại.
+  `het-luot` rồi chạy lại `giao`. Thức dậy sau restart ⇒ kiểm trạng thái thật (`git status`, log, `trang-thai`) trước khi chạy lại.
 - `flow-away` trong T3: không đặt nhịp đánh thức; luồng con xong tự gọi lại phiên.

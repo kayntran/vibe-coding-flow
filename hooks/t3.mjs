@@ -7,14 +7,14 @@
 // isolation "shared" (chỉ "worktree" khi sửa chồng file/build); bước đó lỗi / hết lượt / không gọi được ⇒ buoc[1]… (Claude luôn cuối).
 // Bước có `spentUntil` = mọi tài khoản của bước đó đang hết lượt (đã xếp sau mọi bước chạy được).
 // Sổ hết lượt [jp99] (~/.claude/cache/t3-het-luot.json, tự mở lại khi tới giờ):
-//   node ~/.claude/hooks/t3.mjs het-luot <instanceId> [--model <id>] [--den "<dòng lỗi | 30m | 2h15m | ISO>"]   (không --den ⇒ 1 giờ)
+//   node ~/.claude/hooks/t3.mjs het-luot <instanceId> [--model <id>] [--den "<dòng lỗi | 30m | 2h15m | 21:38 | ISO>"]   (không --den ⇒ 1 giờ)
 //   node ~/.claude/hooks/t3.mjs con-luot <instanceId> [--model <id>]    (mở lại ngay; không --model ⇒ cả tài khoản và mọi model của nó)
 //   node ~/.claude/hooks/t3.mjs trang-thai
+// Sai cú pháp (thiếu/lạ/thừa tham số, cờ thiếu giá trị) ⇒ in lỗi + hướng dẫn, thoát 2. Giá trị cờ lấy nguyên văn, kể cả khi bắt đầu bằng "-".
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseArgs } from 'node:util'
 import { chainSteps, loadRoles } from './lib/models.mjs'
-import { clearT3Spent, laneTargets, listT3Spent, markT3Spent, readT3State, spentUntil, t3Providers, t3StatePath } from './lib/t3.mjs'
+import { clearT3Spent, laneTargets, listT3Spent, markT3Spent, normModel, readT3State, spentUntil, t3Providers, t3StatePath } from './lib/t3.mjs'
 
 // Dòng bảng xin cho từng app (vd droid:hydrogen) — máy thiếu dòng đó thì chainSteps đã hạ xuống dòng khác, nhưng trong T3 Hydrogen chạy bằng Antigravity [c2sg].
 const wantedLines = (vai, roles) => Object.fromEntries((roles.roles?.[vai]?.chain ?? []).map((e) => String(e).split(':')).filter(([a, l]) => a && l).reverse())
@@ -46,16 +46,18 @@ export function hetLuot(id, { model = null, den = '', file = t3StatePath(), now 
   if (providers.length && !providers.some((p) => p.id === id)) {
     return { code: 2, err: `Không có tài khoản "${id}" đang bật trong T3 (có: ${providers.map((p) => p.id).join(', ')}).` }
   }
+  model = normModel(model)
   const until = markT3Spent(id, { model, text: den, file, now })
   const whole = model ? spentUntil(readT3State(file), id, null, now) : 0
   return {
     code: 0,
-    out: `Đã ghi ${who(id, model)} hết lượt tới ${gio(until)} (còn ${conLai(until - now)}). Giao lại: t3.mjs giao <vai> --lan <n> để lấy bước kế.` +
+    out: `Đã ghi ${who(id, model)} hết lượt tới ${gio(until)} (còn ${conLai(until - now)}). Chạy lại t3.mjs giao <vai> --lan <n> để lấy bước/tài khoản kế.` +
       (whole ? `\nLưu ý: cả tài khoản ${id} cũng đang hết lượt tới ${gio(whole)}.` : ''),
   }
 }
 
 export function conLuot(id, { model = null, file = t3StatePath(), now = Date.now() } = {}) {
+  model = normModel(model)
   const n = clearT3Spent(id, { model, file, now })
   const whole = model ? spentUntil(readT3State(file), id, null, now) : 0
   const head = n ? `Đã mở lại ${who(id, model)} (xoá ${n} mục hết lượt).` : `${who(id, model)}: không có mục hết lượt nào đang hiệu lực.`
@@ -71,7 +73,7 @@ export function trangThai({ file = t3StatePath(), now = Date.now() } = {}) {
 
 const USAGE = [
   'Dùng: t3.mjs giao <vai> [--lan n] [--bac n]',
-  '      t3.mjs het-luot <instanceId> [--model <id>] [--den "<dòng lỗi | 30m | ISO>"]',
+  '      t3.mjs het-luot <instanceId> [--model <id>] [--den "<dòng lỗi | 30m | 21:38 | ISO>"]',
   '      t3.mjs con-luot <instanceId> [--model <id>]',
   '      t3.mjs trang-thai',
 ].join('\n')
@@ -82,19 +84,57 @@ function emit(r) {
   return r.code
 }
 
-function main(argv) {
-  const [cmd, arg, ...rest] = argv
-  if (cmd === 'trang-thai') return emit(trangThai())
-  if ((cmd === 'het-luot' || cmd === 'con-luot') && arg && !arg.startsWith('-')) {
-    const { values } = parseArgs({ args: rest, options: { model: { type: 'string' }, den: { type: 'string' } } })
-    if (cmd === 'con-luot' && values.den !== undefined) { console.error('con-luot không nhận --den'); return 2 }
-    const model = values.model?.trim() || null
-    return emit(cmd === 'het-luot' ? hetLuot(arg, { model, den: values.den ?? '' }) : conLuot(arg, { model }))
+class UsageError extends Error {}
+const usage = (msg) => { throw new UsageError(msg) }
+
+/**
+ * Cờ `--ten <giá trị>` hoặc `--ten=<giá trị>` trong `allowed`; giá trị lấy nguyên văn, kể cả khi bắt đầu bằng "-" (vd --den "- usage limit in 2h").
+ * Cờ lạ, cờ lặp, cờ thiếu giá trị ⇒ UsageError. Trả { pos, opts }.
+ */
+export function parseFlags(cmd, argv, allowed) {
+  const pos = []
+  const opts = {}
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (!a.startsWith('-')) { pos.push(a); continue }
+    const eq = a.indexOf('=')
+    const name = a.startsWith('--') ? a.slice(2, eq > 0 ? eq : undefined) : ''
+    if (!allowed.includes(name)) usage(`${cmd} không nhận ${a.slice(0, eq > 0 ? eq : undefined)}`)
+    if (Object.hasOwn(opts, name)) usage(`--${name} ghi hai lần`)
+    const v = eq > 0 ? a.slice(eq + 1) : argv[++i]
+    if (v === undefined || !v.trim()) usage(`--${name} thiếu giá trị`)
+    opts[name] = v
   }
-  if (cmd !== 'giao' || !arg) { console.error(USAGE); return 2 }
-  const { values } = parseArgs({ args: rest, options: { lan: { type: 'string', default: '1' }, bac: { type: 'string', default: '0' } } })
-  const lan = Number(values.lan), bac = Number(values.bac)
-  if (!(Number.isInteger(lan) && lan >= 1) || !(Number.isInteger(bac) && bac >= 0)) { console.error('--lan ≥ 1, --bac ≥ 0 (số nguyên)'); return 2 }
+  return { pos, opts }
+}
+
+const FLAGS = { giao: ['lan', 'bac'], 'het-luot': ['model', 'den'], 'con-luot': ['model'] }
+const NOUN = { giao: '<vai>', 'het-luot': '<instanceId>', 'con-luot': '<instanceId>' }
+
+export function main(argv) {
+  try {
+    return run(argv)
+  } catch (e) {
+    if (!(e instanceof UsageError) && e?.code !== 'NO_ROLE') throw e // vai không có trong bảng cũng là tham số sai
+    console.error(`${e.message}\n${USAGE}`)
+    return 2
+  }
+}
+
+function run(argv) {
+  const [cmd, arg, ...rest] = argv
+  if (cmd === 'trang-thai') {
+    if (argv.length > 1) usage(`trang-thai không nhận tham số (thừa: ${argv.slice(1).join(' ')})`)
+    return emit(trangThai())
+  }
+  if (!Object.hasOwn(FLAGS, cmd ?? '')) usage(cmd ? `Lệnh lạ: ${cmd}` : 'Thiếu lệnh')
+  if (!arg || arg.startsWith('-')) usage(`${cmd} cần ${NOUN[cmd]} ngay sau tên lệnh`)
+  const { pos, opts } = parseFlags(cmd, rest, FLAGS[cmd])
+  if (pos.length) usage(`${cmd}: tham số thừa ${pos.join(' ')}`)
+  if (cmd === 'het-luot') return emit(hetLuot(arg, { model: opts.model ?? null, den: opts.den ?? '' }))
+  if (cmd === 'con-luot') return emit(conLuot(arg, { model: opts.model ?? null }))
+  const lan = Number(opts.lan ?? 1), bac = Number(opts.bac ?? 0)
+  if (!(Number.isInteger(lan) && lan >= 1) || !(Number.isInteger(bac) && bac >= 0)) usage('--lan ≥ 1, --bac ≥ 0 (số nguyên)')
   const r = giao(arg, { lan, bac })
   if (!r.buoc.length) { console.error(`Vai ${arg}: không có bước nào chạy được bằng tài khoản đang bật trong T3 (xem orchestrator_capabilities).`); return 1 }
   if (r.buoc[0].spentUntil) console.error(`Vai ${arg}: mọi bước đang hết lượt; bước đầu mở lại sớm nhất lúc ${gio(Date.parse(r.buoc[0].spentUntil))} (xem t3.mjs trang-thai).`)

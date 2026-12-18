@@ -853,8 +853,14 @@ export function resolve(host, role, opts = {}, { escalate = false, allowFallback
 // ---------- thang leo ----------
 
 // Cách worker-run chạy một bậc. codex/droid/claude có đường riêng; agy và grok (qua review-ext) chỉ đọc ⇒ vai viết code thì bỏ qua; cursor-agent, qodercli chưa nối.
-function runnerOf(app, writes) {
-  if (app === 'claude' || app === 'codex') return { runner: app }
+// Vai runsApp (qa-tester: không sửa mã nguồn nhưng phải tự chạy app thật) ⇒ mọi app ngoài Claude bị bỏ qua: worker-run gửi vai chỉ đọc vào bản sao
+// git archive (không node_modules) với Codex sandbox read-only / agy --mode plan, không bật được dev server hay Playwright. Đây chỉ là giới hạn
+// của CLI ngoài T3: t3.mjs vẫn giao các bậc này (delegate_task đủ quyền).
+function runnerOf(app, role) {
+  const writes = role.writesCode === true
+  if (app === 'claude') return { runner: app }
+  if (role.runsApp === true && !writes) return { runner: 'skip', skipReason: `${hostName(app)} ngoài T3 chỉ chạy trong bản sao chỉ đọc, không tự chạy được app thật cho vai này (trong T3 vẫn giao)` }
+  if (app === 'codex') return { runner: app }
   if (app === 'droid') return { runner: 'droid' }
   // Grok riêng (CLI grok) chưa nối: review-ext chỉ có Grok qua Cursor, mà bảng chia việc không dùng đường đó ⇒ bỏ qua, sang soát nội bộ.
   if (app === 'grok') return { runner: 'skip', skipReason: 'Grok riêng chưa nối vào review-ext (Grok qua Cursor không dùng)' }
@@ -888,7 +894,7 @@ export function chainSteps(role, opts = {}) {
     const spec = { line: p.line, ...(p.effort ? { effort: p.effort } : {}) }
     const synth = { ...reg, roles: { ...reg.roles, [role]: { ...r, models: { [p.app]: p.esc ? { ...spec, escalate: spec } : spec } } } }
     const x = resolve(p.app, role, { ...o, roles: synth }, { escalate: p.esc, allAccounts: true })
-    const run = runnerOf(p.app, r.writesCode)
+    const run = runnerOf(p.app, r)
     return {
       bac: p.bac, host: x.host, line: x.line, effort: x.effort ?? null, model: x.model, ...(x.homes ? { homes: x.homes } : {}), ...run,
       ...(p.app === 'claude' ? { claudeAgent: r.agentName ?? (fs.existsSync(path.join(agentsDir, `${role}.md`)) ? role : null) } : {}),

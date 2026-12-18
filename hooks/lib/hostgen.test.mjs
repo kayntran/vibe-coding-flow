@@ -11,7 +11,8 @@ const rules = read('CLAUDE.md')
 const registry = loadRoles() // bảng vai v3 đã suy models từ chain, đúng thứ installer truyền cho hostgen
 const agentFiles = readdirSync(new URL('../../agents/', import.meta.url)).filter((f) => f.endsWith('.md'))
 const nameOf = (file) => /^name: (.+)$/m.exec(read(`agents/${file}`))[1].trim()
-const onCodex = (file) => Boolean(registry.roles[nameOf(file)]?.models?.codex) // vai không chạy trên Codex ⇒ hostgen bỏ qua (trả null)
+// Vai không chạy trên Codex, hoặc vai runsApp chỉ đọc (qa-tester: phải tự chạy app, sandbox read-only không làm được) ⇒ hostgen bỏ qua (trả null).
+const onCodex = (file) => { const r = registry.roles[nameOf(file)]; return Boolean(r?.models?.codex) && !(r.runsApp === true && !r.writesCode) }
 const codexFiles = agentFiles.filter(onCodex)
 const agent = (name) => read(`agents/${name}.md`)
 const resolved = { model: 'catalog-selected-model', effort: 'low', source: 'catalog' }
@@ -146,6 +147,18 @@ test('TOML: vai không chạy trên Codex hoặc agent:false ⇒ trả null (b�
   assert.equal(codexAgentToml(md('health'), registry, resolved), null, 'có model Codex nhưng agent:false')
   assert.ok(codexAgentToml(md('coder'), registry, resolved))
   assert.throws(() => codexAgentToml(md('khong-co-vai-nay'), registry), /vai/i)
+})
+
+test('TOML [jp99]: vai runsApp chỉ đọc (qa-tester có codex:sol trong chain) ⇒ null, không sinh TOML read-only "không chạy lệnh ghi" trái việc chạy app', () => {
+  const qa = registry.roles['qa-tester']
+  assert.ok(qa.models.codex && qa.runsApp === true && qa.writesCode === false, 'qa-tester có Codex trong chain và cờ runsApp')
+  assert.equal(codexAgentToml(agent('qa-tester'), registry, resolved), null)
+  const md = (name) => `---\nname: ${name}\ndescription: X\n---\n\nLàm việc.\n`
+  const reg = (extra) => ({ ...registry, roles: { ...registry.roles, x: { writesCode: false, receipt: false, audit: false, models: { codex: { effort: 'medium' } }, ...extra } } })
+  assert.match(codexAgentToml(md('x'), reg({}), resolved), /^sandbox_mode = "read-only"$/m, 'vai chỉ đọc thường vẫn read-only')
+  assert.equal(codexAgentToml(md('x'), reg({ runsApp: true }), resolved), null)
+  const w = values(codexAgentToml(md('x'), reg({ runsApp: true, writesCode: true }), resolved))
+  assert.ok(!Object.hasOwn(w, 'sandbox_mode'), 'vai viết code + runsApp kế thừa sandbox cha như mọi vai viết code')
 })
 
 const trickyBody ='Tiếng Việt 🧭; """; C:\\work\\file; \t tab\nmodel = "inject"\n\b\f\u0000\u001b\u007f'

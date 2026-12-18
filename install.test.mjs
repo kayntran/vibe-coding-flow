@@ -971,11 +971,14 @@ test('cài trên kit THẬT với Codex: đủ skill flow-* (có flow-architectu
   assert.deepEqual(skills, ls(path.join(HERE, 'skills')).filter((s) => s.startsWith('flow-')))
   assert.ok(skills.length >= 8 && skills.includes('flow-architecture'), skills.join(', '))
   const tomls = ls(path.join(home, '.codex', 'agents')).map((f) => f.replace(/\.toml$/, ''))
-  // Bảng vai v3: vai không có codex trong chain (code-reviewer, qa-tester, ui…) không chạy trên Codex ⇒ không sinh TOML.
+  // Bảng vai v3: vai không có codex trong chain (code-reviewer, ui…) không chạy trên Codex ⇒ không sinh TOML; vai runsApp chỉ đọc (qa-tester có
+  // codex:sol dự phòng nhưng phải tự chạy app, sandbox read-only không làm được) cũng không có TOML — chỉ chạy Codex qua T3 [jp99].
   const roles = loadRoles().roles
-  const onCodex = ls(path.join(HERE, 'agents')).filter((f) => f.endsWith('.md')).map((f) => f.replace(/\.md$/, '')).filter((n) => roles[n]?.agent !== false && roles[n]?.models?.codex)
+  const onCodex = ls(path.join(HERE, 'agents')).filter((f) => f.endsWith('.md')).map((f) => f.replace(/\.md$/, ''))
+    .filter((n) => roles[n]?.agent !== false && roles[n]?.models?.codex && !(roles[n].runsApp === true && !roles[n].writesCode))
   assert.deepEqual(tomls, onCodex)
   assert.ok(onCodex.includes('coder') && !onCodex.includes('ui'), onCodex.join(', '))
+  assert.ok(roles['qa-tester'].models.codex && !tomls.includes('qa-tester'), 'qa-tester có Codex trong chain nhưng không sinh qa-tester.toml read-only')
   assert.ok(Buffer.byteLength(rd(home, '.codex', 'AGENTS.md'), 'utf8') <= 24 * 1024 + 64)
   assert.deepEqual(json(home, '.codex', 'hooks.json'), codexHooksJson(rootOf(home)))
 })

@@ -2,6 +2,7 @@
 // (~/.codex, ~/.codex-2, ~/.codex-cong-ty…). Kit gọi Codex làm việc phụ (soát code, soát plan, tìm lỗi) ⇒ thử tài khoản
 // chưa bị ghi là hết lượt; hết lượt ⇒ ghi lại tới lúc mở lại, báo một dòng, sang tài khoản kế. Chỉ áp cho lượt kit gọi,
 // không đụng phiên Codex user đang chat (chốt ez3k9cjd). Không đọc nội dung auth.json, chỉ xem file có tồn tại.
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -12,14 +13,68 @@ const MIN_WAIT_MS = 60_000
 const UNIT_MS = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1_000 }
 // Một cụm "số + đơn vị": ngày, giờ, phút, giây (giây: "Resets in 30h20m57s" của Antigravity, "in 45s").
 const UNIT = String.raw`d(?:ays?)?|h(?:ours?|rs?)?|m(?:in(?:ute)?s?)?|s(?:ec(?:ond)?s?)?`
-const SPAN = String.raw`(?:\d+\s*(?:${UNIT})(?![a-z])[\s,and]*)+`
+// Các cụm nối bằng dấu phẩy, "and" hoặc khoảng trắng (mỗi cụm một dấu nối, không lặp lồng ⇒ không backtrack bùng nổ; "30m dan" không khớp).
+const SPAN = String.raw`(?:\d+\s*(?:${UNIT})(?![a-z])(?:\s*,\s*(?:and\s+)?|\s+(?:and\s+)?)?)+`
 // Mốc ISO 8601 có giờ: 2026-12-20T15:30:00Z, 2026-12-20T15:30:00+07:00 (không có múi ⇒ giờ máy).
 const ISO = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?`
+// Động từ báo giờ mở lại — mọi mốc giờ (ngày, ISO, giờ trần) chỉ nhận ngay sau cụm này, để mốc giờ trong dòng nhật ký thường không bị hiểu nhầm.
+const REOPEN = String.raw`\b(?:try again|resets?|available again)`
+// Múi giờ: "UTC", "GMT", "+07:00", "-0530", "GMT-0500", "UTC+7".
+const TZ = String.raw`(?:UTC|GMT)?\s*[+-]\d{1,2}(?::?\d{2})?|UTC|GMT`
+// Giờ không kèm ngày: "9:38 PM", "21:38", "21:38:05", "9pm"; múi giờ tuỳ chọn, có thể trong ngoặc. Nhận sau động từ mở lại,
+// hoặc đứng một mình (`--den "21:38"`).
+const CLOCK_BODY = String.raw`(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?\s*([AP]M)?(?![a-z\d:])(?:\s*\(?(${TZ})\)?)?`
+// Mẫu "chỉ một giá trị" (--den) so trên chuỗi đã trim, chỉ chấm cuối tuỳ chọn: không để hai \s* kề nhau ở đuôi (chuỗi dài khoảng trắng
+// từng làm regex chạy cả chục giây).
+const RE = {
+  date: new RegExp(String.raw`${REOPEN}\s+(?:at|on)\s+([A-Z][a-z]{2,8}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}(?:,?\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?\s*(?:[AP]M)?(?:\s*(?:UTC|GMT|[+-]\d{2}:?\d{2}))?)?)`, 'i'),
+  // ISO chỉ nhận khi đứng một mình, ngay sau động từ mở lại, hoặc "until" ngay sau chữ hết lượt ("limit hit until …"):
+  // mốc giờ trong dòng nhật ký ("failed at <ISO>", "Token valid until <ISO>") không phải giờ mở lại.
+  iso: new RegExp(String.raw`${REOPEN}\s+(?:(?:at|on|until|after)\s+)?(${ISO})|\b(?:quota|limit|blocked|locked)(?:\s+(?:hit|reached|exceeded|exhausted))?\s+until\s+(${ISO})`, 'i'),
+  isoAlone: new RegExp(String.raw`^(${ISO})\.?$`, 'i'),
+  clock: new RegExp(String.raw`${REOPEN}(?:\s+at)?\s+${CLOCK_BODY}`, 'i'),
+  clockAlone: new RegExp(String.raw`^(?:at\s+)?${CLOCK_BODY}\.?$`, 'i'),
+  span: new RegExp(String.raw`${REOPEN}[^.\n]*?\bin\s+(${SPAN})`, 'i'),
+  spanAlone: new RegExp(String.raw`^(?:in\s+)?(${SPAN})\.?$`, 'i'), // chỉ một khoảng thời gian: "30m", "2h15m", "1d 2h"
+}
 const clampWait = (ms) => Math.min(Math.max(ms, MIN_WAIT_MS), MAX_WAIT_MS)
 function spanMs(text) {
   let ms = 0
   for (const [, n, u] of text.matchAll(/(\d+)\s*([dhms])/gi)) ms += Number(n) * UNIT_MS[u.toLowerCase()]
   return ms
+}
+
+/** "+07:00" / "-0530" / "GMT-0500" / "UTC+7" / "UTC" ⇒ độ lệch so với UTC (ms); không có múi ⇒ null (giờ máy); múi sai (> 14 giờ) ⇒ NaN. */
+function offsetMs(tz) {
+  if (!tz) return null
+  const m = /([+-])(\d{1,2})(?::?(\d{2}))?$/.exec(tz)
+  if (!m) return 0 // UTC / GMT
+  if (Number(m[2]) > 14 || Number(m[3] ?? 0) > 59) return NaN
+  return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] ?? 0)) * 60_000
+}
+
+/** Giờ không kèm ngày ⇒ lần tới giờ đó (hôm nay theo giờ máy hoặc múi giờ ghi trong chuỗi; đã qua ⇒ ngày mai). Giờ sai ⇒ null. */
+function nextClock(m, now) {
+  if (!m[2] && !m[4]) return null // "try again at 9" không phút, không AM/PM ⇒ không phải giờ
+  let h = Number(m[1])
+  const min = Number(m[2] ?? 0), sec = Number(m[3] ?? 0)
+  if (m[4]) {
+    if (h < 1 || h > 12) return null
+    h = (h % 12) + (/^p/i.test(m[4]) ? 12 : 0)
+  }
+  if (h > 23 || min > 59 || sec > 59) return null
+  const off = offsetMs(m[5]?.toUpperCase())
+  if (Number.isNaN(off)) return null
+  if (off === null) {
+    const d = new Date(now)
+    d.setHours(h, min, sec, 0)
+    if (d.getTime() <= now) d.setDate(d.getDate() + 1)
+    return d.getTime()
+  }
+  const d = new Date(now + off) // đồng hồ "tường" của múi giờ đó, đọc bằng getUTC*
+  d.setUTCHours(h, min, sec, 0)
+  if (d.getTime() - off <= now) d.setUTCDate(d.getUTCDate() + 1)
+  return d.getTime() - off
 }
 
 export const statePath = (home = os.homedir()) => path.join(home, '.claude', 'cache', 'codex-het-luot.json')
@@ -48,26 +103,27 @@ export function listHomes({ env = process.env, home = os.homedir(), exists = fs.
 
 /**
  * Thời gian chờ tới lúc mở lại: "try again in 2 days 3 hours" / "in 45 minutes" / "in 1h 20m" / "Resets in 30h20m57s", ngày cụ thể
- * "try again at Dec 5th, 2026 1:53 PM" (giờ máy) [KIỂM 2026-11-08, Codex gói miễn phí], mốc ISO 8601 (một mình hoặc sau at/until/resets),
+ * "try again at Dec 5th, 2026 1:53 PM" (giờ máy; có thể kèm giây và múi giờ) [KIỂM 2026-11-08, Codex gói miễn phí], giờ không kèm ngày
+ * "try again at 9:38 PM" / "Resets at 21:38" / "resets at 9pm (UTC)" / chỉ "21:38" (lần tới giờ đó, đã qua ⇒ ngày mai) [KIỂM 2026-12-18, Codex],
+ * mốc ISO 8601 (một mình, sau try again/resets/available again, hoặc "<quota|limit…> until <ISO>"),
  * hoặc chỉ một khoảng thời gian ("30m", "2h15m", "1d 2h" — user/script truyền `--den`). Tối thiểu 1 phút, tối đa 40 ngày. Không đọc được ⇒ 1 giờ.
  */
 export function waitMs(text, now = Date.now()) {
   const s = String(text ?? '')
-  const at = /(?:try again|resets?|available again)\s+(?:at|on)\s+([A-Z][a-z]{2,8}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}(?:,?\s+(?:at\s+)?\d{1,2}:\d{2}\s*(?:[AP]M)?(?:\s*(?:UTC|GMT|[+-]\d{2}:?\d{2}))?)?)/i.exec(s)
-  if (at) {
-    const t = Date.parse(at[1].replace(/(\d)(?:st|nd|rd|th)/i, '$1').replace(/,?\s+at\s+/i, ' ').replace(/\.(?=\s)/, ''))
-    if (Number.isFinite(t) && t > now) return clampWait(t - now)
+  const alone = s.trim()
+  const until = (t) => (Number.isFinite(t) && t > now ? clampWait(t - now) : null)
+  const at = RE.date.exec(s)
+  const fromDate = at && until(Date.parse(at[1].replace(/(\d)(?:st|nd|rd|th)/i, '$1').replace(/,?\s+at\s+/i, ' ').replace(/\.(?=\s)/, '')))
+  if (fromDate) return fromDate
+  const iso = RE.isoAlone.exec(alone) ?? RE.iso.exec(s)
+  const fromIso = iso && until(Date.parse(iso[1] ?? iso[2]))
+  if (fromIso) return fromIso
+  for (const clock of [RE.clock.exec(s), RE.clockAlone.exec(alone)]) {
+    const fromClock = clock && until(nextClock(clock, now) ?? NaN)
+    if (fromClock) return fromClock
   }
-  // ISO chỉ nhận khi đứng một mình hoặc ngay sau chữ báo giờ mở lại: mốc giờ đầu dòng nhật ký không được hiểu là giờ mở lại.
-  const iso = new RegExp(`^\\s*(${ISO})\\s*$|\\b(?:try again|resets?|available again|until|at|after)\\s+(?:at\\s+|on\\s+|until\\s+)?(${ISO})`, 'i').exec(s)
-  if (iso) {
-    const t = Date.parse(iso[1] ?? iso[2])
-    if (Number.isFinite(t) && t > now) return clampWait(t - now)
-  }
-  const m = new RegExp(`(?:try again|resets?|available again)[^.\\n]*?\\bin\\s+(${SPAN})`, 'i').exec(s)
-    ?? new RegExp(`^\\s*(?:in\\s+)?(${SPAN})\\s*\\.?\\s*$`, 'i').exec(s) // chỉ một khoảng thời gian: "30m", "2h15m", "1d 2h"
-  if (!m) return DEFAULT_WAIT_MS
-  return clampWait(spanMs(m[1]))
+  const m = RE.span.exec(s) ?? RE.spanAlone.exec(alone)
+  return m ? clampWait(spanMs(m[1])) : DEFAULT_WAIT_MS
 }
 
 export function readState(file = statePath()) {
@@ -81,15 +137,30 @@ export function readState(file = statePath()) {
 /** Khoá sổ cho một thư mục tài khoản: đường dẫn tuyệt đối; Windows không phân biệt hoa thường ⇒ hạ chữ thường. Mọi nơi đọc/ghi sổ dùng hàm này. */
 export const homeKey = (p, platform = process.platform) => (platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p))
 
-/** Ghi JSON nguyên tử: file tạm cạnh đích rồi rename (người đọc không bao giờ thấy file viết dở). Lỗi ⇒ dọn file tạm, ném lỗi. */
-export function writeJsonAtomic(file, data) {
+// Windows: rename đè file đang bị tiến trình khác đọc/đè cùng lúc báo EPERM/EACCES/EBUSY thoáng qua ⇒ thử lại với nghỉ ngắn tăng dần.
+const RENAME_BUSY = new Set(['EPERM', 'EACCES', 'EBUSY'])
+const RENAME_TRIES = 8
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+const isDir = (p) => { try { return fs.statSync(p).isDirectory() } catch { return false } }
+
+/**
+ * Ghi JSON nguyên tử: file tạm (tên có hậu tố ngẫu nhiên) cạnh đích rồi rename (người đọc không bao giờ thấy file viết dở).
+ * Trên Windows rename bị khoá thoáng qua ⇒ thử lại tới 8 lần (tổng nghỉ < 0,4 giây); đích là thư mục ⇒ hỏng ngay, không chờ.
+ * Lỗi ⇒ dọn file tạm, ném lỗi. opts.platform / opts.rename chỉ để test.
+ */
+export function writeJsonAtomic(file, data, { platform = process.platform, rename = fs.renameSync } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
+  const tmp = `${file}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`
   try {
     fs.writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`)
-    fs.renameSync(tmp, file)
+    for (let i = 1; ; i++) {
+      try { rename(tmp, file); break } catch (e) {
+        if (platform !== 'win32' || !RENAME_BUSY.has(e?.code) || i >= RENAME_TRIES || isDir(file)) throw e
+        sleepSync(10 * i)
+      }
+    }
   } catch (e) {
-    try { fs.rmSync(tmp, { force: true }) } catch {}
+    try { fs.rmSync(tmp, { force: true, maxRetries: 3, retryDelay: 20 }) } catch {}
     throw e
   }
 }

@@ -8,6 +8,9 @@ bình thường (không poll, không báo cáo định kỳ). Áp cho mọi nơi
 - Lệnh shell/test/build chạy nền hoặc giao worker luôn: `CI=1`, `GIT_TERMINAL_PROMPT=0`, cờ không tương tác (`--yes`, `-y`,
   `--no-input`, `--non-interactive`), đóng stdin (`< /dev/null`), timeout cứng (tham số timeout của tool, `timeout <giây>` hoặc cờ
   timeout của trình chạy test). Không gọi lệnh mở editor/pager (`git rebase -i`, `less`); git thêm `--no-pager` hoặc `GIT_PAGER=cat`.
+- Windows PowerShell 5.1: không có `< /dev/null` hay GNU `timeout` (`timeout.exe` của Windows chỉ là lệnh chờ). Dùng cờ không tương tác
+  và tham số timeout của tool/trình chạy test; đóng stdin bằng `$null | <lệnh>`; cần giới hạn giờ cho một lệnh ⇒
+  `$j = Start-Job { … }; if (-not (Wait-Job $j -Timeout <giây>)) { Stop-Job $j }; Receive-Job $j; Remove-Job $j -Force`.
 - Antigravity: `run_command` chạy nền (không phải daemon như dev server) luôn đặt `NotificationTimeoutSeconds` (≈ gấp đôi thời gian dự kiến).
 - Brief giao worker luôn có câu: "Gặp bước chờ prompt/hết lượt/kẹt quá 2 lần ⇒ dừng ngay trả `return=blocked`, không chờ."
 
@@ -25,7 +28,7 @@ Chỉ dùng khi tín hiệu gọi lại có thể không tới (AI phụ treo, m
 | Nơi | Làm |
 |---|---|
 | Antigravity, `invoke_subagent` native | Đúng một timer `schedule` kèm `TimerCondition` (con xong thì timer tự huỷ ⇒ 0 token). Timer nổ ⇒ kiểm con; treo thì huỷ, giao lại bước kế |
-| T3 Code, `delegate_task` | KHÔNG đặt timer poll. Chỉ khi được đánh thức mới `t3_thread_read`/`task_status`: treo ⇒ `task_cancel` + giao bước kế (`t3.mjs giao <vai> --lan <n>`); hết lượt ⇒ `node ~/.claude/hooks/t3.mjs het-luot <instanceId> [--model <id>] --den "<dòng lỗi>"` rồi bước kế |
+| T3 Code, `delegate_task` | KHÔNG đặt timer poll. Chỉ khi được đánh thức mới `t3_thread_read`/`task_status`: treo ⇒ `task_cancel` + giao bước kế (`buoc[1]`…); hết lượt ⇒ `node ~/.claude/hooks/t3.mjs het-luot <instanceId> [--model <id>] --den "<dòng lỗi>"` rồi chạy lại `t3.mjs giao <vai> --lan <n>` để lấy bước/tài khoản kế (tài khoản khác cùng loại còn lượt được xếp lên trước) |
 | Paseo | `create_heartbeat` chỉ khi đang bật `flow-away`; xong việc xoá ngay |
 
 Thức dậy sau khởi động lại hoặc quá `NotificationTimeoutSeconds` ⇒ kiểm trạng thái thật trước khi chạy lại: `manage_task status`

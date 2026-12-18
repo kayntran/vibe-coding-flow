@@ -48,69 +48,94 @@ export function t3Providers({ home = os.homedir(), read = (f) => fs.readFileSync
 // ---------- Sổ hết lượt của T3 ----------
 
 export const t3StatePath = (home = os.homedir()) => path.join(home, '.claude', 'cache', 't3-het-luot.json')
-export const t3Key = (instanceId, model) => (model ? `${instanceId}|${model}` : String(instanceId))
 
-const isEntry = (v) => v && typeof v === 'object' && Number.isFinite(Number(v.until))
+// Hậu tố mức suy nghĩ trong id model (agy: gemini-4-hydrogen-medium). Chuẩn hoá model của sổ không cắt "-max": id thật có thể kết thúc bằng
+// "-max" (vd *-codex-max) mà không phải mức suy nghĩ.
+const EFFORT_SUFFIX = /-(minimal|low|medium|high|xhigh|max)$/
+const MODEL_EFFORT_SUFFIX = /-(?:minimal|low|medium|high|xhigh)$/
+/** Model trong sổ: bỏ khoảng trắng, chữ thường, cắt hậu tố mức ("Gemini-4-Hydrogen-Medium " ⇒ "gemini-4-hydrogen"); trống ⇒ null. */
+export const normModel = (model) => String(model ?? '').trim().toLowerCase().replace(MODEL_EFFORT_SUFFIX, '') || null
+export const t3Key = (instanceId, model) => { const m = normModel(model); return m ? `${instanceId}|${m}` : String(instanceId) }
+
+const isEntry = (v) => Boolean(v) && typeof v === 'object' && typeof v.until === 'number' && Number.isFinite(v.until)
 
 /** Sổ thô { khoá: { until, at, why? } } — bỏ mục hỏng; mục quá hạn vẫn còn (người đọc lọc theo `now`). */
 export function readT3State(file = t3StatePath()) {
   return Object.fromEntries(Object.entries(readState(file)).filter(([k, v]) => k && isEntry(v)))
 }
 
-const splitKey = (k) => { const i = k.indexOf('|'); return i < 0 ? { instanceId: k, model: null } : { instanceId: k.slice(0, i), model: k.slice(i + 1) } }
+const splitKey = (k) => { const i = k.indexOf('|'); return i < 0 ? { instanceId: k, model: null } : { instanceId: k.slice(0, i), model: k.slice(i + 1) || null } }
 
 /** Các mục còn hiệu lực (until > now), giờ mở lại sớm nhất trước: [{ key, instanceId, model, until, at, why }]. */
 export function listT3Spent(state, now = Date.now()) {
-  return Object.entries(state ?? {}).filter(([, v]) => isEntry(v) && Number(v.until) > now)
-    .map(([key, v]) => ({ key, ...splitKey(key), until: Number(v.until), at: v.at ?? null, why: v.why ?? null }))
+  return Object.entries(state ?? {}).filter(([, v]) => isEntry(v) && v.until > now)
+    .map(([key, v]) => ({ key, ...splitKey(key), until: v.until, at: v.at ?? null, why: v.why ?? null }))
     .sort((a, b) => a.until - b.until)
 }
 
-// Model của bước khớp model ghi sổ: trùng hẳn (không phân biệt hoa thường); bước Claude ghi mẫu "claude-<dòng>" (pickLatest) ⇒ khớp id đầy đủ của dòng đó.
+// Model của bước khớp model ghi sổ: trùng sau chuẩn hoá (normModel); bước Claude ghi mẫu "claude-<dòng>" (pickLatest) ⇒ khớp id đầy đủ của dòng đó.
 const sameModel = (spentModel, model, pickLatest = false) => {
-  const a = String(spentModel).toLowerCase(), b = String(model ?? '').toLowerCase()
-  return a === b || (pickLatest && a.startsWith(`${b}-`))
+  const a = normModel(spentModel), b = normModel(model)
+  return Boolean(a && b) && (a === b || (pickLatest && a.startsWith(`${b}-`)))
+}
+// Mẫu dòng Claude (bước Claude của T3 ghi "claude-<dòng>", người điều phối lấy id mới nhất) — con-luot khớp hai chiều giữa mẫu và id đầy đủ.
+const CLAUDE_LINE = /^claude-(?:opus|sonnet|haiku)$/
+const sameModelEitherWay = (a, b) => {
+  const x = normModel(a), y = normModel(b)
+  return sameModel(x, y) || (CLAUDE_LINE.test(y ?? '') && sameModel(x, y, true)) || (CLAUDE_LINE.test(x ?? '') && sameModel(y, x, true))
 }
 
 /** Mốc mở lại của tài khoản cho một model (0 = còn lượt): lấy mốc muộn nhất giữa mục cả tài khoản và mục riêng model. */
 export function spentUntil(state, instanceId, model = null, now = Date.now(), { pickLatest = false } = {}) {
   let until = 0
   for (const [k, v] of Object.entries(state ?? {})) {
-    if (!isEntry(v) || Number(v.until) <= now) continue
+    if (!isEntry(v) || v.until <= now) continue
     const e = splitKey(k)
     if (e.instanceId !== instanceId) continue
     if (e.model !== null && (model === null || !sameModel(e.model, model, pickLatest))) continue
-    until = Math.max(until, Number(v.until))
+    until = Math.max(until, v.until)
   }
   return until
 }
 
 function pruned(state, now) {
-  return Object.fromEntries(Object.entries(state).filter(([, v]) => isEntry(v) && Number(v.until) > now))
+  return Object.fromEntries(Object.entries(state).filter(([, v]) => isEntry(v) && v.until > now))
 }
 
 /**
- * Ghi tài khoản (hoặc riêng một model) hết lượt tới mốc đọc từ `text` (dòng lỗi, "30m", ISO…; trống ⇒ 1 giờ). Dọn mục quá hạn,
- * đọc lại sổ ngay trước khi ghi, ghi nguyên tử. Trả mốc mở lại (ms). Ghi lỗi ⇒ ném lỗi (người gọi cần biết sổ chưa ghi).
+ * Ghi tài khoản (hoặc riêng một model) hết lượt tới mốc đọc từ `text` (dòng lỗi, "30m", ISO…; trống ⇒ 1 giờ). Model chuẩn hoá (normModel) và
+ * mọi khoá cũ cùng model khác cách viết bị thay, nên một model chỉ có một mục. Dọn mục quá hạn, đọc lại sổ ngay trước khi ghi, ghi nguyên tử.
+ * Trả mốc mở lại (ms). Ghi lỗi ⇒ ném lỗi (người gọi cần biết sổ chưa ghi).
  */
 export function markT3Spent(instanceId, { model = null, text = '', file = t3StatePath(), now = Date.now() } = {}) {
-  if (!instanceId || /\|/.test(instanceId)) throw new Error(`instanceId không hợp lệ: "${instanceId}"`)
+  const id = String(instanceId ?? '').trim()
+  if (!id || /\|/.test(id)) throw new Error(`instanceId không hợp lệ: "${instanceId}"`)
+  const m = normModel(model)
   const until = now + waitMs(text, now)
   const why = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
   const state = pruned(readT3State(file), now)
-  state[t3Key(instanceId, model)] = { until, at: new Date(now).toISOString(), ...(why ? { why } : {}) }
+  for (const k of Object.keys(state)) {
+    const e = splitKey(k)
+    if (e.instanceId === id && (m ? sameModel(e.model, m) : e.model === null)) delete state[k]
+  }
+  state[t3Key(id, m)] = { until, at: new Date(now).toISOString(), ...(why ? { why } : {}) }
   writeJsonAtomic(file, state)
   return until
 }
 
-/** Mở lại ngay: có model ⇒ chỉ mục "<id>|<model>"; không ⇒ mục cả tài khoản và mọi mục model của nó. Trả số mục đã xoá. */
+/**
+ * Mở lại ngay: có model ⇒ chỉ mục của model đó (chuẩn hoá; mẫu dòng Claude "claude-sonnet" ⇄ id đầy đủ "claude-sonnet-5-5" khớp hai chiều);
+ * không ⇒ mục cả tài khoản và mọi mục model của nó. Trả số mục còn hiệu lực đã xoá.
+ */
 export function clearT3Spent(instanceId, { model = null, file = t3StatePath(), now = Date.now() } = {}) {
+  const id = String(instanceId ?? '').trim()
+  const m = normModel(model)
   const state = readT3State(file)
   const gone = Object.keys(state).filter((k) => {
     const e = splitKey(k)
-    return e.instanceId === instanceId && (model ? e.model !== null && sameModel(e.model, model) : true)
+    return e.instanceId === id && (m ? e.model !== null && sameModelEitherWay(e.model, m) : true)
   })
-  const live = gone.filter((k) => Number(state[k].until) > now).length
+  const live = gone.filter((k) => state[k].until > now).length
   const next = pruned(state, now)
   for (const k of gone) delete next[k]
   if (gone.length || Object.keys(next).length !== Object.keys(state).length) writeJsonAtomic(file, next)
@@ -123,10 +148,11 @@ const NAME = { codex: 'Codex', antigravity: 'Gemini', claudeAgent: 'Claude', acp
 // Một bậc của chainSteps ⇒ { driver, model, effort, label }. Hydrogen/Neon (agy hoặc Factory) chạy bằng Antigravity của T3 [c2sg];
 // Factory còn lại (dòng khác) qua acpRegistry. Claude: T3 nhận id đầy đủ ⇒ để mẫu "claude-<dòng>", người điều phối lấy id mới nhất trong orchestrator_capabilities.
 // agyModels = { dòng: id model agy không hậu tố mức } gom từ các bậc agy của vai — để Hydrogen xin qua Factory cũng ra đúng id (không ghi cứng số phiên bản).
-const EFFORT_SUFFIX = /-(minimal|low|medium|high|xhigh|max)$/
+// `runner`/'skip' của bậc chỉ nói worker-run gọi CLI ngoài T3 thế nào (agy chưa viết code, vai runsApp như qa-tester không chạy app trong
+// bản sao chỉ đọc…); trong T3, delegate_task mở phiên đầy đủ quyền cho mọi host có driver [c2sg] ⇒ không xét runner, chỉ xét host.
+const T3_HOSTS = new Set(['codex', 'claude', 'agy', 'droid'])
 function stepTarget(step, wanted = {}, agyModels = {}) {
-  // Bậc 'skip' của worker-run chỉ là giới hạn của CLI (agy chưa viết code, Factory…); trong T3 Antigravity/Factory viết được [c2sg] ⇒ giữ.
-  if (!step || step.runner === 'skip' && step.host !== 'droid' && step.host !== 'agy') return null
+  if (!step || !T3_HOSTS.has(step.host)) return null
   const line = step.host === 'droid' && wanted.droid ? wanted.droid : step.line
   const effort = step.effort ?? null
   if (step.host === 'codex') return step.model ? { driver: 'codex', model: step.model, effort, label: `Codex ${step.model}` } : null // máy chưa có danh sách model Codex
