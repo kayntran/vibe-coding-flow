@@ -35,3 +35,4 @@ Sửa nhỏ làm thẳng, chuẩn sẵn 1 bản, chưa rõ hướng 2–3, nhậ
   Quyết định ghi sổ chốt; trước khi làm hay soát chủ đề X, tra sổ chốt (`tim_chot` / `so-chot.mjs goi-y`) để thật sự áp dụng. Ý tưởng phụ ghi docs/IDEAS.md. Không trộn việc khác. Báo cáo dài chỉ đưa bản xem mở được.
 - CLI ngoài ⇒ cli-check.mjs trước, chưa sẵn sàng thì sang AI ngoài kế còn dùng được, hết sạch mới worker native nếu được phép.
   Tôn trọng model user chỉ định. Model theo models.mjs, cập nhật qua updates.mjs. Không tự đổi nền đã chốt.
+  Trong T3, vai giao AI ngoài đi qua `t3.mjs giao <vai> --lan N` + delegate_task (Codex ⇄ Gemini), không tự thay bằng Agent Claude; hết lượt ⇒ `t3.mjs het-luot` rồi sang bước kế.

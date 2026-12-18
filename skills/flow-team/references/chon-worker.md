@@ -11,12 +11,12 @@
 | Thiết kế hệ thống, kiến trúc | `architect` | Gemini 4 Neon (agy) | GPT-6.2 Astra (Codex TK2) → Opus 5.5 (Claude) |
 | Viết kế hoạch | `planner` | Gemini 4 Neon (agy) | Opus 5.5 (người điều phối tự viết) |
 | Soát kế hoạch Critical | `plan-reviewer` | GPT-6.2 Astra (Codex TK2) | Gemini 4 Hydrogen (agy) → Opus 5.5 (Claude) |
-| Luồng màn, demo, làm và soát giao diện | `ui` | Opus 5.5 (Claude) | — |
+| Luồng màn, demo, làm và soát giao diện | `ui` | Opus 5.5 (Claude) | Gemini 4 Neon (agy) |
 | Database, bảo mật, logic mới | `coder` | GPT-6.2 Sol (Codex TK2) | Gemini 4 Hydrogen (Factory) → Sonnet 5.5 (Claude) |
 | Code có mẫu, tạo app từ mẫu, đo tải | `coder-lite` | GPT-6.2 Sol (Codex TK2) | Gemini 4 Hydrogen (Factory) → Sonnet 5.5 (Claude) |
 | Mini project độc lập, sửa vài dòng | `coder-mini` | GPT-6 Luna (Codex TK2) | Haiku 5.5 (Claude) |
 | Chạy lint, typecheck, test, build | `test-runner` | GPT-6 Luna (Codex TK2) | Haiku 5.5 (Claude) |
-| Chạy thử app như người dùng | `qa-tester` | Sonnet 5.5 (Claude) | — |
+| Chạy thử app như người dùng | `qa-tester` | Sonnet 5.5 (Claude) | Gemini 4 Hydrogen (agy) → GPT-6.2 Sol (Codex TK2) |
 | Tìm nguyên nhân, sửa lỗi đã rõ | `debugger` | GPT-6.2 Sol (Codex TK2) | Gemini 4 Hydrogen (agy) → Sonnet 5.5 (Claude) |
 | Soát code trước khi gộp | `reviewer` | Gemini 4 Hydrogen (agy) — khác họ với người viết chính (Codex) | GPT-6.2 Sol (Codex TK2) → Grok 4.7 (Grok riêng) |
 | Soát bảo mật, quét trước phát hành | `security-reviewer` | GPT-6.2 Sol (Codex TK2) | GPT-6 Sol (Factory) → Opus 5.5 (Claude) |

@@ -123,7 +123,7 @@
       "receipt": true,
       "receipt3": true,
       "audit": true,
-      "chain": ["claude:opus"]
+      "chain": ["claude:opus", "agy:neon"]
     },
     "coder": {
       "desc": "viết code logic khó, dữ liệu, bảo mật, sửa bug đã khoanh vùng",
@@ -162,7 +162,7 @@
       "receipt": true,
       "receipt3": true,
       "audit": false,
-      "chain": ["claude:sonnet"]
+      "chain": ["claude:sonnet", "agy:hydrogen", "codex:sol"]
     },
     "debugger": {
       "desc": "tìm nguyên nhân lỗi từ log, test đỏ, CI",

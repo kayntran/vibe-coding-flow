@@ -139,8 +139,8 @@ test('TOML: vai coder-mini trong registry dù chưa có agents/coder-mini.md', (
 
 test('TOML: vai không chạy trên Codex hoặc agent:false ⇒ trả null (bỏ qua), vai lạ vẫn ném lỗi', () => {
   const md = (name) => `---\nname: ${name}\ndescription: X\n---\n\nLàm việc.\n`
-  assert.ok(!registry.roles['qa-tester'].models.codex && registry.roles['plan-reviewer'].agent === false)
-  assert.equal(codexAgentToml(md('qa-tester'), registry, resolved), null, 'chain chỉ có claude')
+  assert.ok(!registry.roles['code-reviewer'].models.codex && registry.roles['plan-reviewer'].agent === false)
+  assert.equal(codexAgentToml(md('code-reviewer'), registry, resolved), null, 'chain chỉ có claude')
   assert.equal(codexAgentToml(md('plan-reviewer'), registry, resolved), null, 'agent:false')
   assert.ok(registry.roles.health.models.codex && registry.roles.health.agent === false)
   assert.equal(codexAgentToml(md('health'), registry, resolved), null, 'có model Codex nhưng agent:false')

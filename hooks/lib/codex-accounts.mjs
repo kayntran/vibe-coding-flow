@@ -8,7 +8,19 @@ import path from 'node:path'
 
 const DEFAULT_WAIT_MS = 60 * 60 * 1000
 const MAX_WAIT_MS = 40 * 24 * 60 * 60 * 1000 // gói miễn phí có thể khoá cả tháng
-const UNIT_MS = { d: 86_400_000, h: 3_600_000, m: 60_000 }
+const MIN_WAIT_MS = 60_000
+const UNIT_MS = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1_000 }
+// Một cụm "số + đơn vị": ngày, giờ, phút, giây (giây: "Resets in 30h20m57s" của Antigravity, "in 45s").
+const UNIT = String.raw`d(?:ays?)?|h(?:ours?|rs?)?|m(?:in(?:ute)?s?)?|s(?:ec(?:ond)?s?)?`
+const SPAN = String.raw`(?:\d+\s*(?:${UNIT})(?![a-z])[\s,and]*)+`
+// Mốc ISO 8601 có giờ: 2026-12-20T15:30:00Z, 2026-12-20T15:30:00+07:00 (không có múi ⇒ giờ máy).
+const ISO = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?`
+const clampWait = (ms) => Math.min(Math.max(ms, MIN_WAIT_MS), MAX_WAIT_MS)
+function spanMs(text) {
+  let ms = 0
+  for (const [, n, u] of text.matchAll(/(\d+)\s*([dhms])/gi)) ms += Number(n) * UNIT_MS[u.toLowerCase()]
+  return ms
+}
 
 export const statePath = (home = os.homedir()) => path.join(home, '.claude', 'cache', 'codex-het-luot.json')
 
@@ -35,21 +47,27 @@ export function listHomes({ env = process.env, home = os.homedir(), exists = fs.
 }
 
 /**
- * Thời gian chờ tới lúc mở lại: "try again in 2 days 3 hours" / "in 45 minutes" / "in 1h 20m", hoặc ngày cụ thể
- * "try again at Dec 5th, 2026 1:53 PM" (giờ máy) [KIỂM 2026-11-08, Codex gói miễn phí]. Không đọc được ⇒ 1 giờ.
+ * Thời gian chờ tới lúc mở lại: "try again in 2 days 3 hours" / "in 45 minutes" / "in 1h 20m" / "Resets in 30h20m57s", ngày cụ thể
+ * "try again at Dec 5th, 2026 1:53 PM" (giờ máy) [KIỂM 2026-11-08, Codex gói miễn phí], mốc ISO 8601 (một mình hoặc sau at/until/resets),
+ * hoặc chỉ một khoảng thời gian ("30m", "2h15m", "1d 2h" — user/script truyền `--den`). Tối thiểu 1 phút, tối đa 40 ngày. Không đọc được ⇒ 1 giờ.
  */
 export function waitMs(text, now = Date.now()) {
   const s = String(text ?? '')
   const at = /(?:try again|resets?|available again)\s+(?:at|on)\s+([A-Z][a-z]{2,8}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}(?:,?\s+(?:at\s+)?\d{1,2}:\d{2}\s*(?:[AP]M)?(?:\s*(?:UTC|GMT|[+-]\d{2}:?\d{2}))?)?)/i.exec(s)
   if (at) {
     const t = Date.parse(at[1].replace(/(\d)(?:st|nd|rd|th)/i, '$1').replace(/,?\s+at\s+/i, ' ').replace(/\.(?=\s)/, ''))
-    if (Number.isFinite(t) && t > now) return Math.min(Math.max(t - now, 60_000), MAX_WAIT_MS)
+    if (Number.isFinite(t) && t > now) return clampWait(t - now)
   }
-  const m = /(?:try again|resets?|available again)[^.\n]*?\bin\s+((?:\d+\s*(?:d(?:ays?)?|h(?:ours?|rs?)?|m(?:in(?:ute)?s?)?)[\s,and]*)+)/i.exec(s)
+  // ISO chỉ nhận khi đứng một mình hoặc ngay sau chữ báo giờ mở lại: mốc giờ đầu dòng nhật ký không được hiểu là giờ mở lại.
+  const iso = new RegExp(`^\\s*(${ISO})\\s*$|\\b(?:try again|resets?|available again|until|at|after)\\s+(?:at\\s+|on\\s+|until\\s+)?(${ISO})`, 'i').exec(s)
+  if (iso) {
+    const t = Date.parse(iso[1] ?? iso[2])
+    if (Number.isFinite(t) && t > now) return clampWait(t - now)
+  }
+  const m = new RegExp(`(?:try again|resets?|available again)[^.\\n]*?\\bin\\s+(${SPAN})`, 'i').exec(s)
+    ?? new RegExp(`^\\s*(?:in\\s+)?(${SPAN})\\s*\\.?\\s*$`, 'i').exec(s) // chỉ một khoảng thời gian: "30m", "2h15m", "1d 2h"
   if (!m) return DEFAULT_WAIT_MS
-  let ms = 0
-  for (const [, n, u] of m[1].matchAll(/(\d+)\s*([dhm])/gi)) ms += Number(n) * UNIT_MS[u.toLowerCase()]
-  return Math.min(Math.max(ms, 60_000), MAX_WAIT_MS)
+  return clampWait(spanMs(m[1]))
 }
 
 export function readState(file = statePath()) {
@@ -63,6 +81,19 @@ export function readState(file = statePath()) {
 /** Khoá sổ cho một thư mục tài khoản: đường dẫn tuyệt đối; Windows không phân biệt hoa thường ⇒ hạ chữ thường. Mọi nơi đọc/ghi sổ dùng hàm này. */
 export const homeKey = (p, platform = process.platform) => (platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p))
 
+/** Ghi JSON nguyên tử: file tạm cạnh đích rồi rename (người đọc không bao giờ thấy file viết dở). Lỗi ⇒ dọn file tạm, ném lỗi. */
+export function writeJsonAtomic(file, data) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
+  try {
+    fs.writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`)
+    fs.renameSync(tmp, file)
+  } catch (e) {
+    try { fs.rmSync(tmp, { force: true }) } catch {}
+    throw e
+  }
+}
+
 function updateState(file, dir, entry) {
   try {
     const state = readState(file)
@@ -71,10 +102,7 @@ function updateState(file, dir, entry) {
     if (!entry && !same.length) return
     for (const x of same) delete state[x]
     if (entry) state[k] = entry
-    fs.mkdirSync(path.dirname(file), { recursive: true })
-    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
-    fs.writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`)
-    fs.renameSync(tmp, file)
+    writeJsonAtomic(file, state)
   } catch {} // không ghi được ⇒ lần sau thử lại từ đầu, không hỏng lượt gọi
 }
 

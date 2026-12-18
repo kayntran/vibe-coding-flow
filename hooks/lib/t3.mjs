@@ -4,9 +4,12 @@
 // Tài khoản AI của T3 đọc từ ~/.t3/userdata/settings.json (providerInstances: id, driver, enabled; không có khoá trong đó).
 // Chia làn song song [c2sg]: làn lẻ giao bên chính của vai, làn chẵn giao bên còn lại (Codex ⇄ Gemini 4 Hydrogen); Gemini xoay vòng các tài khoản
 // Antigravity theo số làn. Bên hỏng/hết lượt ⇒ bước kế trong danh sách; Claude luôn cuối.
+// Sổ hết lượt riêng của T3 (~/.claude/cache/t3-het-luot.json) [jp99]: khoá "<instanceId>" (hết cả tài khoản) hoặc "<instanceId>|<model>"
+// (hết riêng model đó); mục tự hết hiệu lực khi tới `until`. laneTargets bỏ tài khoản đang hết lượt khỏi vòng xoay làn.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { readState, waitMs, writeJsonAtomic } from './codex-accounts.mjs'
 
 const CHILD = 'thread:delegated-task:'
 
@@ -23,8 +26,12 @@ export function t3Session(env = process.env) {
   return { inT3, child: inT3 && threadId.startsWith(CHILD), threadId }
 }
 
-/** Tài khoản AI đang bật trong T3: [{ id, driver, name }]. Không đọc được ⇒ []. */
-export function t3Providers({ home = os.homedir(), read = (f) => fs.readFileSync(f, 'utf8') } = {}) {
+/**
+ * Tài khoản AI đang bật trong T3: [{ id, driver, name }]. Không đọc được ⇒ [].
+ * withFallback: giữ cả tài khoản dự phòng (có tài khoản chính cùng loại) kèm `fallback: true` — laneTargets chỉ mở nó khi mọi tài khoản
+ * chính cùng loại đang hết lượt, không xoay làn vào nó khi tài khoản chính còn sống.
+ */
+export function t3Providers({ home = os.homedir(), read = (f) => fs.readFileSync(f, 'utf8'), withFallback = false } = {}) {
   let s
   try { s = JSON.parse(read(path.join(home, '.t3', 'userdata', 'settings.json'))) } catch { return [] }
   const p = s?.providerInstances
@@ -33,8 +40,81 @@ export function t3Providers({ home = os.homedir(), read = (f) => fs.readFileSync
   // Tài khoản dự phòng của T3 (Settings → Threads → Fallback model) chỉ dùng khi tài khoản chính hết lượt ⇒ không xoay làn vào nó,
   // trừ khi nó là tài khoản duy nhất cùng loại (Antonyy bị đốt song song 12/12 vì xoay làn).
   const fb = on.find((x) => x.id === s?.fallbackModelSelection?.instanceId)
-  const keep = fb && on.some((x) => x !== fb && x.driver === fb.driver) ? on.filter((x) => x !== fb) : on
-  return keep.map((x) => ({ id: x.id, driver: String(x.driver ?? ''), name: String(x.displayName ?? x.id) }))
+  const reserve = fb && on.some((x) => x !== fb && x.driver === fb.driver) ? fb : null
+  const keep = reserve && !withFallback ? on.filter((x) => x !== reserve) : on
+  return keep.map((x) => ({ id: x.id, driver: String(x.driver ?? ''), name: String(x.displayName ?? x.id), ...(x === reserve ? { fallback: true } : {}) }))
+}
+
+// ---------- Sổ hết lượt của T3 ----------
+
+export const t3StatePath = (home = os.homedir()) => path.join(home, '.claude', 'cache', 't3-het-luot.json')
+export const t3Key = (instanceId, model) => (model ? `${instanceId}|${model}` : String(instanceId))
+
+const isEntry = (v) => v && typeof v === 'object' && Number.isFinite(Number(v.until))
+
+/** Sổ thô { khoá: { until, at, why? } } — bỏ mục hỏng; mục quá hạn vẫn còn (người đọc lọc theo `now`). */
+export function readT3State(file = t3StatePath()) {
+  return Object.fromEntries(Object.entries(readState(file)).filter(([k, v]) => k && isEntry(v)))
+}
+
+const splitKey = (k) => { const i = k.indexOf('|'); return i < 0 ? { instanceId: k, model: null } : { instanceId: k.slice(0, i), model: k.slice(i + 1) } }
+
+/** Các mục còn hiệu lực (until > now), giờ mở lại sớm nhất trước: [{ key, instanceId, model, until, at, why }]. */
+export function listT3Spent(state, now = Date.now()) {
+  return Object.entries(state ?? {}).filter(([, v]) => isEntry(v) && Number(v.until) > now)
+    .map(([key, v]) => ({ key, ...splitKey(key), until: Number(v.until), at: v.at ?? null, why: v.why ?? null }))
+    .sort((a, b) => a.until - b.until)
+}
+
+// Model của bước khớp model ghi sổ: trùng hẳn (không phân biệt hoa thường); bước Claude ghi mẫu "claude-<dòng>" (pickLatest) ⇒ khớp id đầy đủ của dòng đó.
+const sameModel = (spentModel, model, pickLatest = false) => {
+  const a = String(spentModel).toLowerCase(), b = String(model ?? '').toLowerCase()
+  return a === b || (pickLatest && a.startsWith(`${b}-`))
+}
+
+/** Mốc mở lại của tài khoản cho một model (0 = còn lượt): lấy mốc muộn nhất giữa mục cả tài khoản và mục riêng model. */
+export function spentUntil(state, instanceId, model = null, now = Date.now(), { pickLatest = false } = {}) {
+  let until = 0
+  for (const [k, v] of Object.entries(state ?? {})) {
+    if (!isEntry(v) || Number(v.until) <= now) continue
+    const e = splitKey(k)
+    if (e.instanceId !== instanceId) continue
+    if (e.model !== null && (model === null || !sameModel(e.model, model, pickLatest))) continue
+    until = Math.max(until, Number(v.until))
+  }
+  return until
+}
+
+function pruned(state, now) {
+  return Object.fromEntries(Object.entries(state).filter(([, v]) => isEntry(v) && Number(v.until) > now))
+}
+
+/**
+ * Ghi tài khoản (hoặc riêng một model) hết lượt tới mốc đọc từ `text` (dòng lỗi, "30m", ISO…; trống ⇒ 1 giờ). Dọn mục quá hạn,
+ * đọc lại sổ ngay trước khi ghi, ghi nguyên tử. Trả mốc mở lại (ms). Ghi lỗi ⇒ ném lỗi (người gọi cần biết sổ chưa ghi).
+ */
+export function markT3Spent(instanceId, { model = null, text = '', file = t3StatePath(), now = Date.now() } = {}) {
+  if (!instanceId || /\|/.test(instanceId)) throw new Error(`instanceId không hợp lệ: "${instanceId}"`)
+  const until = now + waitMs(text, now)
+  const why = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
+  const state = pruned(readT3State(file), now)
+  state[t3Key(instanceId, model)] = { until, at: new Date(now).toISOString(), ...(why ? { why } : {}) }
+  writeJsonAtomic(file, state)
+  return until
+}
+
+/** Mở lại ngay: có model ⇒ chỉ mục "<id>|<model>"; không ⇒ mục cả tài khoản và mọi mục model của nó. Trả số mục đã xoá. */
+export function clearT3Spent(instanceId, { model = null, file = t3StatePath(), now = Date.now() } = {}) {
+  const state = readT3State(file)
+  const gone = Object.keys(state).filter((k) => {
+    const e = splitKey(k)
+    return e.instanceId === instanceId && (model ? e.model !== null && sameModel(e.model, model) : true)
+  })
+  const live = gone.filter((k) => Number(state[k].until) > now).length
+  const next = pruned(state, now)
+  for (const k of gone) delete next[k]
+  if (gone.length || Object.keys(next).length !== Object.keys(state).length) writeJsonAtomic(file, next)
+  return live
 }
 
 const EFFORT_KEY = { codex: 'reasoningEffort', antigravity: 'thought_level', claudeAgent: 'effort', acpRegistry: 'reasoning_effort' }
@@ -63,9 +143,14 @@ const family = (t) => (t.driver === 'antigravity' ? 'gemini' : t.driver)
 
 /**
  * Danh sách bước giao cho một làn: [{ label, target: { providerInstanceId, model, options } }]. lane bắt đầu từ 1.
- * wanted = dòng bảng xin theo app ({ droid: 'hydrogen' }). Bỏ bậc trùng (cùng driver+model, giữ mức đầu), bỏ bậc không có tài khoản T3 bật. Làn chẵn đưa bên khác họ với bên chính lên đầu.
+ * wanted = dòng bảng xin theo app ({ droid: 'hydrogen' }). Bỏ bậc trùng (cùng driver+model, giữ mức đầu: bậc leo cùng model hết lượt
+ * cùng lúc nên không thêm bước), bỏ bậc không có tài khoản T3 bật. Làn chẵn đưa bên khác họ với bên chính lên đầu.
+ * opts = { spent, now }: spent là sổ hết lượt (readT3State) — không truyền ⇒ không đọc đĩa, mọi tài khoản coi như còn lượt.
+ * Mỗi bước xoay làn chỉ trong tài khoản còn lượt (dự phòng `fallback` chỉ khi tài khoản chính cùng loại hết sạch); bước mà mọi tài khoản
+ * đang hết lượt bị đẩy xuống sau mọi bước còn chạy được, giờ mở lại sớm nhất trước, kèm `spentUntil` (ISO).
  */
-export function laneTargets(steps, providers, lane = 1, wanted = {}) {
+export function laneTargets(steps, providers, lane = 1, wanted = {}, opts = {}) {
+  const { spent = null, now = Date.now() } = opts ?? {}
   const seen = new Set()
   const raw = []
   const agyModels = Object.fromEntries(steps.filter((s) => s.host === 'agy' && s.model).map((s) => [s.line, s.model.replace(EFFORT_SUFFIX, '')]))
@@ -87,17 +172,29 @@ export function laneTargets(steps, providers, lane = 1, wanted = {}) {
     if (i > 0) order = [ext[i], ...ext.filter((_, j) => j !== i)]
   }
   const out = []
+  const cooling = []
   for (const t of [...order, ...tail]) {
     const pool = providers.filter((p) => p.driver === t.driver && (t.driver !== 'acpRegistry' || /factory|droid/i.test(p.id)))
     if (!pool.length) continue
-    const p = pool[(Math.max(1, lane) - 1) % pool.length] // xoay tài khoản theo làn (3 tài khoản Antigravity…)
+    const until = new Map(pool.map((p) => [p, spent ? spentUntil(spent, p.id, t.model, now, { pickLatest: t.pickLatest }) : 0]))
+    const livePool = pool.filter((p) => !until.get(p))
+    const main = livePool.filter((p) => !p.fallback)
+    const use = main.length ? main : livePool // dự phòng chỉ mở khi tài khoản chính cùng loại đều hết lượt
     const options = t.effort && EFFORT_KEY[t.driver] ? { [EFFORT_KEY[t.driver]]: t.effort } : {}
-    out.push({
-      label: `${t.label} (${NAME[t.driver]} ${p.name})`,
+    const step = (p, extra) => ({
+      label: `${t.label} (${NAME[t.driver]} ${p.name}${p.fallback ? ', dự phòng' : ''})`,
       target: { providerInstanceId: p.id, model: t.model, options },
       ...(t.pickLatest ? { note: `lấy id mới nhất của dòng ${t.model} trong orchestrator_capabilities` } : {}),
-      ...(pool.length > 1 ? { others: pool.filter((x) => x.id !== p.id).map((x) => x.id) } : {}),
+      ...(p.fallback ? { fallback: true } : {}),
+      ...extra,
     })
+    if (use.length) {
+      const p = use[(Math.max(1, lane) - 1) % use.length] // xoay tài khoản theo làn (3 tài khoản Antigravity…), chỉ trong tài khoản còn lượt
+      out.push(step(p, use.length > 1 ? { others: use.filter((x) => x.id !== p.id).map((x) => x.id) } : {}))
+    } else {
+      const p = [...pool].sort((a, b) => until.get(a) - until.get(b))[0] // mọi tài khoản hết lượt ⇒ tài khoản mở lại sớm nhất
+      cooling.push({ at: until.get(p), step: step(p, { spentUntil: new Date(until.get(p)).toISOString() }) })
+    }
   }
-  return out
+  return [...out, ...cooling.sort((a, b) => a.at - b.at).map((c) => c.step)]
 }

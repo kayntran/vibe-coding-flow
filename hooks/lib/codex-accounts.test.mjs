@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { homeKey, label, listHomes, markSpent, order, quotaText, readState, runWithAccounts, waitMs } from './codex-accounts.mjs'
+import { homeKey, label, listHomes, markSpent, order, quotaText, readState, runWithAccounts, waitMs, writeJsonAtomic } from './codex-accounts.mjs'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'codex-acc-'))
 function world(n = 2) {
@@ -126,4 +126,50 @@ test('không có tài khoản nào ⇒ chạy một lần với env sẵn có', 
   const r = await runWithAccounts(async (env) => ({ ...OK, seen: env.CODEX_HOME }), { env: { X: '1' }, home, file: path.join(home, 's.json') })
   assert.equal(r.home, null)
   assert.equal(r.seen, undefined)
+})
+
+test('waitMs [jp99]: đơn vị giây (Antigravity "Resets in 30h20m57s", "in 45s" vẫn tối thiểu 1 phút)', () => {
+  assert.equal(waitMs('You have reached the quota for this model. Resets in 30h20m57s.'), (30 * 3600 + 20 * 60 + 57) * 1000)
+  assert.equal(waitMs('try again in 45s'), 60_000, 'dưới 1 phút ⇒ 1 phút')
+  assert.equal(waitMs('Try again in 1 minute 30 seconds'), 90_000)
+  assert.equal(waitMs('resets in 2 hrs 10 secs'), 2 * 3600_000 + 10_000)
+  assert.equal(waitMs('Usage limit. Try again in 2 days.'), 2 * 86_400_000, 'ca cũ giữ nguyên')
+})
+
+test('waitMs [jp99]: mốc ISO 8601 một mình hoặc sau at/until/resets; mốc đã qua hay mốc giờ nhật ký không tính', () => {
+  const now = Date.UTC(2026, 11, 18, 0, 0)
+  assert.equal(waitMs('2026-12-20T15:30:00Z', now), Date.UTC(2026, 11, 20, 15, 30) - now)
+  assert.equal(waitMs('2026-12-20T15:30:00+07:00', now), Date.UTC(2026, 11, 20, 8, 30) - now)
+  assert.equal(waitMs('Quota reached, resets at 2026-12-20T15:30:00Z.', now), Date.UTC(2026, 11, 20, 15, 30) - now)
+  assert.equal(waitMs('limit hit until 2026-12-19T00:00:00Z', now), 86_400_000)
+  assert.equal(waitMs('2026-12-20T15:30:00', now), new Date(2026, 11, 20, 15, 30).getTime() - now, 'không có múi ⇒ giờ máy')
+  assert.equal(waitMs('2026-12-01T00:00:00Z', now), 3600_000, 'mốc đã qua ⇒ 1 giờ')
+  assert.equal(waitMs('2026-12-18T00:00:30Z', now), 60_000, 'sát giờ ⇒ tối thiểu 1 phút')
+  assert.equal(waitMs('2026-12-17T23:59:00Z ERROR: usage limit. Try again in 2 hours.', now), 2 * 3600_000, 'mốc giờ đầu dòng nhật ký không phải giờ mở lại')
+  assert.equal(waitMs('2027-12-20T15:30:00Z', now), 40 * 86_400_000, 'tối đa 40 ngày')
+})
+
+test('waitMs [jp99]: chỉ một khoảng thời gian (--den của user/script): "30m", "2h15m", "30h20m57s", "1d 2h"', () => {
+  assert.equal(waitMs('30m'), 30 * 60_000)
+  assert.equal(waitMs('2h15m'), (2 * 60 + 15) * 60_000)
+  assert.equal(waitMs('30h20m57s'), (30 * 3600 + 20 * 60 + 57) * 1000)
+  assert.equal(waitMs('1d 2h'), 26 * 3600_000)
+  assert.equal(waitMs(' in 45 minutes '), 45 * 60_000)
+  assert.equal(waitMs('0m'), 60_000)
+  assert.equal(waitMs('90d'), 40 * 86_400_000)
+  assert.equal(waitMs('ERROR: 5 sessions open'), 3600_000, 'số kèm chữ trong câu lỗi không phải khoảng thời gian')
+  assert.equal(waitMs('try again in 2 months'), 3600_000, '"months" không phải phút')
+})
+
+test('writeJsonAtomic: ghi qua file tạm rồi rename, không để sót file tạm; lỗi ⇒ ném và dọn file tạm', () => {
+  const d = tmp()
+  const f = path.join(d, 'sub', 's.json')
+  writeJsonAtomic(f, { a: 1 })
+  writeJsonAtomic(f, { b: 2 })
+  assert.deepEqual(readState(f), { b: 2 })
+  assert.deepEqual(fs.readdirSync(path.dirname(f)), ['s.json'])
+  const dirAsFile = path.join(d, 'la-thu-muc')
+  fs.mkdirSync(dirAsFile)
+  assert.throws(() => writeJsonAtomic(dirAsFile, { x: 1 }))
+  assert.deepEqual(fs.readdirSync(d).sort(), ['la-thu-muc', 'sub'])
 })

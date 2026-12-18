@@ -19,7 +19,7 @@ description: Dựng bản giao diện hoàn thiện như app thật để chọn
 
 ## Cách dựng
 
-- **Worker chỉ khi hữu ích:** chỉ giao làn nền cho worker trước khi dựng nhiều bản khi tách việc thật sự lợi [2t4a].
+- **Bắn phần nền trước** [2t4a] [jp99]: trước khi dựng hoặc mở hộp hỏi chọn 2–3 bản, giao ngầm song song (`flow-team`; trong T3 là `delegate_task`) MỌI task không gắn `(chờ demo)` trong plan — DB, API, scraper, logic, test nền — rồi mới dựng/hỏi. 2–3 bản tách file (mỗi bản một thư mục/component riêng) cũng dựng song song.
 - Làm ngay trong app của dự án (chỉ tách worktree khi cần cô lập), dùng stack và thành phần thật. Không HTML rời, không dịch vụ tạo giao diện ngoài. Chưa có app ⇒ `flow-new-app`.
 - **Bản demo đầu phải hoàn thiện chuẩn chỉnh như app thật:** đúng design token và component/design system thật của app (bắt buộc tái dùng `Select`, `Titlebar`, `WindowControls`), dữ liệu sát thực tế, thao tác chính chạy được, đủ trạng thái chính. **Cấm khung thô / wireframe / hộp xám; bỏ bước duyệt khung.**
 - **Tối giản sản phẩm:** giữ **một luồng chính**; tự bỏ ý tưởng AI thêm; loại bỏ thao tác và lựa chọn thừa; ẩn phần nâng cao (nếu thật sự cần); **không gom tính năng tham khảo** từ app khác.

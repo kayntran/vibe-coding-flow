@@ -206,9 +206,9 @@ test('roles.json: bảng chia việc [41pq], hạng mạnh của Factory, adviso
   const { roles: R, hosts } = loadRoles()
   const CHAIN = {
     researcher: 'codex:sol agy:hydrogen claude:sonnet', recon: 'agy:hydrogen codex:sol claude:sonnet', architect: 'agy:neon codex:astra claude:opus',
-    planner: 'agy:neon claude:opus', 'plan-reviewer': 'codex:astra agy:hydrogen claude:opus', ui: 'claude:opus', coder: 'codex:sol droid:hydrogen claude:sonnet',
+    planner: 'agy:neon claude:opus', 'plan-reviewer': 'codex:astra agy:hydrogen claude:opus', ui: 'claude:opus agy:neon', coder: 'codex:sol droid:hydrogen claude:sonnet',
     'coder-lite': 'codex:sol droid:hydrogen claude:sonnet', 'coder-mini': 'codex:luna claude:haiku', 'test-runner': 'codex:luna claude:haiku',
-    'qa-tester': 'claude:sonnet', debugger: 'codex:sol agy:hydrogen claude:sonnet', reviewer: 'agy:hydrogen codex:sol grok:grok',
+    'qa-tester': 'claude:sonnet agy:hydrogen codex:sol', debugger: 'codex:sol agy:hydrogen claude:sonnet', reviewer: 'agy:hydrogen codex:sol grok:grok',
     'security-reviewer': 'codex:sol droid:sol claude:opus', 'sensitive-reviewer': 'agy:hydrogen agy:neon', 'code-reviewer': 'claude:opus',
     health: 'codex:sol agy:hydrogen', explore: 'claude:haiku agy:hydrogen',
   }
@@ -229,7 +229,9 @@ test('roles.json: bảng chia việc [41pq], hạng mạnh của Factory, adviso
   assert.deepEqual(R.reviewer.models.grok, { line: 'grok', tier: 'manh' }, 'grok không thuộc nhóm nào ⇒ không có mức')
   assert.deepEqual(R['sensitive-reviewer'].models.agy, { line: 'hydrogen', tier: 'manh', effort: 'medium', escalate: { line: 'hydrogen', effort: 'xhigh' } })
   assert.equal(R.coder.models.droid.tier, 'manh'); assert.equal(R['coder-mini'].models.codex.tier, 'nhanh')
-  assert.equal(R['qa-tester'].models.codex, undefined, 'chain không có codex ⇒ không chạy trên Codex')
+  assert.equal(R['code-reviewer'].models.codex, undefined, 'chain không có codex ⇒ không chạy trên Codex')
+  assert.equal(eff('qa-tester', 'codex'), 'medium→xhigh', '[jp99] qa-tester dự phòng Gemini Hydrogen rồi Codex Sol')
+  assert.equal(eff('ui', 'agy'), 'low→high', '[jp99] ui dự phòng Gemini Neon (nhóm A)')
 })
 
 // ---------- thang leo chainSteps + CLI chain ----------
@@ -255,7 +257,8 @@ test('chainSteps/coder và coder-lite: Codex sol ở bậc 0–1, Factory hydrog
 })
 
 test('chainSteps: vai chain 1 phần tử có 2 bậc, 2 phần tử có 3 bậc; mức theo nhóm: opus low→high, luna high→xhigh; dòng ngoài nhóm (grok) không có mức và không có bậc leo', () => {
-  assert.deepEqual(chainSteps('qa-tester', chainCtx()).map(sig), ['0|claude|sonnet:medium|sonnet|claude', '1|claude|sonnet:xhigh|sonnet|claude'])
+  assert.deepEqual(chainSteps('code-reviewer', chainCtx()).map(sig), ['0|claude|opus:low|opus|claude', '1|claude|opus:high|opus|claude'])
+  assert.deepEqual(chainSteps('qa-tester', chainCtx()).map(sig), ['0|claude|sonnet:medium|sonnet|claude', '1|claude|sonnet:xhigh|sonnet|claude', '2|agy|hydrogen:medium|gemini-4-hydrogen-medium|agy', '3|codex|sol:medium|gpt-6.1-sol|codex'])
   assert.deepEqual(chainSteps('coder-mini', chainCtx()).map(sig), ['0|codex|luna:high|gpt-6-luna|codex', '1|codex|luna:xhigh|gpt-6-luna|codex', '2|claude|haiku:high|haiku|claude'])
   assert.deepEqual(chainSteps('plan-reviewer', chainCtx()).map(sig).slice(0, 2), ['0|codex|astra:low|gpt-6-astra|codex', '1|codex|astra:high|gpt-6-astra|codex'])
   const rv = chainSteps('reviewer', chainCtx())
@@ -288,8 +291,9 @@ test('chainSteps/claudeAgent: tên vai nếu có agents/<vai>.md, null nếu ng�
   assert.ok(!chainSteps('reviewer', chainCtx()).some((x) => 'claudeAgent' in x), 'reviewer không có bậc Claude')
   for (const role of ['coder', 'coder-lite', 'qa-tester', 'code-reviewer', 'debugger']) assert.ok(chainSteps(role, chainCtx()).filter((x) => x.host === 'claude').every((x) => x.claudeAgent === role), role)
   const dir = tmp(); fs.writeFileSync(path.join(dir, 'ui.md'), '---\nname: ui\n---\n')
-  assert.deepEqual(chainSteps('ui', chainCtx({ agentsDir: dir })).map((x) => [x.bac, x.claudeAgent, x.effort]), [[0, 'ui', 'low'], [1, 'ui', 'high']])
-  assert.deepEqual(chainSteps('ui', chainCtx({ agentsDir: tmp() })).map((x) => x.claudeAgent), [null, null])
+  const claudeOf = (s) => s.filter((x) => x.host === 'claude')
+  assert.deepEqual(claudeOf(chainSteps('ui', chainCtx({ agentsDir: dir }))).map((x) => [x.bac, x.claudeAgent, x.effort]), [[0, 'ui', 'low'], [1, 'ui', 'high']])
+  assert.deepEqual(claudeOf(chainSteps('ui', chainCtx({ agentsDir: tmp() }))).map((x) => x.claudeAgent), [null, null])
 })
 
 test('chainSteps/ghi đè của user (flow.local.json) chỉ áp cho bậc 0 và 1 (bậc 1 = dòng user chọn ở mức max của nhóm dòng đó); bậc dự phòng vẫn đúng chain', () => {

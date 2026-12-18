@@ -13,7 +13,7 @@ bằng `t3.mjs giao`, không dùng `worker-run` [445w].
 
 ## Chọn worker
 
-**Worker chỉ gọi khi hữu ích:** Fast và việc Standard gọn tự làm tuần tự nhanh hơn gọi worker. Chỉ tách worker/song song khi có nhiều phần độc lập rõ rệt, cần model khác hãng để soát Critical, hoặc chạy nền trong lúc captain làm việc không phụ thuộc.
+**Worker chỉ gọi khi hữu ích:** một mảnh nhỏ (Fast, Standard gọn) tự làm nhanh hơn gọi worker. Tách worker/song song khi có ≥ 2 mảnh độc lập đáng kể, cần model khác hãng để soát Critical, hoặc chạy nền trong lúc captain làm việc không phụ thuộc.
 Vai nào, giao khi nào, không giao gì, model nào ⇒ `references/chon-worker.md`.
 
 - **Trước mọi lần gọi CLI ngoài** (codex, agy, cursor-agent, grok, devin): `node ~/.claude/hooks/cli-check.mjs <tên>`.
@@ -26,17 +26,20 @@ sót dòng — đo 2026-09-28) · phỏng vấn · việc Fast/Standard gọn ho
 
 ## Chạy song song
 
-Chia nhiều làn (chỉ khi hữu ích) ⇒ đọc `references/chay-song-song.md` trước khi giao. Cốt lõi:
-- Bảng `## Làn` trong PLAN.md phải qua `node ~/.claude/hooks/lane-check.mjs plan <PLAN.md>` (exit 0); giao theo wave nó in ra.
-- Mặc định `isolation: "shared"` cho vai chỉ đọc và các làn viết có `scope=` tách bạch hoàn toàn (không giao nhau, không tranh build/dev-server/DB/port; người điều phối commit chung). **Cấm tạo worktree riêng cho từng làn nhỏ** (`-a`, `-b`, `-c`…); chỉ dùng `isolation: "worktree"` (đặt trong `.claude/worktrees/`) khi sửa chồng file/đụng build-DB hoặc cần nhánh riêng, **tối đa 2–3 worktree/repo** và gỡ ngay sau từng wave bằng `don.mjs`. Brief ghi `lane=` và `scope=`.
+Chia nhiều làn ⇒ đọc `references/chay-song-song.md` trước khi giao. Cốt lõi:
+- Song song khi có ≥ 2 mảnh độc lập, `scope=` tách file, mỗi mảnh đáng kể (≥ ~2–3 phút); tuần tự khi chỉ 1 mảnh nhỏ hoặc sửa chồng file.
+- Bảng `## Làn` trong PLAN.md phải qua `node ~/.claude/hooks/lane-check.mjs plan <PLAN.md>` (exit 0). Giao theo **hàng sẵn sàng**: làn
+  nào mọi `depends_on` đã nhận xong là thả ngay, không chờ cả wave hay làn chậm không liên quan.
+- Mặc định `isolation: "shared"` cho vai chỉ đọc và các làn viết có `scope=` tách bạch hoàn toàn (không giao nhau, không tranh build/dev-server/DB/port; người điều phối commit chung). **Cấm tạo worktree riêng cho từng làn nhỏ** (`-a`, `-b`, `-c`…); chỉ dùng `isolation: "worktree"` (đặt trong `.claude/worktrees/`) khi sửa chồng file/đụng build-DB hoặc cần nhánh riêng, **tối đa 2–3 worktree/repo** và gỡ ngay khi tích hợp xong làn đó bằng `don.mjs`. Brief ghi `lane=` và `scope=`.
 - Cô lập dữ liệu mỗi làn: database thử riêng, dữ liệu thử riêng, khoá test riêng, ghi rõ trong brief; cấm chép `.env` của thư mục
   chính, cấm nối database thật. Làn dùng `worktree` cũng chỉ cô lập file: không chạy migration đồng thời lên cùng DB local.
 - Làn cần chạy app/dev server/`qa-tester` ⇒ tách worktree và cấp port bằng `wt-env.mjs alloc` (chỉ cấp port; port là cổng forward khi chạy máy ảo), không bao giờ dùng port mặc định của dự án.
-- Giao xong không ngó chừng (không sleep/poll/đọc log) — hệ thống tự báo khi xong.
-- **Không ai ngồi chờ** [2t4a]: nếu thật sự có việc độc lập cần giao worker và captain sắp làm việc khác hoặc mở hộp hỏi gộp, giao worker chạy ngầm TRƯỚC.
+- Giao xong không ngó chừng (không sleep/poll/đọc log) — hệ thống tự báo khi xong. Chống treo 3 tầng ⇒ `references/chong-treo.md`.
+- **Không đứng chờ user rỗng** [2t4a] [jp99]: trước khi mở `AskUserQuestion` (chọn demo, hỏi nghiệp vụ) hay chờ test/build dài, giao
+  ngầm (`delegate_task` trong T3, worker nền ngoài T3) MỌI việc độc lập đã rõ, rồi mới hỏi/chờ.
 - Làn trả về: `lane-check.mjs audit` trước khi nhận; có file ngoài scope (`OUTSIDE`) ⇒ không gộp.
-- KHÔNG song song khi: mức Fast, Standard gọn hoặc tổng việc < ~30 phút · `lane-check plan` vẫn báo OVERLAP/HOT sau một lần chỉnh bảng · việc nguyên khối
-  · chuỗi wave > 3 mà mỗi wave chỉ 1 làn · cần soát diff >4 làn một lúc (giữ ≤4).
+- KHÔNG song song khi: chỉ 1 mảnh nhỏ hoặc sửa chồng file · `lane-check plan` vẫn báo OVERLAP/HOT sau một lần chỉnh bảng · việc nguyên khối
+  · chuỗi phụ thuộc dài mà mỗi bậc chỉ 1 làn · cần soát diff >4 làn một lúc (giữ ≤4 làn đang chạy).
 
 Mỗi lần worker báo xong là một lần phiên chính đọc lại cả ngữ cảnh ⇒ ≥3 việc độc lập chỉ cần kết quả cuối thì xem
 `references/gom-bao-xong.md`. Một worker xong gửi HAI tín hiệu: xử lý ở tín hiệu đầu, tín hiệu sau không có gì mới ⇒
@@ -67,4 +70,5 @@ tổng kết theo số đếm, đề xuất nâng/hạ/bỏ worker.
 - `references/chon-worker.md` — đọc khi chọn worker/model (bảng vai, thang suy nghĩ, cách chạy và ghi chi phí)
 - `references/chay-song-song.md` — đọc khi chia nhiều làn song song, cấp port/dữ liệu cho làn, nhận làn trả về, hoặc cân nhắc có nên song song
 - `references/gom-bao-xong.md` — đọc khi có ≥3 việc độc lập chỉ cần kết quả cuối, hoặc nhiều lệnh nền liên quan nhau
+- `references/chong-treo.md` — đọc khi chạy lệnh nền/test dài, giao worker cần chống kẹt, đặt timer hay thức dậy sau khởi động lại
 - `assets/brief-receipt.md` — đọc khi viết brief hoặc cần dạng receipt chuẩn
