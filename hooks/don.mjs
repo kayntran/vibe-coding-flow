@@ -383,6 +383,32 @@ function isSafeIgnoredPath(rel) {
   return WORKTREE_IGNORE_FILES.has(base) || /\.tsbuildinfo$/i.test(base)
 }
 
+const SENSITIVE_ENV_EXAMPLE = /^\.env\.(?:example|sample|template)$/i
+function isSensitiveDataFile(name) {
+  const lowName = name.toLowerCase()
+  if ((lowName === '.env' || lowName.startsWith('.env.')) && !SENSITIVE_ENV_EXAMPLE.test(lowName)) return true
+  if (lowName === '.dev.vars') return true
+  return /\.(?:sqlite3?|db|pem|key)$/.test(lowName)
+}
+
+// Tìm file nhạy cảm (.env*, .dev.vars, *.sqlite*, *.db, *.pem, *.key) bên trong thư mục build bị .gitignore (bỏ qua node_modules).
+// Không đọc được thư mục ⇒ trả chính relPrefix (fail-closed, giữ worktree để không mất dữ liệu).
+function findSensitiveInside(absDir, relPrefix) {
+  let entries
+  try { entries = fs.readdirSync(absDir, { withFileTypes: true }) } catch { return relPrefix }
+  for (const e of entries) {
+    const childRel = `${relPrefix}/${e.name}`
+    if (e.isDirectory()) {
+      if (e.name.toLowerCase() === 'node_modules') continue
+      const hit = findSensitiveInside(path.join(absDir, e.name), childRel)
+      if (hit) return hit
+    } else if (isSensitiveDataFile(e.name)) {
+      return childRel
+    }
+  }
+  return null
+}
+
 // Trả danh sách file/thư mục bị .gitignore KHÔNG nằm trong nhóm build/tạm an toàn (vd .env, SQLite DB thử); null nếu không hỏi được git.
 function nonBuildIgnored(target) {
   const out = git(target, '--no-optional-locks', 'status', '--porcelain', '--ignored=matching')
@@ -391,7 +417,19 @@ function nonBuildIgnored(target) {
   for (const line of out.split(/\r?\n/)) {
     if (!line.startsWith('!! ')) continue
     const rel = line.slice(3).trim().replace(/^"(.*)"$/, '$1').replace(/\\/g, '/')
-    if (!rel || isSafeIgnoredPath(rel)) continue
+    if (!rel) continue
+    if (isSafeIgnoredPath(rel)) {
+      if (rel.endsWith('/')) {
+        const clean = rel.replace(/\/+$/, '')
+        const parts = clean.split('/')
+        const base = parts[parts.length - 1].toLowerCase()
+        if (base !== 'node_modules' && parts[0] !== '.claude') {
+          const hit = findSensitiveInside(path.join(target, clean), clean)
+          if (hit) keep.push(hit)
+        }
+      }
+      continue
+    }
     keep.push(rel)
   }
   return keep
