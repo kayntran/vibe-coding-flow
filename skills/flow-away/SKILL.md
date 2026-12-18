@@ -47,9 +47,9 @@ gì ra ngoài · không nới điều kiện xong để báo xong.
     Được đánh thức mà luồng con treo ⇒ `task_cancel` + giao bước kế; hết lượt ⇒ `t3.mjs het-luot` rồi bước kế.
   - T3, canh điều kiện ngoài hay việc định kỳ (CI, deploy, PR được duyệt, máy phụ chạy xong): Scheduled task (`schedule_task`) kèm
     **gate script** — 0 token: script chạy trước mỗi lượt hẹn, thoát 0 mới đánh thức AI, khác 0 thì bỏ lượt. Viết để chỉ thoát 0 khi có
-    thay đổi, lỗi hay việc thật (vd `test -n "$(git status --porcelain)"`), chạy nhanh, không hỏi, có timeout. Đặt ở ô "Gate script" của
-    lịch (trường `gateScript` nếu schema `schedule_task` có; không áp cho lịch webhook); thiếu cả hai ⇒ nhờ user điền ô đó trong lần hỏi
-    gom (bước 4). Xong việc xoá lịch (`delete_scheduled_task`).
+    thay đổi, lỗi hay việc thật (vd `test -n "$(git status --porcelain)"`), chạy nhanh, không hỏi, có timeout. Dùng trường `gateScript`
+    nếu schema `schedule_task` có; schema chưa có ⇒ tạo lịch rồi nhờ user dán script vào ô "Gate script" trên UI T3 trong lần hỏi gom
+    (mục 1, bước 4); lịch webhook không dùng gate script. Xong việc xoá lịch (`delete_scheduled_task`).
   - Antigravity: `invoke_subagent` kèm đúng một timer `schedule` có `TimerCondition` (con xong tự huỷ); `run_command` nền đặt `NotificationTimeoutSeconds`.
   - Thức dậy sau khởi động lại ⇒ kiểm trạng thái thật (`git status`, log, `progress.md`, `manage_task status`) trước khi chạy lại.
 

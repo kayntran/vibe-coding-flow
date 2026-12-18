@@ -172,9 +172,15 @@ function refKind(code, bl, name, at, depth) {
   for (const m of code.slice(0, at).matchAll(new RegExp(String.raw`(?<![\w$.])${esc(name)}\s*=(?![=>])`, 'g'))) {
     if (within(scopeOf(code, bl, m.index), at)) decl = m
   }
-  const between = code.slice(decl ? decl.index : 0, at)
-  const set = [...between.matchAll(new RegExp(String.raw`(?<![\w$.])${esc(name)}\s*\.\s*windowsHide\s*=(?!=)\s*([\w$]*)`, 'g'))].at(-1)
-  if (set) return set[1] === 'true' ? 'hide' : 'unknown'
+  const start = decl ? decl.index : 0
+  const between = code.slice(start, at)
+  const sets = [...between.matchAll(new RegExp(String.raw`(?<![\w$.])${esc(name)}\s*\.\s*windowsHide\s*=(?!=)\s*([\w$]*)`, 'g'))]
+  const lastSet = sets.at(-1)
+  if (lastSet) {
+    // Chỉ tin gán `o.windowsHide = true` khi nó chạy ở phạm vi bao phủ điểm gọi (không nằm trong nhánh `if (cond) { o.windowsHide = true }`).
+    if (lastSet[1] !== 'true') return 'unknown'
+    if (within(scopeOf(code, bl, start + lastSet.index), at)) return 'hide'
+  }
   if (new RegExp(String.raw`Object\.assign\s*\(\s*${esc(name)}(?![\w$])|(?<![\w$.])${esc(name)}\s*\[[^\]]*\]\s*=(?!=)`).test(between)) return 'unknown'
   if (!decl) return 'unknown'
   let k = decl.index + decl[0].length
@@ -208,6 +214,19 @@ function scan(src) {
   each(String.raw`\bimport\s*\*\s*as\s+([\w$]+)\s*from\s*${FROM}`, (m) => ns.add(m[1]))
   each(String.raw`\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*(?:await\s+import|require)\s*\(\s*${FROM}\s*\)`, (m) => list(m[1], ':'))
   each(String.raw`\b(?:const|let|var)\s+([\w$]+)\s*=\s*(?:await\s+import|require)\s*\(\s*${FROM}\s*\)`, (m) => ns.add(m[1]))
+  // Destructure / bí danh từ namespace `cp` (vd `const { spawnSync } = cp`, `const f = cp.spawnSync`, `promisify(cp.execFile)`).
+  for (const s of ns) {
+    each(String.raw`\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*${esc(s)}(?![\w$])`, (m) => {
+      const sc = scopeOf(code, bl, m.index)
+      for (const part of m[1].split(',')) {
+        const [a, b] = part.split(':').map((x) => x.trim())
+        if (NAMES.includes(a)) names.push({ id: b || a, name: a, from: m.index, scope: sc })
+      }
+    })
+    each(String.raw`(?<![\w$.])([\w$]+)\s*=\s*(?:(?:[\w$]+\.)?promisify\s*\(\s*|[\w$.]+\s*(?:\?\?|\|\|)\s*)?${esc(s)}\s*\.\s*(${NAMES.join('|')})(?![\w$])(?!\s*\()`, (m) => {
+      names.push({ id: m[1], name: m[2], from: m.index, scope: scopeOf(code, bl, m.index) })
+    })
+  }
   // Bí danh, chỉ trong phạm vi khai báo: run = spawnSync (tham số mặc định) · const spawn = deps.spawn ?? spawnSync · promisify(execFile).
   for (let k = 0; k < names.length; k++) {
     const re = new RegExp(String.raw`(?<![\w$.])([\w$]+)\s*=\s*(?:(?:[\w$]+\.)?promisify\s*\(\s*|[\w$.]+\s*(?:\?\?|\|\|)\s*)?${esc(names[k].id)}(?![\w$])(?!\s*\()`, 'g')
@@ -227,6 +246,11 @@ function scan(src) {
     if (!exempt(line)) issues.push({ line, name, why, text: lines[line - 1].trim().slice(0, 140) })
   }
   const calls = []
+  const isPropKey = (idx, len) => {
+    if (!/^\s*:(?!:)/.test(code.slice(idx + len, idx + len + 4))) return false
+    const prev = code.slice(0, idx).trimEnd().slice(-1)
+    return prev === '{' || prev === ','
+  }
   for (const b of names) {
     for (const m of code.matchAll(new RegExp(String.raw`(?<![\w$.])${esc(b.id)}(?![\w$])`, 'g'))) {
       if (b.scope && (m.index < b.from || !within(b.scope, m.index))) continue
@@ -235,15 +259,22 @@ function scan(src) {
       if (after[1]) {
         if (/\bfunction\s*$/.test(code.slice(Math.max(0, m.index - 20), m.index))) continue
         calls.push({ at: m.index, open: m.index + b.id.length + after[0].length - 1, name: b.name })
-      } else if (!b.scope && !spans.some(([x, y]) => x <= m.index && m.index < y) && !/^\s*:(?!:)/.test(code.slice(m.index + b.id.length, m.index + b.id.length + 3))) {
+      } else if (!b.scope && !spans.some(([x, y]) => x <= m.index && m.index < y) && !isPropKey(m.index, b.id.length)) {
         report(m.index, b.name, 'truyền như giá trị — bên nhận phải tự thêm windowsHide: true')
       }
     }
   }
   for (const s of ns) {
-    for (const m of code.matchAll(new RegExp(String.raw`(?<![\w$.])${esc(s)}\s*\??\.\s*(${NAMES.join('|')})\s*\(`, 'g'))) {
-      calls.push({ at: m.index, open: m.index + m[0].length - 1, name: m[1] })
+    for (const m of code.matchAll(new RegExp(String.raw`(?<![\w$.])${esc(s)}\s*\??\.\s*(${NAMES.join('|')})(?![\w$])`, 'g'))) {
+      const end = m.index + m[0].length
+      const after = /^\s*(\(?)/.exec(code.slice(end))
+      if (after[1]) calls.push({ at: m.index, open: end + after[0].length - 1, name: m[1] })
+      else if (!spans.some(([x, y]) => x <= m.index && m.index < y)) report(m.index, m[1], 'truyền như giá trị — bên nhận phải tự thêm windowsHide: true')
     }
+  }
+  // Gọi nội tuyến: (await import('node:child_process')).spawnSync(...) / require('child_process').spawnSync(...)
+  for (const m of code.matchAll(new RegExp(String.raw`(?:await\s+import|require)\s*\(\s*${FROM}\s*\)\s*\)?\s*\??\.\s*(${NAMES.join('|')})\s*\(`, 'g'))) {
+    calls.push({ at: m.index, open: m.index + m[0].length - 1, name: m[1] })
   }
   for (const c of calls) {
     const args = split(code, c.open + 1, close(code, c.open))
@@ -282,8 +313,22 @@ test('bộ quét bắt đúng dòng thiếu windowsHide: true (mẫu dương tí
   assert.deepEqual(lines(src), [4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 21, 22])
   const why = scan(src).issues.find((x) => x.line === 14).why
   assert.match(why, /truyền như giá trị/)
-  const dyn = "async function g() {\n  const { spawn: sp } = await import('node:child_process')\n  sp('a')\n}\nconst c2 = require('child_process')\nc2.spawnSync('a')\n"
-  assert.deepEqual(lines(dyn), [3, 6])
+  const dyn = [
+    "async function g() {", // 1
+    "  const { spawn: sp } = await import('node:child_process')", // 2
+    "  sp('a')", // 3
+    "  ;(await import('node:child_process')).spawnSync('a')", // 4
+    "}", // 5
+    "const c2 = require('child_process')", // 6
+    "c2.spawnSync('a')", // 7
+    "const { execFile: ef } = c2; ef('a', [])", // 8
+    "const f2 = c2.spawn; f2('a', [])", // 9
+    "pass(c2.execSync)", // 10
+    "const o3 = { cwd: '/' }; if (x) { o3.windowsHide = true } c2.spawnSync('a', [], o3)", // 11 nhánh điều kiện không bảo đảm
+    "import { spawnSync as ss } from 'node:child_process'", // 12
+    "const fn = ok ? ss : other", // 13 toán tử 3 ngôi không phải key object
+  ].join('\n')
+  assert.deepEqual(lines(dyn), [3, 4, 7, 8, 9, 10, 11, 13])
 })
 
 test('bộ quét không báo oan: có windowsHide: true, comment, chuỗi, regex, hàm không lấy từ child_process (mẫu âm tính)', () => {

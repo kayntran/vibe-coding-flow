@@ -130,7 +130,7 @@ function run(argv) {
   }
   if (!Object.hasOwn(FLAGS, cmd ?? '')) usage(cmd ? `Lệnh lạ: ${cmd}` : 'Thiếu lệnh')
   const id = arg?.trim() ?? ''
-  if (!id || arg.startsWith('-')) usage(`${cmd} cần ${NOUN[cmd]} ngay sau tên lệnh`)
+  if (!id || id.startsWith('-')) usage(`${cmd} cần ${NOUN[cmd]} ngay sau tên lệnh`)
   // "|" là dấu ngăn instanceId|model trong khoá sổ hết lượt (t3Key): id chứa nó sẽ ghi/xoá nhầm mục.
   if (id.includes('|')) usage(`${cmd}: ${NOUN[cmd]} không được chứa "|"`)
   const { pos, opts } = parseFlags(cmd, rest, FLAGS[cmd])

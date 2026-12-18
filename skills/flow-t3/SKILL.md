@@ -54,10 +54,12 @@ soát và ngược lại). `delegate_task` role `review`, `isolation: "shared"`,
 
 ## Tách sang worktree giữa chừng
 
-Đang làm ở thư mục gốc (`shared`) mà cần cô lập (sửa chồng file với phiên khác, đụng build/dev-server, cần nhánh riêng) ⇒
-`t3_worktree_handoff` với `branch` + `continuationPrompt` (bước kế, đủ để tự chạy tiếp): chính phiên này sang worktree mới và làm tiếp
-không đứt mạch; không tự `git worktree add`. Gọi ở cuối lượt (chuyển xong phiên cũ dừng). Chưa chắc đang ở đâu ⇒ `t3_worktree_status`
-trước; đã ở worktree thì không gọi. Sửa dở chưa commit ⇒ commit trước hoặc ghi rõ trong `continuationPrompt`.
+Đang làm ở thư mục gốc (`shared`) mà cần cô lập (sửa chồng file với phiên khác, đụng build/dev-server, cần nhánh riêng) ⇒ luôn gọi
+`t3_worktree_status` trước (đã ở worktree thì không tách; xem `startFromOrigin` mặc định của máy), rồi `t3_worktree_handoff` với
+`branch` + `continuationPrompt` (bước kế, đủ tự chạy tiếp) ở cuối lượt (phiên cũ dừng, phiên mới chạy tiếp không đứt mạch; không tự
+`git worktree add`). Cần mang commit cục bộ sang ⇒ truyền `startFromOrigin: false` (kèm `baseRef` nếu cần). Có sửa dở chưa commit
+ở thư mục gốc/`main` ⇒ KHÔNG commit bừa lên `main` — tách trước khi sửa, hoặc cất tạm (`git stash`/chép) và ghi rõ trong
+`continuationPrompt` để lấy lại ở worktree mới.
 
 ## Máy phụ, nhắn phiên, cho user xem
 

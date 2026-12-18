@@ -320,6 +320,7 @@ test('CLI: <instanceId> cắt khoảng trắng hai đầu; rỗng hay chứa "|"
   }
   assert.equal(fs.existsSync(file), false, 'lỗi cú pháp không ghi sổ')
   assert.equal(run('het-luot', '  ag2  ', '--den', '30m').status, 0)
+  assert.equal(run('con-luot', ' --model').status, 2, 'khoảng trắng trước dấu "-" vẫn bị chặn là cờ')
   assert.deepEqual(Object.keys(readT3State(file)), ['ag2'], 'ghi khoá đã cắt khoảng trắng')
   assert.match(run('con-luot', ' ag2\t').stdout, /Đã mở lại ag2 \(cả tài khoản\)/)
   assert.deepEqual(readT3State(file), {})

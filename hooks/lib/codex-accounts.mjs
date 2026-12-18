@@ -19,22 +19,21 @@ const SPAN = String.raw`(?:\d+\s*(?:${UNIT})(?![a-z])(?:\s*,\s*(?:and\s+)?|\s+(?
 const ISO = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?`
 // Động từ báo giờ mở lại — mọi mốc giờ (ngày, ISO, giờ trần) chỉ nhận ngay sau cụm này, để mốc giờ trong dòng nhật ký thường không bị hiểu nhầm.
 const REOPEN = String.raw`\b(?:try again|resets?|available again)`
-// Múi giờ: "UTC", "GMT", "+07:00", "-0530", "GMT-0500", "UTC+7", "UTC+07:00" (không mở đầu bằng \s* ⇒ không kề \s* khác, khỏi backtrack).
-const TZ = String.raw`(?:UTC|GMT)(?:\s*[+-]\d{1,2}(?::?\d{2})?)?|[+-]\d{1,2}(?::?\d{2})?`
+// Múi giờ: "UTC", "GMT", "+07:00", "-0530", "GMT-0500", "UTC+7", "UTC+07:00" (có ranh giới cuối để không cắt "-10000" hay "UTCX").
+const TZ = String.raw`(?:(?:UTC|GMT)(?:\s*[+-]\d{1,2}(?::?\d{2})?)?|[+-]\d{1,2}(?::?\d{2})?)(?![a-z\d:])`
 // Tên múi giờ kit không quy đổi được, đứng ngay sau mốc giờ ("9:38 PM PST", "(America/New_York)") ⇒ bỏ mốc đó thay vì hiểu nhầm là giờ máy.
 // Phân biệt hoa thường (viết tắt in hoa 2–5 chữ hoặc tên IANA Khu_vuc/Thanh_pho); UTC/GMT đã nằm trong TZ.
 const UNKNOWN_TZ = /^\s*\(?(?:(?!(?:UTC|GMT)(?![A-Za-z]))[A-Z]{2,5}(?![A-Za-z])|[A-Z][A-Za-z_]+\/[A-Za-z_])/
-// Ngày cụ thể "Dec 5th, 2026" + giờ tuỳ chọn ", 1:53 PM" / " at 13:53:05"; múi giờ chỉ nhận khi có giờ.
+// Ngày cụ thể "Dec 5th, 2026" + giờ tuỳ chọn ", 1:53 PM" / " at 13:53:05" + múi giờ tuỳ chọn (đặt \s* bên trong nhóm AM/PM để không tạo hai \s* kề nhau).
 const DAY = String.raw`[A-Z][a-z]{2,8}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}`
-const DAY_TIME = String.raw`,?\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?\s*(?:[AP]M)?`
+const DAY_TIME = String.raw`,?\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?`
 // Giờ không kèm ngày: "9:38 PM", "21:38", "21:38:05", "9pm"; bắt buộc có :phút hoặc AM/PM ngay sau giờ (lookahead), để cụm như
-// "resets 1/day" không chiếm chỗ của giờ thật phía sau. Múi giờ tuỳ chọn, có thể trong ngoặc. Nhận sau động từ mở lại,
-// hoặc đứng một mình (`--den "21:38"`).
-const CLOCK_BODY = String.raw`(\d{1,2})(?=:\d{2}|\s*[AP]M(?![a-z]))(?::(\d{2}))?(?::(\d{2}))?\s*([AP]M)?(?![a-z\d:])(?:\s*\(?(${TZ})\)?)?`
+// "resets 1/day" không chiếm chỗ của giờ thật phía sau. Múi giờ bắt buộc có khoảng trắng hoặc "(" đứng trước (tránh "09:00-10:00" ăn nhầm "-10:00").
+const CLOCK_BODY = String.raw`(\d{1,2})(?=:\d{2}|\s*[AP]M(?![a-z]))(?::(\d{2}))?(?::(\d{2}))?(?:\s*([AP]M))?(?![a-z\d:])(?:(?:\s+\(?|\()(${TZ})\)?)?`
 // Mẫu "chỉ một giá trị" (--den) so trên chuỗi đã trim, chỉ chấm cuối tuỳ chọn: không để hai \s* kề nhau ở đuôi (chuỗi dài khoảng trắng
 // từng làm regex chạy cả chục giây).
 const RE = {
-  date: new RegExp(String.raw`${REOPEN}\s+(?:at|on)\s+(${DAY})(?:(${DAY_TIME})(?:\s*\(?(${TZ})\)?)?)?`, 'i'), // 1 ngày · 2 giờ · 3 múi
+  date: new RegExp(String.raw`${REOPEN}\s+(?:at|on)\s+(${DAY})(${DAY_TIME})?(?:(?:\s+\(?|\()(${TZ})\)?)?`, 'gi'), // 1 ngày · 2 giờ · 3 múi; duyệt mọi khớp
   // ISO chỉ nhận khi đứng một mình, ngay sau động từ mở lại, hoặc "until" ngay sau chữ hết lượt ("limit hit until …"):
   // mốc giờ trong dòng nhật ký ("failed at <ISO>", "Token valid until <ISO>") không phải giờ mở lại.
   iso: new RegExp(String.raw`${REOPEN}\s+(?:(?:at|on|until|after)\s+)?(${ISO})|\b(?:quota|limit|blocked|locked)(?:\s+(?:hit|reached|exceeded|exhausted))?\s+until\s+(${ISO})`, 'i'),
@@ -60,9 +59,9 @@ function offsetMs(tz) {
   return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] ?? 0)) * 60_000
 }
 
-/** Ngày cụ thể (khớp RE.date trong chuỗi src) ⇒ mốc ms: múi giờ ghi kèm ⇒ quy đổi; không múi ⇒ giờ máy; tên múi lạ ngay sau ⇒ NaN. */
+/** Ngày cụ thể (khớp RE.date trong chuỗi src) ⇒ mốc ms: múi giờ ghi kèm ⇒ quy đổi; không múi ⇒ giờ máy; tên múi lạ ngay sau khi chưa có múi ⇒ NaN. */
 function dateAt(m, src) {
-  if (UNKNOWN_TZ.test(src.slice(m.index + m[0].length))) return NaN
+  if (!m[3] && UNKNOWN_TZ.test(src.slice(m.index + m[0].length))) return NaN
   const text = `${m[1]}${m[2] ?? ''}`.replace(/(\d)(?:st|nd|rd|th)/i, '$1').replace(/,?\s+at\s+/i, ' ').replace(/\.(?=\s)/, '').trim()
   const off = offsetMs(m[3]?.toUpperCase())
   return off === null ? Date.parse(text) : Date.parse(`${text} UTC`) - off
@@ -71,7 +70,7 @@ function dateAt(m, src) {
 /** Giờ không kèm ngày (khớp trong chuỗi src) ⇒ lần tới giờ đó (hôm nay theo giờ máy hoặc múi giờ ghi trong chuỗi; đã qua ⇒ ngày mai). Giờ sai ⇒ null. */
 function nextClock(m, now, src = '') {
   if (!m[2] && !m[4]) return null // "try again at 9" không phút, không AM/PM ⇒ không phải giờ
-  if (UNKNOWN_TZ.test(src.slice(m.index + m[0].length))) return null // "9:38 PM PST": không đoán là giờ máy
+  if (!m[5] && UNKNOWN_TZ.test(src.slice(m.index + m[0].length))) return null // "9:38 PM PST": không đoán là giờ máy (nhưng "-0800 (PST)" đã có múi rõ)
   let h = Number(m[1])
   const min = Number(m[2] ?? 0), sec = Number(m[3] ?? 0)
   if (m[4]) {
@@ -129,9 +128,10 @@ export function waitMs(text, now = Date.now()) {
   const s = String(text ?? '')
   const alone = s.trim()
   const until = (t) => (Number.isFinite(t) && t > now ? clampWait(t - now) : null)
-  const at = RE.date.exec(s)
-  const fromDate = at && until(dateAt(at, s))
-  if (fromDate) return fromDate
+  for (const at of s.matchAll(RE.date)) {
+    const fromDate = until(dateAt(at, s))
+    if (fromDate) return fromDate
+  }
   const iso = RE.isoAlone.exec(alone) ?? RE.iso.exec(s)
   const fromIso = iso && until(Date.parse(iso[1] ?? iso[2]))
   if (fromIso) return fromIso

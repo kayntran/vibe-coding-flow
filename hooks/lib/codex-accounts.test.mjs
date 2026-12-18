@@ -231,6 +231,24 @@ test('waitMs: giờ trần bắt buộc :phút hoặc AM/PM (cụm "resets 1/day
   assert.equal(waitMs('try again at 9:38 PM. Upgrade to Pro', now), at(21, 38), 'chữ in hoa ở câu sau không phải múi')
 })
 
+test('waitMs: không loại nhầm múi số kèm nhãn (PST/ICT), không ăn nhầm 09:00-10:00 / -10000 / UTCX, và không ReDoS', () => {
+  const nowUtc = Date.UTC(2026, 11, 18, 0, 0)
+  assert.equal(waitMs('Try again at Dec 20th, 2026 1:53 PM -0800 (PST)', nowUtc), Date.UTC(2026, 11, 20, 21, 53) - nowUtc)
+  assert.equal(waitMs('Try again at Dec 20th, 2026 1:53 PM +07:00 (ICT)', nowUtc), Date.UTC(2026, 11, 20, 6, 53) - nowUtc)
+  assert.equal(waitMs('Try again on Dec 20th, 2026 UTC', nowUtc), Date.UTC(2026, 11, 20, 0, 0) - nowUtc)
+  assert.equal(waitMs('Try again at Dec 20, 2026 1:53 PM PST, or try again at Dec 20, 2026 21:53 UTC', nowUtc), Date.UTC(2026, 11, 20, 21, 53) - nowUtc)
+  const nowLocal = new Date(2026, 11, 18, 8, 0).getTime()
+  const local9 = new Date(2026, 11, 18, 9, 0).getTime() - nowLocal
+  assert.equal(waitMs('Resets at 9:38 PM +07:00 (Asia/Ho_Chi_Minh)', nowUtc), Date.UTC(2026, 11, 18, 14, 38) - nowUtc)
+  assert.equal(waitMs('Resets at 09:00-10:00', nowLocal), local9, 'khoảng 09:00-10:00 không bị hiểu -10:00 là UTC-10')
+  assert.equal(waitMs('Resets at 09:00 -10000', nowLocal), local9, 'ranh giới TZ không cắt -1000 từ -10000')
+  assert.equal(waitMs('Resets at 09:00 UTCX', nowLocal), 3600_000, 'UTCX là tên múi lạ ⇒ mặc định 1 giờ, không cắt UTC')
+  const t0 = Date.now()
+  assert.equal(waitMs('21:38' + ' '.repeat(50_000) + '!', nowLocal), 3600_000)
+  assert.equal(waitMs('try again at Dec 20, 2026 13:53' + ' '.repeat(50_000) + '!', nowUtc), Date.parse('Dec 20, 2026 13:53') - nowUtc)
+  assert.ok(Date.now() - t0 < 500, 'không backtracking bậc 2 trên chuỗi 50k khoảng trắng')
+})
+
 test('writeJsonAtomic [jp99]: tên file tạm có hậu tố ngẫu nhiên; Windows rename bị khoá thoáng qua (EPERM/EACCES/EBUSY) ⇒ thử lại rồi thành công', () => {
   const d = tmp()
   const f = path.join(d, 's.json')
