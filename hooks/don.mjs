@@ -17,10 +17,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const BUILD_NAMES = new Set(['dist', 'build', 'out', '.next', '.nuxt', '.output', '.astro', '.turbo', '.cache', '.vite', 'node_modules', 'coverage', 'target', '__pycache__', 'test-results', 'playwright-report'])
-const WORKTREE_IGNORE_DIRS = new Set([...BUILD_NAMES, '.wrangler', '.parcel-cache', '.svelte-kit', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.gradle', '.claude'])
+const WORKTREE_IGNORE_DIRS = new Set([...BUILD_NAMES, '.parcel-cache', '.svelte-kit', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.gradle'])
 const WORKTREE_IGNORE_FILES = new Set(['.ds_store', 'thumbs.db', '.eslintcache', '.stylelintcache'])
-const WORKTREE_SCAN_SKIP = new Set(['.git', ...BUILD_NAMES, '.wrangler', '.parcel-cache', '.svelte-kit'])
-const HOLDS_REPO_SKIP = new Set([...BUILD_NAMES, '.wrangler'])
+const WORKTREE_SCAN_SKIP = new Set(['.git', ...BUILD_NAMES, '.parcel-cache', '.svelte-kit'])
+const HOLDS_REPO_SKIP = new Set(['node_modules', 'target', '.next', '.nuxt', '.astro', '.turbo', '.cache', '.vite', '.parcel-cache', '.svelte-kit', '__pycache__', 'test-results', 'playwright-report'])
 
 const AMBIGUOUS_NAMES = new Set(['dist', 'build', 'out', 'target', 'coverage', '.output'])
 const PROJECT_FILES = ['package.json', 'go.mod', 'Cargo.toml', 'pyproject.toml', 'pom.xml', 'build.gradle', 'composer.json']
@@ -373,11 +373,13 @@ function gitMetaFresh(gitDir, cutoff, stamp) {
 }
 
 function isSafeIgnoredPath(rel) {
+  const isDir = rel.endsWith('/')
   const clean = rel.replace(/\/+$/, '')
   if (!clean) return true
   const parts = clean.split('/')
-  if (parts.some((seg) => WORKTREE_IGNORE_DIRS.has(seg.toLowerCase()))) return true
+  if (parts[0] === '.claude') return true
   const base = parts[parts.length - 1].toLowerCase()
+  if (isDir) return WORKTREE_IGNORE_DIRS.has(base)
   return WORKTREE_IGNORE_FILES.has(base) || /\.tsbuildinfo$/i.test(base)
 }
 
