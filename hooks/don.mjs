@@ -17,6 +17,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const BUILD_NAMES = new Set(['dist', 'build', 'out', '.next', '.nuxt', '.output', '.astro', '.turbo', '.cache', '.vite', 'node_modules', 'coverage', 'target', '__pycache__', 'test-results', 'playwright-report'])
+const WORKTREE_IGNORE_DIRS = new Set([...BUILD_NAMES, '.wrangler', '.parcel-cache', '.svelte-kit', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.gradle', '.claude'])
+const WORKTREE_IGNORE_FILES = new Set(['.ds_store', 'thumbs.db', '.eslintcache', '.stylelintcache'])
+const WORKTREE_SCAN_SKIP = new Set(['.git', ...BUILD_NAMES, '.wrangler', '.parcel-cache', '.svelte-kit'])
+const HOLDS_REPO_SKIP = new Set([...BUILD_NAMES, '.wrangler'])
 
 const AMBIGUOUS_NAMES = new Set(['dist', 'build', 'out', 'target', 'coverage', '.output'])
 const PROJECT_FILES = ['package.json', 'go.mod', 'Cargo.toml', 'pyproject.toml', 'pom.xml', 'build.gradle', 'composer.json']
@@ -75,7 +79,7 @@ function checkWorktree(target, wt) {
   if (status.trim()) return 'worktree còn thay đổi chưa commit'
   // git status bỏ qua phần bị ignore: repo hoặc worktree lồng trong đó (vd .claude/worktrees) sẽ mất cùng khi gỡ.
   const inner = fs.readdirSync(target, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== '.git' && e.name !== 'node_modules')
-  if (inner.some((e) => holdsRepo(path.join(target, e.name)))) return 'trong worktree có repo hoặc worktree lồng bên trong'
+  if (inner.some((e) => holdsRepo(path.join(target, e.name), true))) return 'trong worktree có repo hoặc worktree lồng bên trong'
   const found = mainBranchOf(wt.common)
   if (found.error) return found.error
   const { main } = found
@@ -85,14 +89,15 @@ function checkWorktree(target, wt) {
   return `nhánh ${wt.branch ?? '(không tên)'} còn commit chưa gộp vào ${main}`
 }
 
-// Có repo git độc lập ở bất kỳ cấp nào bên trong không (có thể còn commit chưa đẩy lên)? Không đi vào node_modules; đọc lỗi thì coi như có để từ chối.
-function holdsRepo(dir) {
+// Có repo git độc lập ở bất kỳ cấp nào bên trong không (có thể còn commit chưa đẩy lên)? Không đi vào node_modules (hoặc build dirs khi checkWorktree); đọc lỗi thì coi như có để từ chối.
+function holdsRepo(dir, skipBuild = false) {
+  if (skipBuild && HOLDS_REPO_SKIP.has(path.basename(dir).toLowerCase())) return false
   let entries
   try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return true }
   if (entries.some((e) => e.name === '.git')) return true
   const has = (n) => entries.some((e) => e.name === n)
   if (has('HEAD') && has('objects') && has('refs')) return true // repo bare
-  return entries.some((e) => e.isDirectory() && e.name !== 'node_modules' && holdsRepo(path.join(dir, e.name)))
+  return entries.some((e) => e.isDirectory() && (skipBuild ? !HOLDS_REPO_SKIP.has(e.name.toLowerCase()) : e.name !== 'node_modules') && holdsRepo(path.join(dir, e.name), skipBuild))
 }
 
 function gitAbove(dir) {
@@ -193,17 +198,18 @@ export function sweepRoots() {
 const touchedAt = (st, renamed = false) => Math.max(st.mtimeMs, st.birthtimeMs, renamed ? 0 : st.ctimeMs)
 
 // Lần đụng mới nhất và tổng dung lượng của `p`. Gặp thứ bị đụng sau `cutoff` ⇒ fresh và dừng ngay, không đi hết cây.
-function scan(p, cutoff, stamp, acc = { newest: 0, bytes: 0, fresh: false }, renamed = false) {
+function scan(p, cutoff, stamp, acc = { newest: 0, bytes: 0, fresh: false, skippedBuild: false }, renamed = false, skipDirs = null, depth = 0) {
   let st
   try { st = fs.lstatSync(p) } catch { return acc }
   const at = stamp(st, renamed)
   if (at > acc.newest) acc.newest = at
   if (at > cutoff) { acc.fresh = true; return acc }
   if (st.isSymbolicLink() || !st.isDirectory()) { acc.bytes += st.size; return acc }
+  if (depth > 0 && skipDirs && skipDirs.has(path.basename(p).toLowerCase())) { acc.skippedBuild = true; return acc }
   let entries
   try { entries = fs.readdirSync(p) } catch { return acc }
   for (const e of entries) {
-    scan(path.join(p, e), cutoff, stamp, acc)
+    scan(path.join(p, e), cutoff, stamp, acc, false, skipDirs, depth + 1)
     if (acc.fresh) return acc
   }
   return acc
@@ -366,6 +372,15 @@ function gitMetaFresh(gitDir, cutoff, stamp) {
   return false
 }
 
+function isSafeIgnoredPath(rel) {
+  const clean = rel.replace(/\/+$/, '')
+  if (!clean) return true
+  const parts = clean.split('/')
+  if (parts.some((seg) => WORKTREE_IGNORE_DIRS.has(seg.toLowerCase()))) return true
+  const base = parts[parts.length - 1].toLowerCase()
+  return WORKTREE_IGNORE_FILES.has(base) || /\.tsbuildinfo$/i.test(base)
+}
+
 // Trả danh sách file/thư mục bị .gitignore KHÔNG nằm trong nhóm build/tạm an toàn (vd .env, SQLite DB thử); null nếu không hỏi được git.
 function nonBuildIgnored(target) {
   const out = git(target, '--no-optional-locks', 'status', '--porcelain', '--ignored=matching')
@@ -374,10 +389,7 @@ function nonBuildIgnored(target) {
   for (const line of out.split(/\r?\n/)) {
     if (!line.startsWith('!! ')) continue
     const rel = line.slice(3).trim().replace(/^"(.*)"$/, '$1').replace(/\\/g, '/')
-    if (!rel) continue
-    const top = rel.split('/')[0]
-    const topLow = top.toLowerCase()
-    if (BUILD_NAMES.has(topLow) || top === '.claude' || rel === '.DS_Store' || rel === 'Thumbs.db' || /\.tsbuildinfo$/i.test(rel)) continue
+    if (!rel || isSafeIgnoredPath(rel)) continue
     keep.push(rel)
   }
   return keep
@@ -406,31 +418,35 @@ export function sweepWorktrees(repoDir, { dry = false, minAgeMin = 30, all = fal
     if (!fs.existsSync(abs)) continue
     const p = real(abs)
     seen.add(low(p))
-    const totalBytes = scan(p, Number.POSITIVE_INFINITY, stamp).bytes
     if (!all && !under(wtRoot, p)) {
-      kept.push({ path: p, branch: e.branch, bytes: totalBytes, why: 'worktree ngoài .claude/worktrees (T3 hoặc công cụ khác quản lý — dùng --tat-ca hoặc chỉ định thẳng đường dẫn nếu muốn dọn)' })
+      kept.push({ path: p, branch: e.branch, bytes: null, why: 'worktree ngoài .claude/worktrees (T3 hoặc công cụ khác quản lý — dùng --tat-ca hoặc chỉ định thẳng đường dẫn nếu muốn dọn)' })
       continue
     }
     const c = classify(p, { cwd })
-    if (c.refuse) { kept.push({ path: p, branch: e.branch, bytes: totalBytes, why: c.refuse }); continue }
-    if (c.kind !== 'worktree') { kept.push({ path: p, branch: e.branch, bytes: totalBytes, why: 'không phải worktree phụ an toàn để dọn' }); continue }
+    if (c.refuse) { kept.push({ path: p, branch: e.branch, bytes: null, why: c.refuse }); continue }
+    if (c.kind !== 'worktree') { kept.push({ path: p, branch: e.branch, bytes: null, why: 'không phải worktree phụ an toàn để dọn' }); continue }
     const wtMeta = linkedWorktree(p)
-    if (minAgeMin > 0 && (scan(p, cutoff, stamp).fresh || gitMetaFresh(wtMeta?.gitDir, cutoff, stamp))) {
-      kept.push({ path: p, branch: e.branch, bytes: totalBytes, why: `vừa hoạt động trong ${minAgeMin} phút gần đây (có thể còn phiên đang dùng)` })
+    if (minAgeMin > 0 && gitMetaFresh(wtMeta?.gitDir, cutoff, stamp)) {
+      kept.push({ path: p, branch: e.branch, bytes: null, why: `vừa hoạt động trong ${minAgeMin} phút gần đây (có thể còn phiên đang dùng)` })
+      continue
+    }
+    const st = scan(p, minAgeMin > 0 ? cutoff : Number.POSITIVE_INFINITY, stamp, undefined, false, WORKTREE_SCAN_SKIP)
+    if (minAgeMin > 0 && st.fresh) {
+      kept.push({ path: p, branch: e.branch, bytes: null, why: `vừa hoạt động trong ${minAgeMin} phút gần đây (có thể còn phiên đang dùng)` })
       continue
     }
     const extraIgnored = nonBuildIgnored(p)
     if (extraIgnored === null) {
-      kept.push({ path: p, branch: e.branch, bytes: totalBytes, why: 'không kiểm được file bị .gitignore trong worktree' })
+      kept.push({ path: p, branch: e.branch, bytes: null, why: 'không kiểm được file bị .gitignore trong worktree' })
       continue
     }
     if (extraIgnored.length > 0) {
-      kept.push({ path: p, branch: e.branch, bytes: totalBytes, why: `worktree còn file bị .gitignore ngoài thư mục build (${extraIgnored.slice(0, 3).join(', ')})` })
+      kept.push({ path: p, branch: e.branch, bytes: null, why: `worktree còn file bị .gitignore ngoài thư mục build (${extraIgnored.slice(0, 3).join(', ')})` })
       continue
     }
-    if (dry) { removed.push({ path: p, branch: e.branch, bytes: totalBytes, branchDeleted: false }); bytes += totalBytes; continue }
+    if (dry) { removed.push({ path: p, branch: e.branch, bytes: st.bytes, skippedBuild: st.skippedBuild, branchDeleted: false }); bytes += st.bytes; continue }
     const r = don(p, { cwd })
-    if (!r.ok) { kept.push({ path: p, branch: e.branch, bytes: totalBytes, why: r.line }); continue }
+    if (!r.ok) { kept.push({ path: p, branch: e.branch, bytes: null, why: r.line }); continue }
     let branchDeleted = false
     if (e.branch && e.branch !== 'main' && e.branch !== 'master') {
       branchDeleted = git(mainTop, 'branch', '-d', e.branch) !== null
@@ -439,8 +455,8 @@ export function sweepWorktrees(repoDir, { dry = false, minAgeMin = 30, all = fal
         if (ref && allCherryPicked(mainTop, ref, e.branch)) branchDeleted = git(mainTop, 'branch', '-D', e.branch) !== null
       }
     }
-    removed.push({ path: p, branch: e.branch, bytes: totalBytes, branchDeleted })
-    bytes += totalBytes
+    removed.push({ path: p, branch: e.branch, bytes: st.bytes, skippedBuild: st.skippedBuild, branchDeleted })
+    bytes += st.bytes
   }
 
   if (fs.existsSync(wtRoot)) {
@@ -450,21 +466,21 @@ export function sweepWorktrees(repoDir, { dry = false, minAgeMin = 30, all = fal
       if (!sub.isDirectory()) continue
       const p = real(path.join(wtRoot, sub.name))
       if (seen.has(low(p))) continue
-      const totalBytes = scan(p, Number.POSITIVE_INFINITY, stamp).bytes
       const c = classify(p, { cwd })
       if (c.kind !== 'leftover') {
-        if (c.refuse) kept.push({ path: p, branch: null, bytes: totalBytes, why: c.refuse })
+        if (c.refuse) kept.push({ path: p, branch: null, bytes: null, why: c.refuse })
         continue
       }
-      if (minAgeMin > 0 && scan(p, cutoff, stamp).fresh) {
-        kept.push({ path: p, branch: null, bytes: totalBytes, why: `vừa hoạt động trong ${minAgeMin} phút gần đây (có thể còn phiên đang dùng)` })
+      const st = scan(p, minAgeMin > 0 ? cutoff : Number.POSITIVE_INFINITY, stamp, undefined, false, WORKTREE_SCAN_SKIP)
+      if (minAgeMin > 0 && st.fresh) {
+        kept.push({ path: p, branch: null, bytes: null, why: `vừa hoạt động trong ${minAgeMin} phút gần đây (có thể còn phiên đang dùng)` })
         continue
       }
-      if (dry) { removed.push({ path: p, branch: null, bytes: totalBytes, branchDeleted: false, leftover: true }); bytes += totalBytes; continue }
+      if (dry) { removed.push({ path: p, branch: null, bytes: st.bytes, skippedBuild: st.skippedBuild, branchDeleted: false, leftover: true }); bytes += st.bytes; continue }
       const r = don(p, { cwd })
-      if (!r.ok) { kept.push({ path: p, branch: null, bytes: totalBytes, why: r.line }); continue }
-      removed.push({ path: p, branch: null, bytes: totalBytes, branchDeleted: false, leftover: true })
-      bytes += totalBytes
+      if (!r.ok) { kept.push({ path: p, branch: null, bytes: null, why: r.line }); continue }
+      removed.push({ path: p, branch: null, bytes: st.bytes, skippedBuild: st.skippedBuild, branchDeleted: false, leftover: true })
+      bytes += st.bytes
     }
   }
 
@@ -506,10 +522,14 @@ function cliWorktrees(args) {
   const verb = dry ? 'sẽ dọn worktree' : 'đã dọn worktree'
   for (const x of r.removed) {
     const br = x.branch ? ` (nhánh ${x.branch}${x.branchDeleted ? ', đã xoá nhánh' : ''})` : x.leftover ? ' (thư mục sót)' : ''
-    console.log(`${verb}: ${x.path} — ${size(x.bytes)}${br}`)
+    console.log(`${verb}: ${x.path} — ${size(x.bytes)}${x.skippedBuild ? '+' : ''}${br}`)
   }
-  for (const x of r.kept) console.log(`giữ: ${x.path} — ${size(x.bytes)} — ${x.why}`)
-  console.log(`Tổng: ${verb} ${r.removed.length} mục (${size(r.bytes)}); giữ ${r.kept.length} mục.`)
+  for (const x of r.kept) {
+    const sz = x.bytes == null ? '' : ` — ${size(x.bytes)}`
+    console.log(`giữ: ${x.path}${sz} — ${x.why}`)
+  }
+  const anySkipped = r.removed.some((x) => x.skippedBuild)
+  console.log(`Tổng: ${verb} ${r.removed.length} mục (${size(r.bytes)}${anySkipped ? '+' : ''}); giữ ${r.kept.length} mục.`)
   const outsideCount = r.kept.filter((x) => x.why.includes('ngoài .claude/worktrees')).length
   if (!all && outsideCount > 0) {
     console.log(`Gợi ý: có ${outsideCount} worktree ngoài .claude/worktrees; xem trước bằng --thu --tat-ca hoặc dọn bằng --tat-ca.`)

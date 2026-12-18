@@ -594,4 +594,76 @@ describe('don --worktrees: tự dọn worktree sạch đã gộp, giữ worktree
     assert.equal(fs.existsSync(wExtra), true)
     assert.match(r.kept.find((x) => path.basename(x.path) === 'cp-partial').why, /chưa gộp/)
   })
+
+  test('monorepo build con + .eslintcache được dọn với skippedBuild; giữ web/.env, dev.sqlite, worktree tên build mới sửa và worktree có node_modules vừa chạm', () => {
+    const repoDir = tmp()
+    git(repoDir, 'init', '-q', '-b', 'main')
+    fs.writeFileSync(path.join(repoDir, 'a.txt'), 'a\n')
+    fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true })
+    fs.writeFileSync(path.join(repoDir, 'src', 'new.js'), 'const x = 1\n')
+    fs.writeFileSync(path.join(repoDir, '.gitignore'), 'node_modules/\ndist/\n.astro/\n.wrangler/\ntarget/\n.eslintcache\n.env\n*.sqlite\n')
+    git(repoDir, 'add', 'a.txt', 'src/new.js', '.gitignore')
+    git(repoDir, 'commit', '-qm', 'init')
+
+    const wMono = path.join(repoDir, '.claude', 'worktrees', 'mono-build')
+    const wSubEnv = path.join(repoDir, '.claude', 'worktrees', 'sub-env')
+    const wSubDb = path.join(repoDir, '.claude', 'worktrees', 'sub-db')
+    const wNamedBuild = path.join(repoDir, '.claude', 'worktrees', 'build')
+    const wFreshNm = path.join(repoDir, '.claude', 'worktrees', 'fresh-nm')
+
+    for (const [dir, br] of [
+      [wMono, 'feat/mono-build'],
+      [wSubEnv, 'feat/sub-env'],
+      [wSubDb, 'feat/sub-db'],
+      [wNamedBuild, 'feat/named-build'],
+      [wFreshNm, 'feat/fresh-nm'],
+    ]) {
+      git(repoDir, 'worktree', 'add', '-q', '-b', br, dir)
+    }
+
+    for (const rel of ['web/node_modules/pkg/index.js', 'web/dist/app.js', 'web/.astro/types.d.ts', 'web/.wrangler/state.db', 'app/target/debug/bin', '.eslintcache']) {
+      const f = path.join(wMono, rel)
+      fs.mkdirSync(path.dirname(f), { recursive: true })
+      fs.writeFileSync(f, 'build-art\n')
+    }
+    fs.mkdirSync(path.join(wSubEnv, 'web'), { recursive: true })
+    fs.writeFileSync(path.join(wSubEnv, 'web', '.env'), 'KEY=1\n')
+    fs.mkdirSync(path.join(wSubDb, 'server'), { recursive: true })
+    fs.writeFileSync(path.join(wSubDb, 'server', 'dev.sqlite'), 'sqlite')
+    fs.mkdirSync(path.join(wFreshNm, 'node_modules', 'pkg'), { recursive: true })
+    fs.writeFileSync(path.join(wFreshNm, 'node_modules', 'pkg', 'index.js'), 'old\n')
+
+    const now = Date.now()
+    const oldDate = new Date(now - 2 * 3600_000)
+    const freshDate = new Date(now - 2 * 60_000)
+    const setTreeTime = (dir, d) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const sub = path.join(dir, e.name)
+        if (e.isDirectory() && e.name === '.git') continue
+        if (e.isDirectory()) setTreeTime(sub, d)
+        else fs.utimesSync(sub, d, d)
+      }
+      fs.utimesSync(dir, d, d)
+    }
+    for (const d of [wMono, wSubEnv, wSubDb, wNamedBuild, wFreshNm]) setTreeTime(d, oldDate)
+    for (const name of ['mono-build', 'sub-env', 'sub-db', 'build', 'fresh-nm']) {
+      const gd = path.join(repoDir, '.git', 'worktrees', name)
+      if (fs.existsSync(gd)) setTreeTime(gd, oldDate)
+    }
+    fs.utimesSync(path.join(wNamedBuild, 'src', 'new.js'), freshDate, freshDate)
+    fs.utimesSync(path.join(wFreshNm, 'node_modules'), freshDate, freshDate)
+
+    const stampByMtime = (st) => st.mtimeMs
+    const r = sweepWorktrees(repoDir, { dry: false, minAgeMin: 30, cwd: repoDir, now, stamp: stampByMtime })
+    assert.deepEqual(r.removed.map((x) => path.basename(x.path)), ['mono-build'])
+    assert.equal(r.removed[0].skippedBuild, true)
+    assert.equal(fs.existsSync(wMono), false)
+
+    const keptByName = Object.fromEntries(r.kept.map((x) => [path.basename(x.path), x.why]))
+    assert.match(keptByName['sub-env'], /\.gitignore.*web\/\.env/)
+    assert.match(keptByName['sub-db'], /\.gitignore.*server\/dev\.sqlite/)
+    assert.match(keptByName.build, /hoạt động.*phút gần đây/)
+    assert.match(keptByName['fresh-nm'], /hoạt động.*phút gần đây/)
+    for (const stay of [wSubEnv, wSubDb, wNamedBuild, wFreshNm]) assert.equal(fs.existsSync(stay), true)
+  })
 })
