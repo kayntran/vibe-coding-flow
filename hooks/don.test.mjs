@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { classify, don, matchesPathInText, quet, selectHolderPids, sweepWorktrees } from './don.mjs'
+import { classify, don, matchesPathInText, quet, removeWorktreeDir, selectHolderPids, sweepWorktrees } from './don.mjs'
 
 const tmp = () => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'don-')))
 const git = (dir, ...a) => {
@@ -1049,5 +1049,143 @@ describe('don --worktrees: tự dọn worktree sạch đã gộp, giữ worktree
     assert.deepEqual(r.removed, [])
     assert.equal(fs.existsSync(wtShared), true)
     assert.match(r.kept[0].why, /repo git khác/)
+  })
+
+  test('vá review v2 #1 & #4: chặn .claude/evidence/release.ps1 (script trong thư mục tạm) và node_modules/service/dev.db (lồng sâu)', () => {
+    const repoDir = repo()
+    fs.writeFileSync(path.join(repoDir, '.gitignore'), 'node_modules/\n')
+    git(repoDir, 'add', '.gitignore')
+    git(repoDir, 'commit', '-qm', 'ignore node_modules')
+
+    const wPs1 = path.join(repoDir, '.claude', 'worktrees', 'evidence-ps1')
+    const wPng = path.join(repoDir, '.claude', 'worktrees', 'evidence-png')
+    const wNmNestedDb = path.join(repoDir, '.claude', 'worktrees', 'nm-nested-db')
+    const wNmClean = path.join(repoDir, '.claude', 'worktrees', 'nm-nested-clean')
+    for (const [dir, br] of [
+      [wPs1, 'feat/ev-ps1'],
+      [wPng, 'feat/ev-png'],
+      [wNmNestedDb, 'feat/nm-nested-db'],
+      [wNmClean, 'feat/nm-nested-clean'],
+    ]) {
+      git(repoDir, 'worktree', 'add', '-q', '-b', br, dir)
+    }
+
+    fs.mkdirSync(path.join(wPs1, '.claude', 'evidence'), { recursive: true })
+    fs.writeFileSync(path.join(wPs1, '.claude', 'evidence', 'release.ps1'), 'Write-Output "secret"\n')
+    fs.mkdirSync(path.join(wPng, '.claude', 'evidence'), { recursive: true })
+    fs.writeFileSync(path.join(wPng, '.claude', 'evidence', 'proof.png'), 'png')
+    fs.mkdirSync(path.join(wNmNestedDb, 'node_modules', 'service'), { recursive: true })
+    fs.writeFileSync(path.join(wNmNestedDb, 'node_modules', 'service', 'dev.db'), 'sqlite')
+    fs.mkdirSync(path.join(wNmClean, 'node_modules', 'service'), { recursive: true })
+    fs.writeFileSync(path.join(wNmClean, 'node_modules', 'service', 'index.js'), 'export {}\n')
+
+    assert.match(classify(wPs1, { cwd: repoDir }).refuse, /chưa commit/)
+    assert.equal(don(wPs1, { cwd: repoDir }).ok, false)
+    assert.equal(fs.existsSync(path.join(wPs1, '.claude', 'evidence', 'release.ps1')), true)
+
+    assert.match(classify(wNmNestedDb, { cwd: repoDir }).refuse, /node_modules\/service\/dev\.db/)
+    assert.equal(don(wNmNestedDb, { cwd: repoDir }).ok, false)
+    assert.equal(fs.existsSync(path.join(wNmNestedDb, 'node_modules', 'service', 'dev.db')), true)
+
+    const r = sweepWorktrees(repoDir, { dry: false, minAgeMin: 0, cwd: repoDir, t3Root: null })
+    assert.deepEqual(r.removed.map((x) => path.basename(x.path)).sort(), ['evidence-png', 'nm-nested-clean'])
+  })
+
+  test('vá review v2 #2: không nhận nhầm squash-merge khi repo dùng merge driver ours (.gitattributes hoặc merge.default)', () => {
+    for (const mode of ['attr', 'default']) {
+      const repoDir = repo()
+      git(repoDir, 'config', 'merge.ours.driver', 'true')
+      if (mode === 'attr') fs.writeFileSync(path.join(repoDir, '.gitattributes'), 'cfg.txt merge=ours\n')
+      else git(repoDir, 'config', 'merge.default', 'ours')
+      fs.writeFileSync(path.join(repoDir, 'cfg.txt'), 'base\n')
+      git(repoDir, 'add', '.')
+      git(repoDir, 'commit', '-qm', 'base cfg')
+
+      const wt = path.join(repoDir, '.claude', 'worktrees', `ours-${mode}`)
+      git(repoDir, 'worktree', 'add', '-q', '-b', `feat/ours-${mode}`, wt)
+      fs.writeFileSync(path.join(wt, 'cfg.txt'), 'feat-value\n')
+      git(wt, 'commit', '-qam', 'feat change')
+
+      fs.writeFileSync(path.join(repoDir, 'cfg.txt'), 'main-value\n')
+      git(repoDir, 'commit', '-qam', 'main change')
+
+      assert.match(classify(wt, { cwd: repoDir }).refuse, /chưa gộp/, mode)
+      const r = sweepWorktrees(repoDir, { dry: false, minAgeMin: 0, cwd: repoDir, t3Root: null })
+      assert.deepEqual(r.removed, [], mode)
+      assert.equal(fs.existsSync(wt), true, mode)
+      assert.notEqual(git(repoDir, 'branch', '--list', `feat/ours-${mode}`).trim(), '', mode)
+    }
+  })
+
+  test('vá review v2 #3: nhánh xoá dự phòng từ chối và giữ nguyên file nếu git gỡ dở làm mất metadata và còn file bên trong; vẫn dọn được nếu chỉ còn thư mục rỗng', () => {
+    const repoDir = repo()
+    const wtDirtyLoss = path.join(repoDir, '.claude', 'worktrees', 'partial-loss-dirty')
+    const wtEmptyLoss = path.join(repoDir, '.claude', 'worktrees', 'partial-loss-empty')
+    git(repoDir, 'worktree', 'add', '-q', '-b', 'feat/partial-loss-dirty', wtDirtyLoss)
+    git(repoDir, 'worktree', 'add', '-q', '-b', 'feat/partial-loss-empty', wtEmptyLoss)
+
+    const cDirty = classify(wtDirtyLoss, { cwd: repoDir })
+    assert.equal(cDirty.kind, 'worktree')
+    const rDirty = removeWorktreeDir(cDirty, wtDirtyLoss, {
+      killHolders: false,
+      gitRun: () => {
+        fs.rmSync(path.join(wtDirtyLoss, '.git'), { force: true })
+        fs.writeFileSync(path.join(wtDirtyLoss, 'late-after-meta-loss.txt'), 'new-data\n')
+        return { status: 255, stdout: '', stderr: 'error: simulated partial remove\n' }
+      },
+    })
+    assert.equal(rDirty.ok, false, rDirty.line)
+    assert.match(rDirty.line, /từ chối/)
+    assert.equal(fs.existsSync(path.join(wtDirtyLoss, 'late-after-meta-loss.txt')), true)
+
+    const cEmpty = classify(wtEmptyLoss, { cwd: repoDir })
+    assert.equal(cEmpty.kind, 'worktree')
+    const rEmpty = removeWorktreeDir(cEmpty, wtEmptyLoss, {
+      killHolders: false,
+      gitRun: () => {
+        for (const e of fs.readdirSync(wtEmptyLoss)) fs.rmSync(path.join(wtEmptyLoss, e), { recursive: true, force: true })
+        return { status: 255, stdout: '', stderr: 'error: failed to delete: Permission denied\n' }
+      },
+    })
+    assert.equal(rEmpty.ok, true, rEmpty.line)
+    assert.equal(fs.existsSync(wtEmptyLoss), false)
+  })
+
+  test('vá review v2 #5: chặn path traversal (..), chặn con chạy repo khác khi thiếu cwd, và luôn dừng con trước cha bất kể thứ tự CIM', () => {
+    const target = 'C:\\repo\\wt'
+    assert.equal(matchesPathInText('node "C:/repo/wt/../other/worker.js"', target), false)
+    assert.equal(matchesPathInText('node "C:/repo/wt/./sub/worker.js"', target), true)
+
+    const procs = [
+      { ProcessId: 21, ParentProcessId: 20, Name: 'esbuild.exe', ExecutablePath: 'C:\\repo\\wt\\node_modules\\esbuild.exe', CommandLine: 'esbuild.exe --service', CurrentDirectory: target },
+      { ProcessId: 20, ParentProcessId: 10, Name: 'node.exe', ExecutablePath: 'C:\\Program Files\\nodejs\\node.exe', CommandLine: 'node server.js', CurrentDirectory: target },
+      { ProcessId: 22, ParentProcessId: 20, Name: 'node.exe', ExecutablePath: 'C:\\Program Files\\nodejs\\node.exe', CommandLine: 'node "C:/another-repo/worker.js"', CurrentDirectory: '' },
+      { ProcessId: 23, ParentProcessId: 20, Name: 'node.exe', ExecutablePath: 'C:\\Program Files\\nodejs\\node.exe', CommandLine: 'node --config=C:/another-repo/cfg.js', CurrentDirectory: '' },
+      { ProcessId: 24, ParentProcessId: 20, Name: 'esbuild.exe', ExecutablePath: 'C:\\tools\\esbuild.exe', CommandLine: 'esbuild.exe --service', CurrentDirectory: '' },
+      { ProcessId: 30, ParentProcessId: 10, Name: 'node.exe', ExecutablePath: 'C:\\Program Files\\nodejs\\node.exe', CommandLine: 'node "C:/repo/wt/../other/worker.js"', CurrentDirectory: 'C:\\' },
+    ]
+    const pids = selectHolderPids(procs, target, 999)
+    assert.equal(pids.includes(22), false, 'không chọn con ở repo khác khi thiếu cwd')
+    assert.equal(pids.includes(23), false, 'không chọn con có cờ đường dẫn repo khác khi thiếu cwd')
+    assert.equal(pids.includes(30), false, 'không chọn tiến trình path traversal')
+    assert.equal(pids.includes(24), true, 'vẫn giữ con không lộ đường dẫn ngoài')
+    assert.ok(pids.indexOf(21) < pids.indexOf(20), `con 21 phải trước cha 20: ${JSON.stringify(pids)}`)
+    assert.ok(pids.indexOf(24) < pids.indexOf(20), `con 24 phải trước cha 20: ${JSON.stringify(pids)}`)
+  })
+
+  test('vá review v2 #6 (Windows live): giữ nguyên ký tự Unicode tiếng Việt trong CurrentDirectory khi dừng node giữ khoá', { skip: process.platform !== 'win32' }, async () => {
+    const repoDir = repo()
+    const wt = path.join(repoDir, '.claude', 'worktrees', 'ổ-test-cwd')
+    git(repoDir, 'worktree', 'add', '-q', '-b', 'feat/unicode-cwd', wt)
+    const realWt = fs.realpathSync.native(wt)
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { cwd: realWt, stdio: 'ignore', windowsHide: true })
+    try {
+      await new Promise((r) => setTimeout(r, 500))
+      const res = don(wt, { cwd: repoDir })
+      assert.equal(res.ok, true, res.line)
+      assert.equal(fs.existsSync(wt), false)
+    } finally {
+      try { child.kill() } catch { /* đã bị don dừng */ }
+    }
   })
 })
