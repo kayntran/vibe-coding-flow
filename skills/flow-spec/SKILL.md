@@ -6,8 +6,8 @@ description: Viết đặc tả SPEC, mã kiểm AC/S/P và làm rõ yêu cầu.
 # Làm rõ yêu cầu và viết SPEC
 
 - **Fast** (sửa nhỏ rõ, rủi ro thấp): bỏ SPEC hình thức, đi thẳng `flow-build`.
-- **Standard** (tính năng thường, dù nhiều file): viết `SPEC.md` thành **bản tóm tắt ngắn** (mục tiêu, kết quả kiểm được `AC-nn`, luồng chính & màn `S-nn`, giới hạn, quyền `P-nn`), **không cần ký / không dừng chờ duyệt SPEC**.
-- **Critical** (tiền, quyền, dữ liệu nhạy cảm/khó đảo ngược, kiến trúc lớn): làm sâu thêm dò trường hợp hiếm (`references/edge-cases.md`) và bản mẫu `ban-mau-*.md`.
+- **Standard một người** (phạm vi rõ, dễ đảo): `SPEC.md` là **MỘT bản chốt gọn** `## Bản chốt` — Kết quả, Ràng buộc, Không làm, `AC-nn` (hoặc `Thế nào là đạt`) kèm `` `lệnh` → kết quả mong đợi``, `P-nn` khi đụng quyền, bảng `S-nn` khi có màn/trạng thái mới. Không khung 6 mục, không PLAN riêng, **không ký / không chờ duyệt**.
+- **Critical** (tiền, quyền, dữ liệu nhạy cảm/khó đảo ngược, kiến trúc lớn) **hoặc nhiều làn**: dạng đủ `## Bạn duyệt`; Critical làm sâu thêm dò trường hợp hiếm (`references/edge-cases.md`) và bản mẫu `ban-mau-*.md`.
 SPEC đã có và còn hợp lệ thì dùng lại, không hỏi lại từ đầu.
 
 ## Thư mục tính năng
@@ -27,7 +27,7 @@ Không hỏi duyệt SPEC hay các chi tiết kỹ thuật/UI tự suy được 
 - **Rủi ro chưa duyệt** (tiêu tiền thật, xoá dữ liệu mất hẳn, gửi gì ra ngoài).
 - **Cần đổi hoặc cắt yêu cầu rõ** so với lời user giao.
 
-**Hợp đồng 4 trường** (ghi đầu SPEC, chỉ dòng ngắn):
+**Hợp đồng 4 trường** (bản chốt gọn chính là bốn trường này; dạng đủ ghi ở đầu SPEC, chỉ dòng ngắn):
 
 | Trường | Trả lời |
 |---|---|
@@ -48,9 +48,9 @@ App mới, màn mới hoặc đổi luồng ⇒ chạy gọn `flow-ux` trước 
 
 ## 5. Viết SPEC
 
-Ghi `docs/specs/<YYYY-MM-DD>-<slug>/SPEC.md` theo `assets/spec.md` (giữ mục `## Bạn duyệt` + 6 mục `###` để tương thích `spec-check`). Máy kiểm: `node ~/.claude/hooks/spec-check.mjs spec <SPEC.md>`.
+Ghi `docs/specs/<YYYY-MM-DD>-<slug>/SPEC.md` theo `assets/spec.md`: Standard một người dạng `## Bản chốt`; Critical/nhiều làn dạng `## Bạn duyệt` + 6 mục `###` (SPEC cũ giữ nguyên dạng đang có). Máy kiểm nhận cả hai dạng: `node ~/.claude/hooks/spec-check.mjs spec <SPEC.md>`.
 
-- Mỗi tiêu chí có mã `AC-nn` dạng `KHI <tình huống> THÌ HỆ THỐNG PHẢI <hành vi>`; trạng thái màn `S-nn`, quyền `P-nn` (dịch thẳng thành test).
+- Mỗi tiêu chí có mã `AC-nn` dạng `KHI <tình huống> THÌ HỆ THỐNG PHẢI <hành vi>` (bản chốt: thêm cách chứng minh `lệnh` → kết quả ở cuối dòng); trạng thái màn `S-nn`, quyền `P-nn` (dịch thẳng thành test).
 - Chỗ chưa rõ đánh `[CẦN LÀM RÕ]`; xử lý hết mới sang bước sau.
 - Giữ nguyên stack đã chốt ở `docs/STACK.md`. Chạm thứ dùng chung ⇒ chạy `flow-impact`, ghi kết quả vào SPEC.
 

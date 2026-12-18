@@ -150,6 +150,12 @@ function matchesGlob(pat, segs) {
   return false
 }
 
+// Đường dẫn (tương đối gốc repo) khớp một trong các glob của dự án (cùng luật glob với `private`); dùng cho `sensitive` của .claude/flow.json ở flow-gate.
+export function matchesProjectGlob(file, globs) {
+  const segs = String(file).replace(/\\/g, '/').replace(/^\.?\//, '').split('/').filter(Boolean)
+  return segs.length > 0 && [globs].flat().some((g) => typeof g === 'string' && matchesGlob(g, segs))
+}
+
 // projectCfg = nội dung .claude/flow.json (đã parse); `private` = mảng glob (hoặc một chuỗi) thêm vào bộ mặc định.
 export function isPrivateData(file, projectCfg) {
   const rel = String(file).replace(/\\/g, '/').replace(/^\.?\//, '')

@@ -65,7 +65,7 @@ Làm ra sai ý: quay về plan, sửa cụ thể hơn rồi làm lại phần đ
 
 ## Sổ tiến độ: `progress.md` cạnh SPEC.md
 
-Ngắn, tối đa 40 dòng:
+Ngắn, tối đa 40 dòng (Standard một người không có PLAN vẫn dùng mẫu này khi việc nhiều bước hoặc thuộc một mốc; bỏ mục Làn):
 
 ```
 # Tiến độ: <chủ đề>
@@ -74,6 +74,7 @@ Bước tiếp theo: <một câu, đủ cụ thể để làm ngay>   ← để 
 Đang chờ user gật: <việc gì, hoặc "không">
 Pha: <số + tên>
 Nhánh / worktree: <tên nhánh, đường worktree>
+Mốc: <M2 — chỉ khi thuộc kế hoạch sản phẩm docs/PRODUCT-PLAN.md; ROADMAP suy trạng thái mốc từ dòng này>
 Đã chốt: xem .claude/so-chot/INDEX.md (phạm vi chung + <YYYY-MM-DD>-<slug>) — quyết định mới ghi vào sổ chốt, không chép vào đây
 Làn:
 - [x] A <tên> — <worker> — gộp ở <commit>

@@ -17,7 +17,9 @@
 //                                       (EACCES/EPERM kèm địa chỉ:cổng / syscall connect / dial tcp = kết nối mạng bị chặn ⇒ mạng; chỉ lỗi trên đường dẫn file mới là quyền ghi)
 //   applyOverlay({ template, overlayDir, appDir, tokens }) → { added, replaced, kept, removed, moved, scripts, scriptsSet, patched }   phủ kit/templates/<type>/overlay/** (file ảnh/phông: sao chép nguyên byte,
 //                                       không điền {{TOKEN}}; template.scripts chỉ thêm script chưa có, template.scriptsSet đặt/đè script của lệnh tạo)
-//   create({ type, name, parent, pm, io }) → { dir, pm, steps, overlay, luu, notes, next }
+//   create({ type, name, parent, pm, io }) → { dir, pm, steps, overlay, nhap, luu, notes, next }
+//        nhap = { from, copied[], kept[] }: nháp đầu dự án ở <parent>/.flow-nhap/<tên>/ (BUSINESS.md, STACK.md, PRODUCT-PLAN.md) được chép vào docs/
+//        của app trong cùng commit "Tạo app" (file app đã có thì giữ, ghi vào kept); thư mục nháp KHÔNG bị xoá ở đây (skill dọn sau khi soát).
 //                                       các bước: kiểm máy → tạo → điểm lưu → lớp phủ → lệnh sau khi tạo (template.after) → cài thư viện → thư viện chạy ghim bản (deps) → công cụ kiểm (devDeps)
 //                                       → trình duyệt → bản đồ kiến trúc (arch init + gen) → dựng thử (build) → lưu
 //                                       ⇒ app mới chạy `flow-check` được ngay (template.json: devDeps, build; còn lại nằm trong overlay).
@@ -635,6 +637,25 @@ function commitAll(io, appDir, message) {
 
 // ---------- tạo ----------
 
+// Nháp làm TRƯỚC khi có thư mục app (flow-business, flow-stack, kế hoạch sản phẩm của flow-new-app) — chỉ đúng các tên này, file thường ≤ 1 MB.
+export const DRAFT_DOCS = ['BUSINESS.md', 'STACK.md', 'PRODUCT-PLAN.md']
+export function carryDrafts(parentAbs, name, appDir) {
+  const from = path.join(parentAbs, '.flow-nhap', name)
+  const out = { from, copied: [], kept: [] }
+  if (!isDir(from)) return out
+  for (const f of DRAFT_DOCS) {
+    let st
+    try { st = fs.lstatSync(path.join(from, f)) } catch { continue }
+    if (!st.isFile() || st.size > 1 << 20) continue
+    const to = path.join(appDir, 'docs', f)
+    if (exists(to)) { out.kept.push(`docs/${f}`); continue }
+    fs.mkdirSync(path.dirname(to), { recursive: true })
+    fs.copyFileSync(path.join(from, f), to)
+    out.copied.push(`docs/${f}`)
+  }
+  return out
+}
+
 function prepareTarget(parent, name) {
   const parentAbs = path.resolve(parent)
   if (exists(parentAbs) && !isDir(parentAbs)) throw new NewAppError(`"${parentAbs}" là một file, không phải thư mục. Chọn thư mục khác để đặt app.`)
@@ -767,10 +788,13 @@ export function create({ type, name, parent = '.', pm: wantPm, io: rawIo } = {})
 
   for (const n of template.notes) notes.push(n)
 
+  const nhap = carryDrafts(parentAbs, name, target)
+  if (nhap.copied.length) step('nhap', `Mang nháp đầu dự án vào app (${nhap.copied.join(', ')})…`)
+
   step('save', 'Lưu thành điểm "Tạo app"…')
   commitAll(io, target, 'Tạo app từ mẫu của kit')
   const point = luuTao(target, 'Tạo app', { now: io.now })
 
   const next = { cwd: target, dev: template.next.dev.replaceAll('{{PM_DEV}}', cmds.tokens.PM_DEV), url: template.next.url, open: template.next.open ?? null }
-  return { type, name, dir: target, pm, steps, overlay, luu: { tag: point.tag, name: point.name, created: point.created }, notes, next }
+  return { type, name, dir: target, pm, steps, overlay, nhap, luu: { tag: point.tag, name: point.name, created: point.created }, notes, next }
 }

@@ -1940,3 +1940,45 @@ describe('tim mềm nhiều từ · contextForTask (goi-y) · auditUsage (kiem-t
     assert.equal(JSON.parse(k.stdout).dang_dung, 1)
   })
 })
+
+// App mới / giao cả app: kế hoạch sản phẩm (docs/PRODUCT-PLAN.md, viết tay) chỉ ghi mốc; trạng thái mốc SUY từ progress.md "Mốc: Mx" ⇒ một nguồn trạng thái.
+// ROADMAP tự sinh hiện mốc nào xong / đang làm / chưa bắt đầu; phần nạp đầu phiên nói mốc đang làm và mốc kế ⇒ bị ngắt/nén vẫn làm tiếp đúng chỗ.
+describe('mốc sản phẩm (docs/PRODUCT-PLAN.md) trong ROADMAP và phần nạp', () => {
+  const PLAN = '# Kế hoạch sản phẩm\n\n## M1 — Đăng nhập và hồ sơ\nKiểm: ...\n\n```\n## M9 trong khối code không tính\n```\n\n## M2: Đặt hàng\n\n### M3 Báo cáo\n\n## Ngoài phạm vi\n'
+
+  test('parseMilestones: tiêu đề cấp 2–4 bắt đầu bằng Mx, bỏ khối code; parseProgress đọc "Mốc:"', () => {
+    assert.deepEqual(L.parseMilestones(PLAN), [{ ma: 'M1', ten: 'Đăng nhập và hồ sơ' }, { ma: 'M2', ten: 'Đặt hàng' }, { ma: 'M3', ten: 'Báo cáo' }])
+    assert.equal(L.parseProgress('# x\nTrạng thái: đang làm\nMốc: M2 — Đặt hàng\n').moc, 'M2')
+    assert.equal(L.parseProgress('# x\nTrạng thái: đang làm\n').moc, '')
+  })
+
+  test('ROADMAP: mốc xong / đang làm / chưa bắt đầu suy từ sổ tiến độ; PRODUCT-PLAN.md không bị ghi; phần nạp nói mốc đang làm và mốc kế (sau nén làm tiếp đúng mốc)', () => {
+    const root = repo()
+    write(root, 'docs/PRODUCT-PLAN.md', PLAN)
+    const before = read(root, 'docs/PRODUCT-PLAN.md')
+    assert.match(L.excerpt(root, { branch: 'main', coMod: true }), /mốc 0\/3 xong, kế M1/, 'vừa lập kế hoạch, chưa có tính năng ⇒ mốc kế là M1')
+    spec(root, '2026-12-18-dang-nhap', '# Tiến độ: đăng nhập\nTrạng thái: xong\nXong ngày: 2026-12-18\nMốc: M1\n')
+    spec(root, '2026-12-19-dat-hang', '# Tiến độ: đặt hàng\nTrạng thái: đang làm\nPha: thi công\nMốc: M2\nNhánh / worktree: feat/dat-hang\nBước tiếp theo: nối thanh toán\n')
+    L.write(root)
+    const rm = read(root, 'docs/ROADMAP.md')
+    assert.match(rm, /## Mốc sản phẩm \(1\/3 xong · nguồn: docs\/PRODUCT-PLAN\.md\)/)
+    assert.match(rm, /- M1 · Đăng nhập và hồ sơ · xong: 2026-12-18-dang-nhap/)
+    assert.match(rm, /- M2 · Đặt hàng · đang làm: 2026-12-19-dat-hang/)
+    assert.match(rm, /- M3 · Báo cáo · chưa bắt đầu/)
+    assert.match(rm, /2026-12-19-dat-hang — đặt hàng · mốc M2 · thi công · tiếp: nối thanh toán/)
+    assert.equal(read(root, 'docs/PRODUCT-PLAN.md'), before, 'kế hoạch sản phẩm là file viết tay: so-chot không ghi vào')
+    const ex = L.excerpt(root, { branch: 'feat/dat-hang', coMod: true })
+    assert.match(ex, /mốc 1\/3 xong, đang làm M2, kế M3 · tính năng đang làm: 2026-12-19-dat-hang/)
+    // đổi kế hoạch (thêm mốc) ⇒ dấu vân tay đổi, phần nạp tính lại
+    write(root, 'docs/PRODUCT-PLAN.md', `${PLAN}\n## M4 — Xuất file\n`)
+    assert.match(L.excerpt(root, { branch: 'feat/dat-hang', coMod: true }), /mốc 1\/4 xong/)
+  })
+
+  test('không có PRODUCT-PLAN.md ⇒ ROADMAP và phần nạp như cũ (không có mục mốc)', () => {
+    const root = repo()
+    spec(root, '2026-12-19-a', 'Trạng thái: đang làm\nMốc: M2\n')
+    L.write(root)
+    assert.doesNotMatch(read(root, 'docs/ROADMAP.md'), /Mốc sản phẩm/)
+    assert.doesNotMatch(L.excerpt(root, { branch: 'main', coMod: true }), /mốc/)
+  })
+})

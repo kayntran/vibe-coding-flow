@@ -73,6 +73,10 @@ Hook chặn việc **quên** flow, không chặn việc cố tình lách. Các d
 heredoc nằm trong chuỗi có nháy, `git -C"<path>"` viết liền, tên nhánh có escape ngoài nháy (`f\eat`),
 `cd <sai> || git merge x`. Ghi file bằng Bash (`echo > file`) không qua cổng Edit/Write. Quét secret không thấy phần
 sắp `git add` trong cùng lệnh với `git commit`, không quét file untracked, và push bỏ qua commit merge (`--no-merges`).
+Biên nhận soát độc lập (`.git/flow-gates/review-run-*.json`, cổng đòi khi diff đụng quyền/tiền/migration) do `review-ext.mjs`,
+hook SubagentStop hoặc `review-ext.mjs --collect --wt` ghi trên máy: tiến trình có quyền ghi vẫn tạo giả được, và `--collect` không kiểm
+được ai viết file nộp — cổng bắt việc quên soát hay tự soát thay soát độc lập, không chống cố tình làm giả. Nhận diện nhạy cảm theo tên
+file/thư mục và lệnh SQL thêm vào; logic quyền nằm trong file tên trung tính thì cần glob `sensitive` của `.claude/flow.json`.
 
 `.gitignore` là allowlist: credentials, transcript (`projects/`), `settings.json`, `logs/` không bao giờ lên repo.
 Repo này tự cho phép sửa thẳng (`.claude/allow-direct-edit`) vì cấu hình chỉ có hiệu lực tại `~/.claude`.

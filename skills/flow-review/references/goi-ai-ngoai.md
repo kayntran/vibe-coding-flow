@@ -21,8 +21,10 @@ Exit 0 xong · 1 lỗi/CLI chưa sẵn sàng/hết giờ ⇒ dự phòng (xem SK
 
 **Paseo:** đang ở Paseo vẫn chạy đúng lệnh trên (hiện ở ô "background tasks"), không tạo phiên Paseo [5wud].
 
-**T3 Code:** người soát là luồng con `delegate_task`, không gọi `review-ext.mjs`: cách chọn người soát khác họ người viết, brief và
-nhận kết quả theo skill `~/.claude/skills/flow-t3/SKILL.md`, mục "Soát code bằng model khác" [445w].
+**T3 Code:** người soát là luồng con `delegate_task`, không gọi model qua `review-ext.mjs`: cách chọn người soát khác họ người viết, brief và
+nhận kết quả theo skill `~/.claude/skills/flow-t3/SKILL.md`, mục "Soát code bằng model khác" [445w]. Luồng con ghi JSON đúng
+`review-schema.json` ra file rồi tự chạy `review-ext.mjs --collect <file> --out <json> --wt <WT> --reviewer "<hãng:model>"` ⇒ có biên nhận soát
+cho cổng gộp (bắt buộc khi diff nhạy cảm; biên nhận này ghi "nộp qua --collect", không kiểm được ai viết file).
 
 **Gửi sạch:** bỏ file bí mật/dữ liệu riêng khỏi diff và workspace, quét khoá cả dòng đã xoá, reviewer đọc thư mục tạm, không nhận
 biến môi trường dạng khoá. Chỉ gửi code, không gửi dữ liệu thật và khoá.

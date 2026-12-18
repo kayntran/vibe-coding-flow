@@ -1292,3 +1292,40 @@ test('reviewerEnv: lọc cả theo GIÁ TRỊ — tên vô hại nhưng giá tr�
   assert.deepEqual(Object.keys(reviewerEnv(parent, 'codex')).sort(), ['EMAIL', 'HOME', 'LOG_LEVEL', 'OPENAI_API_KEY', 'PATH', 'REPO_URL'])
   assert.deepEqual(Object.keys(reviewerEnv(parent, 'grok')).sort(), ['EMAIL', 'HOME', 'LOG_LEVEL', 'PATH', 'REPO_URL'])
 })
+
+// Biên nhận soát độc lập cho cổng gộp (flow-gate): do CHÍNH wrapper ghi sau khi gọi model và bóc được JSON, gắn đúng patch-id của diff main...HEAD.
+describe('biên nhận soát độc lập (review-run-*)', () => {
+  const gatesOf = (repo) => path.join(repo, '.git', 'flow-gates')
+  const runsOf = (repo) => (fs.existsSync(gatesOf(repo)) ? fs.readdirSync(gatesOf(repo)) : []).filter((n) => n.startsWith('review-run-'))
+    .map((n) => JSON.parse(fs.readFileSync(path.join(gatesOf(repo), n), 'utf8')))
+  const gatePid = (repo) => /^pid: ([0-9a-f]{40,})$/m.exec(spawnSync(process.execPath, [path.join(path.dirname(SCRIPT), 'flow-gate.mjs'), 'status'], { cwd: repo, encoding: 'utf8', windowsHide: true }).stdout)?.[1]
+
+  test('lượt soát xong (exit 0) ⇒ một biên nhận: patch-id trùng cổng gộp, nhãn lấy từ lượt gọi của wrapper (không lấy trường "reviewer" model tự khai), đếm lỗi nặng', async () => {
+    const repo = makeRepo()
+    const h = harness({ reply: () => ({ stdout: JSON.stringify({ ...R, reviewer: 'tự khai: GPT-99 siêu cấp' }) }) })
+    assert.equal(await run(h.args(repo, 'codex'), h.deps), 0, errText(h))
+    const [rec, ...rest] = runsOf(repo)
+    assert.equal(rest.length, 0)
+    assert.equal(rec.nguon, 'review-ext')
+    assert.equal(rec.patchId, gatePid(repo))
+    assert.equal(rec.head, git(repo, 'rev-parse', 'HEAD').trim())
+    assert.doesNotMatch(rec.label, /GPT-99/)
+    assert.deepEqual([rec.role, rec.findings, rec.blocking], ['reviewer', 1, 1])
+  })
+
+  test('lượt hỏng (không ra JSON) ⇒ không có biên nhận; --collect có --wt ⇒ biên nhận nguon=collect kèm mã băm file nộp; --collect không --wt ⇒ không ghi', async () => {
+    const repo = makeRepo()
+    const bad = harness({ reply: () => ({ stdout: 'không có JSON' }) })
+    assert.equal(await run(bad.args(repo, 'codex'), bad.deps), 1)
+    assert.equal(runsOf(repo).length, 0)
+    const res = path.join(tmp('rx-col2-'), 'result.json')
+    fs.writeFileSync(res, JSON.stringify({ findings: [], areas_checked: 'a.js' }))
+    const out = path.join(tmp('rx-col3-'), 'review.json')
+    assert.equal(await run(['--collect', res, '--out', out, '--model', 'gemini'], harness().deps), 0)
+    assert.equal(runsOf(repo).length, 0)
+    assert.equal(await run(['--collect', res, '--out', out, '--model', 'gemini', '--wt', repo, '--reviewer', 'T3 gemini (luồng con)'], harness().deps), 0)
+    const [rec] = runsOf(repo)
+    assert.deepEqual([rec.nguon, rec.label, rec.blocking, rec.patchId], ['collect', 'T3 gemini (luồng con)', 0, gatePid(repo)])
+    assert.match(rec.inputSha, /^[0-9a-f]{64}$/)
+  })
+})

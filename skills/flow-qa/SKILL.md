@@ -47,7 +47,7 @@ Test giả tính là chưa kiểm.
 
 ## 2. Dùng thử như người thật
 
-1. Lấy QA charter trong PLAN.md (cỡ S: tự viết 3-5 dòng từ yêu cầu). Chọn nơi chạy:
+1. Lấy QA charter trong PLAN.md; không có PLAN ⇒ từ các dòng chứng minh của bản chốt (cỡ S: tự viết 3-5 dòng từ yêu cầu). Chọn nơi chạy:
    `node ~/.claude/hooks/devin-vm.mjs where --dir <worktree> [--need <nhãn của charter>]` ⇒ `devin` thì brief thêm `runner=devin os=<os>` (qa-tester làm theo skill `flow-devin`), `local` thì báo user một dòng lý do.
 2. Agent `qa-tester` — brief: charter, lệnh chạy app, **port riêng** từ `node ~/.claude/hooks/wt-env.mjs alloc <đường worktree>` (`PORT_BASE`), dữ liệu và tài khoản test (từ seed của dự án), đường ghi `<scratchpad>/qa/qa-report.md`.
    - Nhiều luồng độc lập ⇒ 2-3 `qa-tester` song song, mỗi con một nhóm tiêu chí và port riêng.
@@ -58,6 +58,7 @@ Test giả tính là chưa kiểm.
    đang chạy có bước soát giao diện riêng (`flow-feature`, `flow-bugfix`) thì bước đó lo; phần đã soát lúc làm mà chưa đổi thêm thì không soát lại.
    Sửa logic trong file giao diện mà màn hình không đổi ⇒ bỏ bước này.
 5. SPEC có `P-nn` ⇒ mỗi mã: chạy test với hai người dùng thật ở lớp chặn quyền thật (DB có policy: hai user; API: hai phiên; giao diện: hai trình duyệt) ⇒ xanh; tắt đúng chặn quyền đó TRONG worktree (không commit) ⇒ chạy lại phải ĐỎ ⇒ khôi phục. Báo cáo ghi mỗi mã một dòng `P-01: đỏ khi tắt: có — <file test>`; thiếu thì lệnh đóng dấu QA từ chối và nêu mã đó.
+   Diff đụng đăng nhập/quyền (máy nhận theo file thật: `flow-gate.mjs status` dòng `nhạy cảm:`) mà SPEC không có `P-nn` (bản chốt không khai, "Không áp dụng", hay không SPEC) ⇒ vẫn kiểm: đổi luật quyền ⇒ tắt chặn quyền thấy test đỏ, ghi `Quyền: đỏ khi tắt: có — <file test>`; không đổi luật quyền ⇒ chạy test quyền sẵn có, ghi `Quyền: không đổi — <lệnh/test đã chạy>`. Thiếu dòng này lệnh đóng dấu QA từ chối.
 6. Đọc báo cáo, mở 1-2 ảnh của bug nặng nhất để kiểm lời báo. Có bug ⇒ `flow-fix`, rồi chạy lại đúng tiêu chí hỏng và một vòng luồng chính.
 
 ## 3. Tự kiểm trải nghiệm

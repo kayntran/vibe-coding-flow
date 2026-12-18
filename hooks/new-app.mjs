@@ -6,6 +6,7 @@
 //          Go (app máy tính) cũ hơn bản không còn lỗ hổng đã biết (versions.json go.safe) ⇒ in thêm mục "Nên cập nhật" kèm lệnh cập nhật (winget/brew) cho user tự chạy; KHÔNG chặn, exit vẫn 0 (JSON: trường advice).
 //   create --type <loại> --name <tên> [--dir <thư mục cha>] [--pm pnpm|npm] [--json]
 //          tạo <thư mục cha>/<tên> bằng lệnh chính hãng ghim bản + lớp phủ của kit + (nếu mẫu có) lệnh sau khi tạo, bật git và điểm lưu "Tạo app". Thư mục đích đã có đồ ⇒ từ chối, không đè.
+//          Có nháp <thư mục cha>/.flow-nhap/<tên>/{BUSINESS,STACK,PRODUCT-PLAN}.md ⇒ chép vào docs/ của app trong commit "Tạo app".
 //          web-public = webapp có trang công khai (React Router trên Cloudflare Workers; Google và Zalo/Facebook đọc được trang).
 // Exit: 0 xong · 1 lỗi hoặc từ chối (mạng, quyền, ổ đĩa, thư mục đã có đồ…) · 2 dùng sai · 3 máy thiếu phần mềm (doctor/create).
 import fs from 'node:fs'
@@ -79,6 +80,8 @@ function createLines(r, label) {
   const o = r.overlay
   lines.push(`Lớp phủ của kit: thêm ${o.added.length} file${o.replaced.length ? `, thay ${o.replaced.length} file mẫu` : ''}${o.removed.length ? `, gỡ ${o.removed.join(', ')}` : ''}.`)
   lines.push(`Chạy thử: cd "${r.dir}" && ${r.next.dev}`, `Mở: ${r.next.url}${r.next.open ? ` (${r.next.open})` : ''}`)
+  if (r.nhap?.copied.length) lines.push(`Đã mang nháp vào app: ${r.nhap.copied.join(', ')} (cùng commit "Tạo app"). Soát xong thì dọn ${r.nhap.from} bằng don.mjs.`)
+  if (r.nhap?.kept.length) lines.push(`Giữ file app đã có, không chép nháp đè: ${r.nhap.kept.join(', ')} (so tay với ${r.nhap.from}).`)
   for (const n of r.notes) lines.push(`Lưu ý: ${n}`)
   return lines
 }

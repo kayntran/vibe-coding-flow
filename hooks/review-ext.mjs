@@ -18,6 +18,8 @@
 //  3. workspace: reviewer KHÔNG thấy worktree thật mà thấy thư mục tạm dựng từ `git archive HEAD` (bỏ file nhạy cảm/dữ liệu riêng/liên kết/file quá lớn),
 //     scanDir({outbound:true}) phải sạch (file nhị phân quét không được thì bị xoá khỏi workspace); xoá sau khi xong (kể cả khi lỗi).
 //  4. kết quả: output của reviewer (raw + JSON) quét scanText trước khi ghi file; có khoá ⇒ exit 3, không ghi gì (prompt injection).
+// Biên nhận soát độc lập: ghi xong <out> ⇒ recordReviewRun (flow-gate.mjs) lưu .git/flow-gates/review-run-<patch-id>-….json gồm commit/patch-id đã soát,
+// nhãn lượt gọi của CHÍNH wrapper (không lấy trường model tự khai), số lỗi và số lỗi nặng. --collect chỉ ghi khi có --wt (nguon=collect: không kiểm được ai viết file).
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, existsSync, readdirSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -30,6 +32,8 @@ import { resolve as resolveModel, parseAgyCatalog, pickModel } from "./lib/model
 import { contextForTask } from "./lib/so-chot.mjs";
 import { staleHint } from "./lib/updates.mjs";
 import { scanDiff, scanText, scanDir, isSensitiveFile, isPrivateData, unquoteGitPath, diffSectionPaths } from "./lib/secrets.mjs";
+import { recordReviewRun } from "./flow-gate.mjs";
+import { createHash } from "node:crypto";
 
 export { GROK_ENV };
 
@@ -52,6 +56,18 @@ export function parseArgs(argv) {
   o.timeout = Number(o.timeout);
   return o;
 }
+
+const BLOCKING = /^(blocker|critical|major|high)$/i;
+// Ghi biên nhận cho cổng gộp; lỗi ghi không làm hỏng lượt soát (chỉ báo một dòng: cổng sẽ coi như chưa có nguồn soát độc lập).
+function recordRun(wt, o, meta, io) {
+  try {
+    const r = recordReviewRun(wt, { base: o.base, ...meta });
+    if (!r) io.err("! Chưa ghi được biên nhận soát (không xác định được diff của nhánh) — cổng gộp sẽ coi như chưa có lượt soát độc lập cho bản này.");
+  } catch (e) {
+    io.err(`! Chưa ghi được biên nhận soát: ${e.message}`);
+  }
+}
+const blockingOf = (result) => result.findings.filter((f) => BLOCKING.test(String(f?.severity ?? f?.level ?? ""))).length;
 
 // Lấy object JSON cân ngoặc đầu tiên có mảng "findings" (model hay in thêm chữ trước/sau, hoặc in JSON hai lần).
 export function extractReview(text) {
@@ -433,6 +449,10 @@ function collect(o, io) {
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify(result, null, 2));
   io.out(`${result.reviewer}: ${result.findings.length} finding → ${out}`);
+  if (o.wt) {
+    recordRun(resolve(o.wt), o, { nguon: "collect", label: result.reviewer, role: o.role ?? null, findings: result.findings.length, blocking: blockingOf(result),
+      inputSha: createHash("sha256").update(raw).digest("hex") }, io);
+  }
   return 0;
 }
 
@@ -631,6 +651,7 @@ async function review(o, io, deps) {
     result.reviewer = call.label;
     writeFileSync(out, JSON.stringify(result, null, 2));
     io.out(`${result.reviewer}: ${result.findings.length} finding, ${secs}s → ${out}`);
+    recordRun(wt, o, { nguon: "review-ext", label: call.label, role, findings: result.findings.length, blocking: blockingOf(result) }, io);
     return 0;
   } finally {
     if (!keep) try { rmSync(ws, { recursive: true, force: true, maxRetries: 3 }); } catch { io.err(`Không xoá được workspace tạm ${ws} (nội dung đã lọc sạch); xoá tay khi rảnh.`); }

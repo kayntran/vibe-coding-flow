@@ -20,7 +20,9 @@ Trước dòng sửa đầu tiên, có đủ 4 điều sau (SPEC/PLAN đã ghi t
 | Tiêu chí xong | Lệnh hoặc hành động nào chứng minh, kết quả mong đợi |
 
 Trước khi thi công hay giao worker cho chủ đề/file X ⇒ tra quyết định liên quan bằng `mcp__so-chot__tim_chot` hoặc `node ~/.claude/hooks/lib/so-chot.mjs goi-y <repo> "<chủ đề/file>"` và dán mã `[mã4]` vào brief; không tự làm trái điều đã chốt. Tự đọc chuẩn, tiền lệ, chọn mặc định dễ đảo cho chi tiết kỹ thuật. Chỉ hỏi gộp nếu thiếu quyết định nghiệp vụ chưa rõ, rủi ro chưa duyệt hoặc cần đổi/cắt yêu cầu.
-Standard/Critical chưa có PLAN ⇒ sang `flow-plan`. Đọc code và test quanh chỗ sửa trước khi viết; dùng lại mẫu sẵn có.
+Critical hoặc nhiều làn chưa có PLAN ⇒ sang `flow-plan`. Standard một người: bản chốt (`## Bản chốt`) chính là 4 điều trên, không lập PLAN. Đọc code và test quanh chỗ sửa trước khi viết; dùng lại mẫu sẵn có.
+**Nâng mức khi rủi ro tăng:** giữa chừng hoá ra đụng tiền, đăng nhập/quyền, dữ liệu nhạy cảm, migration khó đảo hay phải chia làn ⇒ dừng sửa, bổ sung SPEC/PLAN đúng mức mới rồi làm tiếp; không tự hạ hạng vì diff nhỏ.
+**Luồng tự làm** (giao cả app, `flow-away`): code luôn trên nhánh tính năng, không commit code thẳng nhánh chính; chỉ tích hợp sau `node ~/.claude/hooks/flow-gate.mjs verify <nhánh>` đạt (cùng cổng với lệnh gộp).
 
 Fast và Standard tuần tự một mình (không đụng phiên khác/dev server) làm thẳng; chỉ tách `flow-worktree` khi thật sự cần cô lập. Việc đụng thứ dùng chung ⇒ `flow-impact` trước.
 UI chuẩn có sẵn (1 bản trực tiếp) làm ngay không chờ; chỉ task phụ thuộc bản demo nhiều phương án (2–3 / 3 bản chưa chốt) mới ghi `(chờ demo)` [xwuk].
@@ -37,8 +39,8 @@ Một mình làm tuần tự gọn hơn thì **không chia worker** (Fast và St
 1. Đọc task và tiêu chí của nó.
 2. Sửa tối thiểu đúng bài đạt tiêu chí; **tự bỏ ý tưởng AI thêm**, không thêm lựa chọn/thao tác hay dọn dẹp ngoài phạm vi.
 3. **Kiểm hẹp:** chạy test của phần vừa sửa; đọc kết quả thật rồi mới kết luận.
-4. Đạt ⇒ đổi `- [ ]` thành `- [x]` trong PLAN (nếu có). Chưa đạt thì chưa tick.
-5. Commit cùng PLAN đã tick.
+4. Đạt ⇒ đổi `- [ ]` thành `- [x]` trong PLAN (nếu có); không có PLAN ⇒ chạy đúng dòng chứng minh của bản chốt. Chưa đạt thì chưa tick.
+5. Commit (cùng PLAN đã tick nếu có).
 
 PLAN cũ không có ô tick ⇒ ghi vào mục `## Kết quả`, không bắt viết lại plan.
 
@@ -76,5 +78,5 @@ Ngoại lệ kiểm do user duyệt cụ thể (vẫn giữ an toàn) ⇒ ghi `C
 ## 6. Kết thúc
 
 - Mọi tiêu chí có bằng chứng kiểm thật; thiếu kiểm bắt buộc chưa có ngoại lệ được duyệt ⇒ không kết thúc xanh (chặn).
-- Khi có `PLAN.md`: `node ~/.claude/hooks/plan-check.mjs <PLAN.md> --done` sạch; plan hoàn tất nằm cùng commit với code [m2is].
+- Khi có `PLAN.md`: `node ~/.claude/hooks/plan-check.mjs <PLAN.md> --done` sạch; plan hoàn tất nằm cùng commit với code [m2is]. Không có PLAN: mỗi dòng chứng minh của bản chốt có kết quả thật, ghi vào báo cáo QA.
 - Cập nhật `Bước tiếp theo` trong `progress.md` (nếu có) rồi sang `flow-qa`.

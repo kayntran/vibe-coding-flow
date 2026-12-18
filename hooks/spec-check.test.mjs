@@ -176,3 +176,21 @@ describe('codes', () => {
     assert.match(r.stdout, /0 mã S-nn.*0 mã P-nn/)
   })
 })
+
+// Standard một người: một bản chốt gọn thay SPEC 6 mục + PLAN; CLI nhận dạng này, vẫn đòi cách chứng minh và mã không trùng.
+describe('spec — bản chốt gọn', () => {
+  const BRIEF = (ac = '- AC-01: KHI bấm Tải THÌ HỆ THỐNG PHẢI tải CSV — `pnpm test csv` → 3 test xanh\n') =>
+    `# Xuất CSV\n\n## Bản chốt\n- Kết quả: chủ shop tải đơn thành CSV\n- Ràng buộc: giữ API cũ\n- Không làm: xuất Excel\n${ac}`
+  test('đủ ⇒ exit 0, nói rõ "bản chốt gọn" và số dòng chứng minh; thiếu cách chứng minh ⇒ exit 1 kèm cách sửa', () => {
+    const dir = tmp()
+    put(dir, 'SPEC.md', BRIEF())
+    const ok = cli(['spec', 'SPEC.md'], { cwd: dir })
+    assert.equal(ok.status, 0, ok.stdout)
+    assert.match(ok.stdout, /SPEC đạt \(bản chốt gọn\): SPEC\.md — 1 dòng chứng minh/)
+    put(dir, 'SPEC.md', BRIEF('- AC-01: KHI bấm Tải THÌ HỆ THỐNG PHẢI tải CSV\n'))
+    const bad = cli(['spec', 'SPEC.md'], { cwd: dir })
+    assert.equal(bad.status, 1)
+    assert.match(bad.stdout, /AC-01\) chưa có lệnh\/hành động chứng minh/)
+    assert.match(bad.stdout, /Sửa: /)
+  })
+})

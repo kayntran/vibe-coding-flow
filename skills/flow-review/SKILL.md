@@ -7,6 +7,7 @@ description: Soát cuối code cả nhánh bằng model khác trước khi gộp
 
 **Một lượt cuối trên bản sẽ gộp.** Fast (sửa rất nhỏ chữ/màu) dùng tự soát nhanh diff và bằng chứng rồi đóng dấu review (`flow-gate.mjs stamp review`), bỏ bước gọi model ngoài.
 Standard soát theo rủi ro, Critical cần người soát độc lập. Không tạo worktree mới cho việc chỉ đọc.
+**Diff nhạy cảm theo máy** (`flow-gate.mjs status` dòng `nhạy cảm:` — đụng quyền/tiền/migration theo file thật, hay glob `sensitive` của `.claude/flow.json`): tự soát không đủ, cổng gộp đòi biên nhận soát độc lập do công cụ ghi cho đúng bản code — `review-ext.mjs`, Agent `code-reviewer`, hoặc phiên soát T3/Paseo nộp qua `review-ext.mjs --collect <file> --out <json> --wt <WT> --reviewer "<hãng:model>"`. Báo cáo cuối phải liệt kê đủ BLOCKER/MAJOR lượt soát đã báo (kèm trạng thái); `findings` rỗng tự viết không thay được.
 Đối chiếu cả số lựa chọn, bước thừa, phần ngoài yêu cầu và chuẩn app (Select, Titlebar). Phát hiện AI tự thêm ⇒ cắt.
 Không được cắt yêu cầu rõ để làm đơn giản khi chưa được duyệt.
 
@@ -24,7 +25,7 @@ theo mức của `flow-qa` + `node ~/.claude/hooks/deps-check.mjs --repo <WT> --
 
 ## 1. Đối chiếu yêu cầu trước
 
-Lấy mục "Bạn duyệt" và tiêu chí nghiệm thu trong SPEC (không có SPEC ⇒ lấy yêu cầu trong hội thoại, ghi một dòng vào `--note`).
+Lấy mục "Bạn duyệt" (hoặc "Bản chốt") và tiêu chí nghiệm thu trong SPEC (không có SPEC ⇒ lấy yêu cầu trong hội thoại, ghi một dòng vào `--note`).
 Với mỗi điều user duyệt: code đã làm chưa, làm khác đi ở đâu, có thêm thứ không ai xin không. Việc này do captain làm,
 bằng `git diff main...HEAD`; lệch thì thành finding như mọi lỗi khác. Code đúng mà sai yêu cầu vẫn là sai.
 
@@ -72,7 +73,7 @@ Lời reviewer là gợi ý, không phải lệnh. Lỗi không có `path:line` 
 Sửa xong ⇒ test lại (QA lại nếu đụng UI); diff đổi nên dấu cũ mất hiệu lực:
 - Đã sửa BLOCKER/MAJOR ⇒ MỘT lượt theo thang `reviewer` trên diff mới, `--note` thêm "chỉ báo BLOCKER/MAJOR, kiểm các chỗ đã sửa: <danh sách>".
 - Chỉ sửa MINOR ⇒ không gọi lại model: captain đọc `git diff <commit đã review>..HEAD` và ghi delta vào JSON cũ
-  (trường: `references/dong-dau.md`).
+  (trường: `references/dong-dau.md`). Phần sửa đó đụng file nhạy cảm ⇒ biên nhận cũ không còn tính, soát lại bằng một lượt độc lập.
 
 **Lỗi nặng AI tự sửa, không hỏi** [p126]: còn lỗi nặng sau lượt kiểm lại ⇒ sửa và kiểm lại thêm một vòng (tối đa 2 vòng sửa). Cách sửa
 duy nhất là đổi hành vi app ngoài yêu cầu (chặn người dùng, bỏ tính năng…) ⇒ không tự sửa, hỏi ngay như dưới.

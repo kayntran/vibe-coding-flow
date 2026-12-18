@@ -9,11 +9,17 @@
 //                                       `Không tải dữ liệu` dưới tiêu đề màn ⇒ chỉ cần ≥1 dòng trạng thái (tên gì cũng được).
 //   App gắn mã vào phần tử gốc của trạng thái: data-s="S-01" (cũng data-s='S-01', data-s={"S-01"}); test nhắc mã trong tên test hoặc selector.
 //
+// Dạng gọn (Standard một người, phạm vi rõ, dễ đảo — MỘT bản chốt, không ép PLAN): `## Bản chốt` (không có `## Bạn duyệt`) gồm các dòng
+//   `- Kết quả: …` · `- Ràng buộc: …` · `- Không làm: …` (bắt buộc, không để trống) và dòng chứng minh: `- AC-01: KHI … THÌ … — \`lệnh\` → <mong đợi>`
+//   hoặc `- Thế nào là đạt: \`lệnh\` → <mong đợi>` (≥ 1 dòng; mọi dòng chứng minh phải có \`lệnh\` → kết quả). Quyền khi liên quan: `- P-01: …`
+//   (hoặc `- Quyền: không áp dụng — <lý do>`); màn có trạng thái: `#### <màn>` + bảng như dạng đủ (tuỳ chọn). Mã vẫn duy nhất toàn dự án.
+//
 // Hàm xuất (hợp đồng cho flow-check, flow-gate, new-app):
-//   parseSpec(text) → { hasApproval, sections:{<tên mục chuẩn>:string}, missing:string[], screens:[{name,line,loadsData,hasTable,states:[{code,when,line}]}],
-//                      sCodes:[{code,screen,line}], pCodes:[{code,line,text}], pNotApplicable, dupes:string[] }
+//   parseSpec(text) → { hasApproval, form:'du'|'gon'|null, sections:{<tên mục chuẩn>:string}, missing:string[], screens:[{name,line,loadsData,hasTable,states:[{code,when,line}]}],
+//                      sCodes:[{code,screen,line}], pCodes:[{code,line,text}], pNotApplicable, dupes:string[], fields:{<trường bản chốt>:string}, proofs:[{code,line,text}] }
 //        tên mục so không phân biệt hoa thường/dấu (NFC, bỏ dấu); `missing` = mục không có tiêu đề HOẶC để trống; mục đầu tiên thắng nếu tiêu đề lặp.
-//        Bỏ qua tiêu đề/bảng nằm trong khối ``` . hasApproval=false (SPEC kiểu cũ) ⇒ missing là cả 6 mục.
+//        Bỏ qua tiêu đề/bảng nằm trong khối ``` . hasApproval=false (SPEC kiểu cũ) ⇒ missing là cả 6 mục. Dạng gọn: hasApproval=true, form='gon',
+//        `missing` = trường bản chốt thiếu/trống (sections/6 mục không xét).
 //   specProblems(text) → [{ msg, fix }]     SPEC kiểu cũ ⇒ đúng một problem "SPEC chưa có phần Bạn duyệt".
 //   openSpecs(dir) → string[]               đường dẫn TUYỆT ĐỐI của docs/specs/*/SPEC.md mà progress.md cùng thư mục không có `Trạng thái: xong` (không có progress ⇒ mở).
 //   traceCodes(dir, specPaths) → { ok, problems:[{code,kind:'duplicate-code'|'missing-in-app'|'missing-test',file,line,msg,fix}], counts:{s,p} }
@@ -139,14 +145,50 @@ function parseRights(lines, fenced, { from, to }) {
   return res
 }
 
+// Dạng gọn: trường bắt buộc (khoá so không dấu → tên hiển thị) và dòng chứng minh.
+export const BRIEF_FIELDS = ['Kết quả', 'Ràng buộc', 'Không làm']
+const BRIEF_KEY = new Map([...BRIEF_FIELDS.map((n) => [fold(n), n]), ['ngoai pham vi', 'Không làm']])
+const FIELD_LINE = /^\s*(?:[-*+]|\d+[.)])?\s*[*_`]*([^:：*_`]{2,40}?)[*_`\s]*[:：][*_`]*\s*(.*?)\s*$/
+const AC_LINE = /^\s*(?:[-*+]|\d+[.)])?\s*[*_`]*(AC-\d+)[*_`\s]*[:：][*_`]*\s*(\S.*?)\s*$/
+const PASS_KEYS = new Set(['the nao la dat', 'tieu chi xong', 'chung minh'])
+const PROVED = /`[^`]+`\s*(?:→|->)\s*\S/ // cùng luật Verify của plan-check: lệnh chạy được + kết quả mong đợi
+const PERM_NONE = /^[\s>*_`+-]*quyen[*_`\s]*[:：][*_`\s]*khong ap dung[*_`\s]*[—–:-]+[*_`\s]*\S/
+
+function parseBrief(res, lines, heads, fenced, bi, end) {
+  res.hasApproval = true
+  res.form = 'gon'
+  for (let i = heads[bi].line; i < end; i++) {
+    if (fenced[i]) continue
+    const ln = lines[i]
+    const ac = AC_LINE.exec(ln)
+    if (ac) { res.proofs.push({ code: ac[1], line: i + 1, text: ac[2] }); continue }
+    const p = P_LINE.exec(ln)
+    if (p) { res.pCodes.push({ code: p[1], line: i + 1, text: p[2] }); continue }
+    if (PERM_NONE.test(fold(ln))) { res.pNotApplicable = true; continue }
+    const f = FIELD_LINE.exec(ln)
+    if (!f) continue
+    const key = fold(plain(f[1]))
+    if (PASS_KEYS.has(key)) res.proofs.push({ code: null, line: i + 1, text: f[2] })
+    else if (BRIEF_KEY.has(key) && !(BRIEF_KEY.get(key) in res.fields)) res.fields[BRIEF_KEY.get(key)] = f[2]
+  }
+  res.missing = BRIEF_FIELDS.filter((n) => !res.fields[n]?.replace(/<!--[\s\S]*?-->/g, '').trim())
+  res.screens = parseScreens(lines, heads, fenced, { from: heads[bi].line, to: end })
+}
+
 export function parseSpec(text) {
   const { lines, heads, fenced } = scan(text)
-  const res = { hasApproval: false, sections: {}, missing: [], screens: [], sCodes: [], pCodes: [], pNotApplicable: false, dupes: [] }
-  const bi = heads.findIndex((h) => h.level === 2 && /^(phan )?ban duyet\b/.test(headKey(h.title)))
-  if (bi < 0) { res.missing = [...SECTIONS]; return res }
-  res.hasApproval = true
+  const res = { hasApproval: false, form: null, sections: {}, missing: [], screens: [], sCodes: [], pCodes: [], pNotApplicable: false, dupes: [], fields: {}, proofs: [] }
   // chỉ số dòng (0-based, loại trừ) nơi tiêu đề kế tiếp có cấp ≤ maxLevel bắt đầu
   const endOf = (i, maxLevel) => { const n = heads.slice(i + 1).find((h) => h.level <= maxLevel); return n ? n.line - 1 : lines.length }
+  const bi = heads.findIndex((h) => h.level === 2 && /^(phan )?ban duyet\b/.test(headKey(h.title)))
+  if (bi < 0) {
+    const gi = heads.findIndex((h) => h.level === 2 && /^ban chot\b/.test(headKey(h.title)))
+    if (gi < 0) { res.missing = [...SECTIONS]; return res }
+    parseBrief(res, lines, heads, fenced, gi, endOf(gi, 2))
+    return finishCodes(res)
+  }
+  res.hasApproval = true
+  res.form = 'du'
   const blockEnd = endOf(bi, 2)
   const bodies = {}
   heads.forEach((h, i) => {
@@ -161,9 +203,13 @@ export function parseSpec(text) {
   }
   if (bodies[SCREENS]) res.screens = parseScreens(lines, heads, fenced, bodies[SCREENS])
   if (bodies[DATA]) Object.assign(res, parseRights(lines, fenced, bodies[DATA]))
+  return finishCodes(res)
+}
+
+function finishCodes(res) {
   for (const sc of res.screens) for (const st of sc.states) if (S_RE.test(st.code)) res.sCodes.push({ code: st.code, screen: sc.name, line: st.line })
   const count = new Map()
-  for (const { code } of [...res.sCodes, ...res.pCodes]) count.set(code, (count.get(code) ?? 0) + 1)
+  for (const { code } of [...res.sCodes, ...res.pCodes, ...res.proofs.filter((p) => p.code)]) count.set(code, (count.get(code) ?? 0) + 1)
   res.dupes = [...count].filter(([, n]) => n > 1).map(([code]) => code)
   return res
 }
@@ -206,22 +252,35 @@ function screenProblems(sc) {
   return out
 }
 
+function briefProblems(s) {
+  const out = s.missing.map((name) => ({
+    msg: name in s.fields ? `Bản chốt: dòng "${name}" đang để trống.` : `Bản chốt thiếu dòng "${name}".`,
+    fix: `Thêm "- ${name}: …" (một dòng ngắn) dưới "## Bản chốt".`,
+  }))
+  if (!s.proofs.length) out.push({ msg: 'Bản chốt chưa có cách chứng minh kết quả.', fix: 'Thêm "- AC-01: KHI … THÌ HỆ THỐNG PHẢI … — `lệnh` → kết quả mong đợi" (hoặc "- Thế nào là đạt: `lệnh` → kết quả mong đợi").' })
+  for (const p of s.proofs.filter((x) => !PROVED.test(x.text))) {
+    out.push({ msg: `Bản chốt dòng ${p.line}${p.code ? ` (${p.code})` : ''} chưa có lệnh/hành động chứng minh và kết quả mong đợi.`, fix: 'Ghi thêm "— `lệnh hoặc hành động` → kết quả mong đợi cụ thể" vào cuối dòng.' })
+  }
+  return out
+}
+
 export function specProblems(text) {
   const s = parseSpec(text)
   if (!s.hasApproval) {
-    return [{ msg: 'SPEC chưa có phần Bạn duyệt', fix: `Thêm "## Bạn duyệt" ở đầu SPEC với 6 mục "###": ${SECTIONS.join(' · ')}; phần kỹ thuật để dưới "## Kỹ thuật" (mẫu: skill flow-spec).` }]
+    return [{ msg: 'SPEC chưa có phần Bạn duyệt', fix: `Standard một người: thêm "## Bản chốt" (Kết quả · Ràng buộc · Không làm · AC-nn kèm \`lệnh\` → kết quả). Critical/nhiều làn: "## Bạn duyệt" với 6 mục "###": ${SECTIONS.join(' · ')}; phần kỹ thuật để dưới "## Kỹ thuật" (mẫu: skill flow-spec).` }]
   }
-  const out = []
-  for (const name of s.missing) {
+  const out = s.form === 'gon' ? briefProblems(s) : []
+  for (const name of s.form === 'gon' ? [] : s.missing) {
     const empty = name in s.sections
     out.push({ msg: empty ? `Mục "${name}" trong phần Bạn duyệt đang để trống.` : `Phần Bạn duyệt thiếu mục "${name}".`, fix: `${empty ? 'Điền nội dung' : `Thêm "### ${name}" rồi viết`}: ${HINT[name]}.` })
   }
   for (const sc of s.screens) out.push(...screenProblems(sc))
-  if (!s.missing.includes(DATA) && !s.pCodes.length && !s.pNotApplicable) {
+  // Dạng gọn: P-nn chỉ khi việc đụng quyền (cổng gộp tự đòi bằng chứng quyền khi diff đụng quyền mà SPEC không có P-nn).
+  if (s.form === 'du' && !s.missing.includes(DATA) && !s.pCodes.length && !s.pNotApplicable) {
     out.push({ msg: `Mục "${DATA}" chưa có dòng P-nn nào, cũng chưa ghi "Không áp dụng — <lý do>".`, fix: `Ghi ${HINT[DATA]}.` })
   }
   for (const code of s.dupes) {
-    const lines = [...s.sCodes, ...s.pCodes].filter((c) => c.code === code).map((c) => c.line)
+    const lines = [...s.sCodes, ...s.pCodes, ...s.proofs].filter((c) => c.code === code).map((c) => c.line)
     out.push({ msg: `Mã ${code} bị dùng ${lines.length} lần (dòng ${lines.join(', ')}).`, fix: 'Mỗi mã chỉ dùng một lần trong SPEC — đổi các lần sau sang số chưa dùng.' })
   }
   return out

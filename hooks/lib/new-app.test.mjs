@@ -1311,3 +1311,29 @@ describe('defaultRun', () => {
     assert.equal(slow.error?.code, 'ETIMEDOUT')
   })
 })
+
+// App mới: buổi hỏi business/stack và kế hoạch sản phẩm làm TRƯỚC khi có thư mục app, ghi nháp ở <cha>/.flow-nhap/<tên>/;
+// lệnh tạo mang đúng các nháp đó vào docs/ của app trong cùng commit "Tạo app" (không để AI nhớ chép tay), không đè file app đã có.
+describe('create — mang nháp đầu dự án vào app', () => {
+  test('có nháp BUSINESS/STACK/PRODUCT-PLAN ⇒ chép vào docs/ cùng commit "Tạo app", cây sạch, có bước "nhap"; file lạ trong nháp không chép; nháp giữ nguyên để soát rồi dọn', () => {
+    const parent = mk()
+    const draft = path.join(parent, '.flow-nhap', 'don-hang')
+    fs.mkdirSync(draft, { recursive: true })
+    const files = { 'BUSINESS.md': '# Business\nKhách: tiệm nhỏ\n', 'STACK.md': '# Stack\nloai_app: web\n', 'PRODUCT-PLAN.md': '# Kế hoạch sản phẩm\n\n## M1 — Ghi đơn\n', 'ghi-chu-rieng.txt': 'không mang' }
+    for (const [n, t] of Object.entries(files)) fs.writeFileSync(path.join(draft, n), t)
+    const r = create({ type: 'web', name: 'don-hang', parent, io: { run: makeRun().run, platform: 'win32' } })
+    assert.deepEqual(r.nhap.copied, ['docs/BUSINESS.md', 'docs/STACK.md', 'docs/PRODUCT-PLAN.md'])
+    for (const n of ['BUSINESS.md', 'STACK.md', 'PRODUCT-PLAN.md']) assert.equal(fs.readFileSync(path.join(r.dir, 'docs', n), 'utf8'), files[n], n)
+    assert.ok(!fs.existsSync(path.join(r.dir, 'docs', 'ghi-chu-rieng.txt')))
+    assert.ok(r.steps.some((s) => s.id === 'nhap') && r.steps.at(-1).id === 'save')
+    assert.equal(g(r.dir, 'status', '--porcelain'), '', 'nháp nằm trong commit "Tạo app"')
+    assert.match(g(r.dir, 'show', '--name-only', '--format=%s', 'HEAD'), /docs\/PRODUCT-PLAN\.md/)
+    assert.ok(fs.existsSync(path.join(draft, 'BUSINESS.md')), 'lệnh tạo không tự xoá nháp')
+  })
+
+  test('không có nháp ⇒ không có bước "nhap", nhap.copied rỗng (luồng cũ giữ nguyên)', () => {
+    const r = create({ type: 'web', name: 'khong-nhap', parent: mk(), io: { run: makeRun().run, platform: 'win32' } })
+    assert.deepEqual(r.nhap.copied, [])
+    assert.ok(!r.steps.some((s) => s.id === 'nhap'))
+  })
+})

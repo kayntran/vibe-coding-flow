@@ -5,6 +5,8 @@
 //   .claude/so-chot/<chung|thư-mục-tính-năng>/<mã8>-<slug>.md   mỗi quyết định một file (front matter + Vì sao/Áp dụng/Đã cân nhắc)
 //   docs/specs/*/progress.md                                      tiến độ tính năng (trạng thái, nhánh, ngày xong)
 //   docs/IDEAS.md                                                 chỉ ghi thêm dòng
+//   docs/PRODUCT-PLAN.md                                          kế hoạch sản phẩm (viết tay, chỉ đọc ở đây): các mốc "## M1 — <tên>"; KHÔNG ghi trạng thái
+//                                                                 trong đó — trạng thái mốc suy từ progress.md có dòng "Mốc: M1" (một nguồn), hiện ở ROADMAP
 // Bản xem tự sinh (có trong git, merge=union, đừng sửa tay): .claude/so-chot/INDEX.md, docs/ROADMAP.md, docs/ROADMAP-luu-tru.md.
 // INDEX.md xếp cho người không biết code đọc: ⚠️ chờ xem lại ở đầu, rồi nhóm theo phạm vi (Luật chung, tính năng mới nhất trước), mỗi dòng
 // "- [mã](đường dẫn tương đối) · ngày · tóm tắt"; đã cất/đã thay/đã huỷ ở cuối. Dòng kiểu cũ ("… → đường dẫn") vẫn đọc được khi dò INDEX.
@@ -36,6 +38,7 @@ const INDEX_REL = `${SO_CHOT_REL}/INDEX.md`
 const ROADMAP_REL = 'docs/ROADMAP.md'
 const LUU_TRU_REL = 'docs/ROADMAP-luu-tru.md'
 const IDEAS_REL = 'docs/IDEAS.md'
+const PRODUCT_REL = 'docs/PRODUCT-PLAN.md'
 const SPECS_REL = 'docs/specs'
 const MAX_READ = 64 * 1024 // mỗi file quyết định / progress.md chỉ đọc từng này byte đầu
 const MAX_BIG = 2 * 1024 * 1024 // IDEAS.md và INDEX.md là file dài dần: đọc tới 2 MB
@@ -376,15 +379,17 @@ function collect(projectRoot) {
     if (ket.length) loi.push(loiObj('ket-worktree', `${ket.length} điều chốt còn nằm trong sổ riêng của worktree này, chưa có ở sổ chính (${ket.slice(0, 2).map((k) => k.rel).join(', ')}${ket.length > 2 ? ', …' : ''}); lần ghi sổ kế tiếp ở đây sẽ tự chép về sổ chính`))
   }
   const ideas = statFile(root, IDEAS_REL)
+  const product = statFile(root, PRODUCT_REL)
   const index = statFile(store, INDEX_REL)
   const parts = [
+    ...(product ? [`p\0${PRODUCT_REL}\0${product.size}\0${product.mtimeMs}`] : []),
     ...files.map((f) => `d\0${f.rel}\0${f.size}\0${f.mtimeMs}`),
     ...specs.map((s) => `s\0${s.name}\0${s.progress ? `${s.progress.size}\0${s.progress.mtimeMs}` : '-'}`),
     ...(ideas ? [`i\0${IDEAS_REL}\0${ideas.size}\0${ideas.mtimeMs}`] : []),
     ...(index ? [`x\0${INDEX_REL}\0${index.size}\0${index.mtimeMs}`] : []),
     ...loi.map((l) => `l\0${l.msg}`),
   ]
-  return { root, store, loi, specs, files, ideas, index, fingerprint: sha1(parts.sort().join('\n')) }
+  return { root, store, loi, specs, files, ideas, product, index, fingerprint: sha1(parts.sort().join('\n')) }
 }
 
 // ---------- progress.md ----------
@@ -395,7 +400,7 @@ function progressField(t, key) {
   return m ? m[1].trim() : ''
 }
 
-// text → { state: 'xong'|'dang-lam'|'khong-ro', xongNgay, title, pha, buoc, branches[] }
+// text → { state: 'xong'|'dang-lam'|'khong-ro', xongNgay, title, pha, buoc, branches[], moc ('M2' từ dòng "Mốc: M2 — …", không có ⇒ '') }
 export function parseProgress(text) {
   const t = String(text).normalize('NFC')
   const status = progressField(t, 'Trạng thái')
@@ -414,7 +419,7 @@ export function parseProgress(text) {
     state, xongNgay: xong ? xong[1] : '',
     title: oneLine((h?.[1] ?? '').replace(/^(Tiến độ|Progress)[ \t]*:[ \t]*/iu, ''), 120),
     pha: oneLine(progressField(t, 'Pha'), 60), buoc: oneLine(progressField(t, 'Bước tiếp theo'), 100),
-    branches: [...new Set(branches)],
+    branches: [...new Set(branches)], moc: /\bM\d+\b/.exec(progressField(t, 'Mốc'))?.[0] ?? '',
   }
 }
 
@@ -724,7 +729,9 @@ function parseAll(src) {
   })
   const ideasText = src.ideas ? readText(src.ideas.abs, MAX_BIG) : null
   const ideas = ideasText ? parseIdeas(ideasText.text).ideas : new Map()
-  return { root: src.root, store: src.store, decisions, loi, specs, ideas, fingerprint: src.fingerprint }
+  const productText = src.product ? readText(src.product.abs, MAX_BIG) : null
+  const milestones = productText ? parseMilestones(productText.text) : []
+  return { root: src.root, store: src.store, decisions, loi, specs, ideas, milestones, fingerprint: src.fingerprint }
 }
 
 const scanAll = (projectRoot) => parseAll(collect(projectRoot))
@@ -805,6 +812,30 @@ function renderIndex(all) {
 
 const byNameDesc = (a, b) => (a.name < b.name ? 1 : a.name > b.name ? -1 : 0)
 
+// Mốc của kế hoạch sản phẩm: tiêu đề "## M1 — <tên>" (cấp 2–4, ngoài khối ```), mã đầu tiên thắng nếu lặp. → [{ ma, ten }]
+export function parseMilestones(text) {
+  const out = []
+  let fence = null
+  for (const ln of String(text).normalize('NFC').split(/\r?\n/)) {
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(ln)
+    if (f) { fence = fence ? (f[1][0] === fence[0] ? null : fence) : f[1]; continue }
+    if (fence) continue
+    const m = /^ {0,3}#{2,4}[ \t]+(M\d+)\b[ \t]*[:：.—–-]*[ \t]*(.*?)[ \t#]*$/.exec(ln)
+    if (m && !out.some((x) => x.ma === m[1])) out.push({ ma: m[1], ten: oneLine(m[2], 80) })
+  }
+  return out
+}
+
+// Trạng thái mỗi mốc SUY từ sổ tiến độ có "Mốc: Mx" (không ghi trong PRODUCT-PLAN.md ⇒ không có hai nguồn lệch nhau):
+// có tính năng đang làm ⇒ dang-lam; có tính năng và tất cả đã xong ⇒ xong; chưa có ⇒ chua. → [{ ma, ten, state, specs }]
+export function milestoneStates(milestones, specs) {
+  return milestones.map((m) => {
+    const own = specs.filter((s) => s.info?.moc === m.ma)
+    const state = own.some((s) => s.info.state !== 'xong') ? 'dang-lam' : own.length ? 'xong' : 'chua'
+    return { ...m, state, specs: own }
+  })
+}
+
 function roadmapData(all) {
   const specs = all.specs
   const dang = specs.filter((s) => s.info?.state === 'dang-lam').sort(byNameDesc)
@@ -813,13 +844,13 @@ function roadmapData(all) {
     .map((s) => ({ ...s, ngay: s.info.xongNgay || /^\d{4}-\d{2}-\d{2}/.exec(s.name)?.[0] || '' }))
     .sort((a, b) => (a.ngay < b.ngay ? 1 : a.ngay > b.ngay ? -1 : byNameDesc(a, b)))
   const ideas = [...all.ideas.values()].sort((a, b) => (a.ngay < b.ngay ? 1 : a.ngay > b.ngay ? -1 : b.order - a.order))
-  return { dang, xem, xong, ideas }
+  return { dang, xem, xong, ideas, moc: milestoneStates(all.milestones ?? [], specs) }
 }
 
 const named = (s) => (s.info?.title ? `${s.name} — ${s.info.title}` : s.name)
 
 function renderRoadmap(all) {
-  const { dang, xem, xong, ideas } = roadmapData(all)
+  const { dang, xem, xong, ideas, moc } = roadmapData(all)
   const choXem = all.decisions.filter((d) => d.hien === 'cho-xem').length
   const ideaLine = (i) => {
     const st = ideaState(i)
@@ -828,8 +859,11 @@ function renderRoadmap(all) {
   // R10: mục rỗng bỏ hẳn (không "(chưa có)"); "Cần xem lại" chỉ đếm TÍNH NĂNG, lý do lặp gom thành tiêu đề nhóm; quyết định ⚠️ ở mục riêng.
   const chuaSo = xem.filter((s) => !s.info)
   const khongRo = xem.filter((s) => s.info)
+  const mocLine = (m) => `- ${m.ma}${m.ten ? ` · ${m.ten}` : ''} · ${m.state === 'xong' ? `xong: ${m.specs.map((s) => s.name).join(', ')}`
+    : m.state === 'dang-lam' ? `đang làm: ${m.specs.filter((s) => s.info.state !== 'xong').map((s) => s.name).join(', ')}` : 'chưa bắt đầu'}`
   const blocks = [
-    ...(dang.length ? [[`## Đang làm (${dang.length})`, ...dang.map((s) => `- ${named(s)}${s.info.pha ? ` · ${s.info.pha}` : ''}${s.info.buoc ? ` · tiếp: ${s.info.buoc}` : ''}`), '']] : []),
+    ...(moc.length ? [[`## Mốc sản phẩm (${moc.filter((m) => m.state === 'xong').length}/${moc.length} xong · nguồn: ${PRODUCT_REL})`, ...moc.map(mocLine), '']] : []),
+    ...(dang.length ? [[`## Đang làm (${dang.length})`, ...dang.map((s) => `- ${named(s)}${s.info.moc ? ` · mốc ${s.info.moc}` : ''}${s.info.pha ? ` · ${s.info.pha}` : ''}${s.info.buoc ? ` · tiếp: ${s.info.buoc}` : ''}`), '']] : []),
     ...(xem.length ? [[
       `## Cần xem lại (${xem.length})`,
       ...(chuaSo.length ? [`### Chưa có sổ tiến độ (${chuaSo.length})`, ...chuaSo.map((s) => `- ${s.name}`)] : []),
@@ -1200,7 +1234,7 @@ export function contextForTask(projectRoot, text, { limit = 6, maxChars = 1400, 
 }
 
 const PATH_REF_RE = /(?:^|[\s`"'(\[])((?:hooks|skills|agents|kit|rules|workers|src|app|plans)\/[A-Za-z0-9_./-]+\.(?:mjs|js|ts|tsx|jsx|md|json|css|scss|yml|yaml))(?=$|[\s`"'),:\]])/g
-const DYNAMIC_DOC_RE = /^(?:docs\/(?:BUSINESS|STACK|HEALTH|IDEAS|ROADMAP(?:-luu-tru)?|ARCHITECTURE|SPEC|PLAN|UX|DESIGN)\.md|docs\/specs\/)/
+const DYNAMIC_DOC_RE = /^(?:docs\/(?:BUSINESS|STACK|HEALTH|IDEAS|ROADMAP(?:-luu-tru)?|PRODUCT-PLAN|ARCHITECTURE|SPEC|PLAN|UX|DESIGN)\.md|docs\/specs\/)/
 
 // Kiểm tra tình trạng thực dùng và dấu hiệu lỗi thời của sổ chốt (chỉ đọc; dùng cho flow-status, flow-maintain).
 export function auditUsage(projectRoot) {
@@ -1248,7 +1282,7 @@ export function auditUsage(projectRoot) {
 
 // ---------- phần nạp vào phiên (AC10–14, 16, 21) ----------
 
-const CACHE_V = 2 // tăng khi đổi định dạng phần nạp, để cache cũ không còn trúng
+const CACHE_V = 3 // tăng khi đổi định dạng phần nạp, để cache cũ không còn trúng
 const hasMod = () => { try { return fs.existsSync(path.join(os.homedir(), '.claude', 'mods', 'so-chot')) } catch { return false } }
 const cacheFile = (root) => path.join(os.homedir(), '.claude', 'cache', 'so-chot', `${sha1(lower(root))}.json`)
 
@@ -1335,8 +1369,12 @@ function buildExcerpt(all, { branch, budget, mod }) {
     parts.push(t.length > cap(KHAU_PHAN.loiCap) ? cutWords(t, Math.max(20, cap(KHAU_PHAN.loiCap))) : t)
   }
   const dangLam = all.specs.filter((s) => s.info?.state === 'dang-lam').length
-  if (dangLam > 0 || all.ideas.size > 0) {
-    parts.push(oneLine(`Roadmap: ${dangLam} đang làm · ${all.ideas.size} ý tưởng · tính năng đang làm: ${feature ?? 'không có'}`, KHAU_PHAN.roadmapCap))
+  const moc = milestoneStates(all.milestones ?? [], all.specs)
+  if (dangLam > 0 || all.ideas.size > 0 || moc.length > 0) {
+    const mocDang = moc.filter((m) => m.state === 'dang-lam').map((m) => m.ma)
+    const mocKe = moc.find((m) => m.state === 'chua')?.ma
+    const mocText = moc.length ? ` · mốc ${moc.filter((m) => m.state === 'xong').length}/${moc.length} xong${mocDang.length ? `, đang làm ${mocDang.join(', ')}` : ''}${mocKe ? `, kế ${mocKe}` : ''}` : ''
+    parts.push(oneLine(`Roadmap: ${dangLam} đang làm · ${all.ideas.size} ý tưởng${mocText} · tính năng đang làm: ${feature ?? 'không có'}`, KHAU_PHAN.roadmapCap))
   }
   const text = parts.join('\n\n')
   return text.length > budget ? `${text.slice(0, Math.max(0, budget - 1))}…` : text

@@ -12,8 +12,8 @@ hoặc phải đổi/cắt yêu cầu rõ. Riêng nền công nghệ đầu dự
 2. Theo yêu cầu hiện tại, chuẩn dự án, sổ chốt, code tương tự rồi mặc định dễ đảo. Giữ phạm vi, không thêm nền cho giả định.
    Chỉ đọc skill và đoạn tài liệu liên quan khi cần. Không nạp cả repo, lịch sử, log hay tài liệu dài vào phiên.
 3. Kiểm theo rủi ro, không đếm file. Fast sửa rõ rủi ro thấp, bỏ SPEC/plan hình thức, tự soát và kiểm phần ảnh hưởng.
-   Standard tính năng thường, tóm tắt phạm vi, plan gọn, thử luồng chính. Critical tiền, quyền, dữ liệu nhạy cảm,
-   thay đổi khó đảo hay kiến trúc lớn, kiểm sâu và soát độc lập. Tự làm đến kết quả, không đợi ký từng pha.
+   Standard tính năng thường, một bản chốt gọn (PLAN chỉ khi nhiều làn), thử luồng chính. Critical tiền, quyền, dữ liệu nhạy cảm,
+   thay đổi khó đảo hay kiến trúc lớn, kiểm sâu và soát độc lập. Rủi ro tăng ⇒ nâng mức, không hạ vì diff nhỏ. Tự làm đến kết quả, không đợi ký từng pha.
 4. Tự khắc phục kiểm tra hỏng. Thiếu bằng chứng bắt buộc ⇒ chặn gộp, chỉ miễn đúng phần user duyệt theo flow-merge.
    Đạt ⇒ tự gộp, push đúng remote và dọn bản đã gộp sạch, hết dùng. Tôn trọng luật PR, yêu cầu chờ và phạm vi được giao.
    Không hỏi gộp hay dọn bản sao (kể cả hỏi thầm cuối tin). Phát hành, xoá dữ liệu thật, chi tiền hay gửi ngoài phạm vi phải có quyền riêng.
@@ -27,7 +27,8 @@ Sửa nhỏ làm thẳng, chuẩn sẵn 1 bản, chưa rõ hướng 2–3, nhậ
 
 **Định tuyến** — tự chọn, chỉ mở khi khớp. Luật repo thắng quy trình mặc định.
 - Tính năng flow-feature, lỗi flow-bugfix / flow-fix. Từng phần flow-spec, flow-ux, flow-ui-demo, flow-plan, flow-build.
-  Dùng chung ⇒ flow-impact. Kiến trúc ⇒ flow-architecture, flow-system-design khi cần. App mới flow-new-app, flow-business, flow-stack.
+  Dùng chung ⇒ flow-impact. Kiến trúc ⇒ flow-architecture, flow-system-design khi cần. App mới flow-new-app (kế hoạch sản phẩm trước code;
+  giao cả app ⇒ làm liên tục từng mốc tới hết phạm vi), flow-business, flow-stack.
 - Không bắt buộc mở worktree cho phiên mới hay việc nhẹ; chỉ tách qua flow-worktree khi cần cô lập (ưu tiên một bản dùng lại).
   Kiểm flow-qa, flow-review, flow-security. Chỉ chia qua flow-team khi có lợi, trong T3 theo flow-t3, Paseo theo flow-paseo. Bàn giao flow-sessions, vắng mặt flow-away. Máy ảo flow-devin.
 - Phát hành flow-release, flow-publish. Vận hành flow-health, flow-maintain, flow-scale, flow-backup, flow-rollback.

@@ -50,7 +50,7 @@ vai đó bảng giao chính Claude (`ui`, `qa-tester`, `explore`…).
 
 `flow-review` vẫn là quy trình. Người soát: `t3.mjs giao reviewer --lan <n>`, chọn bước KHÁC họ với người đã viết (Codex viết ⇒ Gemini
 soát và ngược lại). `delegate_task` role `review`, `isolation: "shared"`, brief ghi nhánh gốc để so (`git diff <base>...HEAD`) và dạng kết quả
-`flow-review` cần. Mỗi lần soát lại là một `delegate_task` mới. Lỗi nhỏ người điều phối tự sửa, không giao thêm.
+`flow-review` cần; luồng con ghi JSON rồi chạy `review-ext.mjs --collect <file> --out <json> --wt <WT> --reviewer "<hãng:model>"` để có biên nhận cho cổng gộp. Mỗi lần soát lại là một `delegate_task` mới. Lỗi nhỏ người điều phối tự sửa, không giao thêm.
 
 ## Tách sang worktree giữa chừng
 

@@ -1,12 +1,13 @@
 ---
 name: flow-plan
-description: Lập plan kỹ thuật từ SPEC, task có lệnh kiểm, chia làn. Dùng khi "lập plan", "chia việc", "chia làn". KHÔNG dùng cho Fast hay thi công (flow-build).
+description: Lập plan kỹ thuật từ SPEC, task có lệnh kiểm, chia làn. Dùng khi "lập plan", "chia việc", "chia làn", Critical, nhiều làn. KHÔNG dùng cho Fast, Standard một người (bản chốt đủ) hay thi công (flow-build).
 ---
 
 # Lập plan kỹ thuật
 
 - **Fast:** bỏ `PLAN.md` hình thức, đi thẳng `flow-build`.
-- **Standard:** lập **plan gọn** (danh sách task có `Files` + `Verify`, phủ `AC/S/P`, tóm tắt kiến trúc nếu cần), **không cần ký / không chờ duyệt**; `flow-system-design`, `researcher`, `planner`, chia làn chỉ dùng **khi hữu ích**.
+- **Standard một người, phạm vi rõ:** **không lập `PLAN.md`** — bản chốt gọn (`## Bản chốt` của `flow-spec`) đã có kết quả, ràng buộc, cách chứng minh; sang `flow-build` (không `plan-check`).
+- **Standard nhiều làn ghi code / cần phối hợp:** lập **plan gọn** (task có `Files` + `Verify`, phủ `AC/S/P`, bảng làn), **không ký / không chờ duyệt**; `flow-system-design`, `researcher`, `planner` chỉ **khi hữu ích**.
 - **Critical:** làm sâu đủ `DESIGN.md`, kiến trúc 9 dòng, kế hoạch test + QA charter, và **soát chéo bằng model khác**.
 
 ## Ba câu trước khi lập plan
@@ -43,7 +44,7 @@ Mỗi task:
 
 ## Soát plan
 
-- **Standard:** tự soát 4 câu, ghi một dòng cuối `PLAN.md`:
+- **Standard có PLAN:** tự soát 4 câu, ghi một dòng cuối `PLAN.md`:
   (1) mọi tiêu chí có task phủ? (2) tính năng anh em (`flow-impact`) đã vào plan hoặc ghi "để sau"? (3) `lane-check plan` sạch (nếu có chia làn)? (4) quyết định khó đảo ngược nào thiếu ADR?
 - **Critical:** một lượt soát bằng `plan-reviewer` (`references/soat-plan-model-khac.md`), gửi kèm `DESIGN.md` và danh sách soát thiết kế của `flow-system-design`. Kiểm từng mục vào SPEC/PLAN/code; sửa plan; ghi nhận/bác kèm lý do cuối `PLAN.md`.
 

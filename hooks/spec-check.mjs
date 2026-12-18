@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // spec-check: CLI máy kiểm SPEC có phần "Bạn duyệt" + mã S-nn/P-nn (ADR-0006). Thư viện: lib/spec-codes.mjs. Skill: skills/flow-spec.
 //   spec <SPEC.md>                         SPEC có đủ 6 mục Bạn duyệt, mỗi màn có bảng trạng thái đủ, mục ai thấy/sửa có P-nn hoặc "Không áp dụng", mã không trùng
+//                                          (dạng gọn "## Bản chốt" của Standard: đủ Kết quả · Ràng buộc · Không làm, mỗi dòng chứng minh có `lệnh` → kết quả)
 //                                          (trong SPEC; và khi SPEC nằm ở <dự án>/docs/specs/<tên>/SPEC.md: không trùng mã của SPEC khác trong docs/specs, kể cả tính năng đã xong)
 //   codes [--dir D] [--spec SPEC.md …]     mã S-nn có trong code app VÀ test, mã P-nn có trong test, mã không trùng SPEC khác của dự án (mặc định: mọi docs/specs/*/SPEC.md chưa `Trạng thái: xong`)
 //   --json                                 in kết quả dạng JSON (cùng mã thoát)
@@ -60,7 +61,7 @@ function runSpec(o) {
   const counts = { screens: s.screens.length, s: s.sCodes.length, p: s.pCodes.length }
   const ok = problems.length === 0
   const out = ok
-    ? [`SPEC đạt: ${showPath(file)} — ${counts.screens} màn, ${counts.s} mã trạng thái S-nn, ${counts.p} mã quyền P-nn${s.pNotApplicable ? ' (quyền: không áp dụng)' : ''}.`]
+    ? [`SPEC đạt${s.form === 'gon' ? ' (bản chốt gọn)' : ''}: ${showPath(file)} — ${s.form === 'gon' ? `${s.proofs.length} dòng chứng minh, ` : ''}${counts.screens} màn, ${counts.s} mã trạng thái S-nn, ${counts.p} mã quyền P-nn${s.pNotApplicable ? ' (quyền: không áp dụng)' : ''}.`]
     : [`SPEC ${showPath(file)} cần sửa ${problems.length} chỗ:`, ...problemLines(problems)]
   return { out, json: { ok, file: showPath(file), problems, counts }, code: ok ? 0 : 1 }
 }

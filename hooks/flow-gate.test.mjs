@@ -2844,3 +2844,126 @@ describe('đợt 3: dấu QA đòi MỖI mã quyền P-nn của SPEC đang mở 
     }
   })
 })
+
+// Mức kiểm tối thiểu theo diff THẬT: đụng quyền/tiền/migration ⇒ máy đòi soát độc lập (biên nhận do công cụ ghi cho đúng bản) và bằng chứng quyền
+// kể cả khi không có SPEC P-nn; báo cáo tự viết findings rỗng không được coi là soát độc lập; Fast / tên gần giống / tài liệu / test không bị chặn nhầm.
+describe('mức kiểm theo diff thật: soát độc lập + bằng chứng quyền', async () => {
+  const { recordReviewRun, sensitiveKinds } = await import(new URL('./flow-gate.mjs', import.meta.url).href)
+  const merge = (fx) => hook(fx, 'bash', bashIn(fx.main, 'git merge feat'))
+  const stampReview = (fx, findings = []) => cli(fx, fx.wt, 'stamp', 'review', write(fx.root, `r-${Math.random()}.json`, JSON.stringify({ findings })))
+  const stampQa = (fx, text) => cli(fx, fx.wt, 'stamp', 'qa', write(fx.root, `q-${Math.random()}.md`, text))
+  const stampTest = (fx) => assert.equal(cli(fx, fx.wt, 'stamp', 'test', '--', 'node', '-e', '0').status, 0)
+  const status = (fx) => cli(fx, fx.wt, 'status').stdout
+  const feat = (...files) => { const fx = fixture(); for (const f of files) commit(fx.wt, f, `package x // ${f}\n`, f); return fx }
+  const PERM_OK = 'QA đạt\nQuyền: không đổi — go test ./src/auth (12 test xanh, có ca user khác bị từ chối)\n'
+
+  test('sensitiveKinds: từ nguyên vẹn trong đường dẫn file mã; tên gần giống, tài liệu, test không dính; SQL thêm policy ⇒ quyền; glob dự án', () => {
+    const k = sensitiveKinds([
+      'src/author/AuthorCard.tsx', 'src/authority.ts', 'hooks/session-start.mjs', 'kit/roles.json', 'hooks/lib/legacy-migrate.mjs', 'docs/auth.md', 'README-login.txt',
+      'src/useAuth.test.ts', 'e2e/login.spec.ts', 'src/payments/__tests__/x.ts', 'tests/auth_test.go', 'src/shared/ui/tokens.css',
+      'src/features/auth/LoginForm.tsx', 'src/OAuthCallback.tsx', 'firestore.rules', 'src/api/checkout.ts', 'supabase/migrations/001_init.sql', 'db/migrate/2024_add.rb',
+      'core/ledger.go',
+    ], {
+      sqlPatch: 'diff --git a/sql/002.sql b/sql/002.sql\n+++ b/sql/002.sql\n+create policy own on orders using (uid = auth.uid());\n' +
+        'diff --git a/tests/x.sql b/tests/x.sql\n+++ b/tests/x.sql\n+grant all on t to anon;\n',
+      cfg: { sensitive: ['core/ledger*'] },
+    })
+    assert.deepEqual(k, {
+      quyen: ['src/features/auth/LoginForm.tsx', 'src/OAuthCallback.tsx', 'firestore.rules', 'sql/002.sql'],
+      tien: ['src/api/checkout.ts'],
+      'du-lieu': ['supabase/migrations/001_init.sql', 'db/migrate/2024_add.rb'],
+      khac: ['core/ledger.go'],
+    })
+  })
+
+  test('Fast / diff thường: file tên gần giống, tài liệu, test auth ⇒ không đòi gì thêm, tự soát findings rỗng vẫn gộp được', () => {
+    const fx = feat('src/author.go', 'docs/auth.md', 'tests/auth_test.go')
+    stampBoth(fx, { qa: 'N/A - backend thuần\n' })
+    assert.match(status(fx), /nhạy cảm: không/)
+    assertPass(merge(fx))
+  })
+
+  test('đụng quyền: báo cáo tự viết findings rỗng KHÔNG tính là soát độc lập ⇒ chặn "review-doc-lap"; QA không có dòng quyền ⇒ stamp qa từ chối; có biên nhận review-ext ⇒ qua', () => {
+    const fx = feat('src/auth/guard.go')
+    const r = stampReview(fx)
+    assert.equal(r.status, 0, r.stderr)
+    assert.match(r.stderr, /Cổng gộp còn đòi soát độc lập/)
+    const noPerm = stampQa(fx, 'QA đạt\nđã chạy go test\n')
+    assert.equal(noPerm.status, 1)
+    assertPlainOpening(noPerm.stderr, 'thiếu bằng chứng quyền')
+    assert.match(noPerm.stderr, /src\/auth\/guard\.go/)
+    assert.equal(stampQa(fx, 'QA đạt\nQuyền: không đổi —\n').status, 1, 'dòng cụt không tính')
+    assert.equal(stampQa(fx, PERM_OK).status, 0)
+    stampTest(fx)
+    const reason = assertDeny(merge(fx))
+    assert.match(reason, /Gộp khi còn thiếu: review-doc-lap\./)
+    assert.match(reason, /báo cáo tự viết không thay được/)
+    assert.match(reason, /flow\.approvedMissing=[0-9a-f]+\.[0-9a-f]+\.review-doc-lap merge --ff-only/, 'mọi AI soát đều kẹt ⇒ user được miễn đúng cặp commit')
+    assert.match(status(fx), /nhạy cảm: quyền\/đăng nhập \(src\/auth\/guard\.go\)/)
+    assert.match(status(fx), /review: có \(tự soát — chưa có nguồn soát độc lập cho bản này\) — diff nhạy cảm/)
+    assert.ok(recordReviewRun(fx.wt, { nguon: 'review-ext', label: 'codex gpt-6.2-sol', role: 'reviewer', findings: 0, blocking: 0 }))
+    assert.match(status(fx), /review: có \(soát độc lập: codex gpt-6\.2-sol\)/)
+    assertPass(merge(fx))
+  })
+
+  test('biên nhận báo lỗi nặng ⇒ báo cáo cuối rút gọn thành rỗng bị từ chối, cổng coi như thiếu review và KHÔNG cho ngoại lệ; liệt kê đủ lỗi kèm trạng thái ⇒ qua', () => {
+    const fx = feat('billing/invoice.go')
+    recordReviewRun(fx.wt, { nguon: 'review-ext', label: 'agy hydrogen', findings: 3, blocking: 2 })
+    const r = stampReview(fx)
+    assert.equal(r.status, 1)
+    assertPlainOpening(r.stderr, 'bỏ sót lỗi nặng')
+    assert.match(r.stderr, /báo 2 lỗi BLOCKER\/MAJOR, .* chỉ liệt kê 0/)
+    const pid = pidOf(fx)
+    write(fx.gates, `review-${pid}.json`, '{"findings":[]}') // đường vòng: ghi thẳng dấu
+    assert.equal(stampQa(fx, 'N/A - backend thuần\n').status, 0)
+    stampTest(fx)
+    const reason = assertDeny(merge(fx))
+    assert.match(reason, /Gộp khi còn thiếu: review\./)
+    assert.match(reason, /ít lỗi BLOCKER\/MAJOR hơn lượt soát độc lập/)
+    assert.doesNotMatch(reason, /flow\.approvedMissing/)
+    assert.equal(stampReview(fx, [{ severity: 'MAJOR', status: 'fixed' }, { severity: 'BLOCKER', status: 'dismissed' }]).status, 0)
+    assertPass(merge(fx))
+  })
+
+  test('biên nhận của commit cũ trên nhánh: phần đổi sau đó chỉ ở file thường ⇒ vẫn tính (soát delta); đổi tiếp file nhạy cảm ⇒ phải soát lại', () => {
+    const fx = feat('src/payments/charge.go')
+    recordReviewRun(fx.wt, { nguon: 'review-ext', label: 'codex gpt-6.2-sol', findings: 1, blocking: 0 })
+    commit(fx.wt, 'src/util.go', 'package x // sửa MINOR\n', 'minor')
+    assert.equal(stampReview(fx).status, 0)
+    assert.equal(stampQa(fx, 'N/A - backend thuần\n').status, 0)
+    stampTest(fx)
+    assert.match(status(fx), /soát độc lập: codex gpt-6\.2-sol — bản cũ hơn/)
+    assertPass(merge(fx))
+    commit(fx.wt, 'src/payments/charge.go', 'package x // đổi logic tiền\n', 'đổi tiền')
+    stampBoth(fx, { qa: 'N/A - backend thuần\n' })
+    assert.match(assertDeny(merge(fx)), /thiếu: review-doc-lap/)
+  })
+
+  test('SPEC "Bản chốt" có P-nn ⇒ dòng P-nn đủ thay dòng "Quyền:"; SPEC "Không áp dụng" mà diff đụng quyền ⇒ vẫn đòi bằng chứng quyền', () => {
+    const fx = feat('src/auth/guard.go')
+    const sheet = 'docs/specs/dang-nhap'
+    write(fx.main, `${sheet}/progress.md`, '# Tiến độ\nTrạng thái: đang làm\nNhánh / worktree: feat\n')
+    write(fx.main, `${sheet}/SPEC.md`, '# Đăng nhập\n\n## Bản chốt\n- Kết quả: a\n- Ràng buộc: b\n- Không làm: c\n- AC-01: KHI d THÌ e — `go test` → xanh\n- P-07: Chủ shop chỉ thấy đơn của mình\n')
+    assert.equal(stampQa(fx, 'QA đạt\n').status, 1)
+    assert.equal(stampQa(fx, 'QA đạt\nP-07: đỏ khi tắt: có — src/auth/guard_test.go\n').status, 0)
+    write(fx.main, `${sheet}/SPEC.md`, '# Đăng nhập\n\n## Bản chốt\n- Kết quả: a\n- Ràng buộc: b\n- Không làm: c\n- AC-01: KHI d THÌ e — `go test` → xanh\n- Quyền: không áp dụng — chỉ đổi nhãn\n')
+    assert.match(stampQa(fx, 'QA đạt\n').stderr, /Quyền: đỏ khi tắt: có/)
+    assert.equal(stampQa(fx, PERM_OK).status, 0)
+  })
+
+  test('SubagentStop: code-reviewer nộp đúng khuôn ⇒ ghi biên nhận cho bản ở thư mục phiên (đếm BLOCKER/MAJOR); vai khác hoặc nộp sai khuôn ⇒ không ghi', () => {
+    const fx = feat('src/auth/guard.go')
+    const runs = () => (fs.existsSync(fx.gates) ? fs.readdirSync(fx.gates) : []).filter((n) => n.startsWith('review-run-'))
+    const sub = (agent_type, last_assistant_message) => hook(fx, 'subagent-stop', { hook_event_name: 'SubagentStop', stop_hook_active: false, agent_id: 'a1', agent_type, cwd: fx.wt, last_assistant_message })
+    const REPORT = '### [MAJOR] thiếu kiểm quyền\nsrc/auth/guard.go:1\n### [MINOR] tên biến\nx\nreturn=done; findings=2; shared=không; decided=không; unchecked=không; stop'
+    assertPass(sub('coder-lite', REPORT))
+    assert.equal(runs().length, 0)
+    assertBlock(sub('code-reviewer', '### [MAJOR] a\nxong rồi'))
+    assert.equal(runs().length, 0)
+    assertPass(sub('code-reviewer', REPORT))
+    assert.equal(runs().length, 1)
+    const rec = JSON.parse(fs.readFileSync(path.join(fx.gates, runs()[0]), 'utf8'))
+    assert.deepEqual([rec.nguon, rec.label, rec.findings, rec.blocking, rec.patchId], ['subagent', 'Agent code-reviewer', 2, 1, pidOf(fx)])
+    assert.match(status(fx), /soát độc lập: Agent code-reviewer \(Agent nội bộ\)/)
+  })
+})

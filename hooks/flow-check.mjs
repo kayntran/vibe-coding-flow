@@ -444,7 +444,7 @@ export const INTERNALS = {
     return { status: 'skip', message: `chưa kiểm header của trang dựng ở máy chủ (${ssr}): file header chỉ áp cho file tĩnh nên không chứng minh được; header chỉ được tính khi đọc từ phản hồi thật (checker seo-public, hoặc test Playwright đọc header của trang)` }
   },
 
-  // SPEC đang mở (docs/specs/*/SPEC.md chưa "Trạng thái: xong") ↔ app ↔ test (lib/spec-codes.mjs). Không có SPEC mở ⇒ không hiện dòng nào. SPEC kiểu cũ (chưa có phần "Bạn duyệt") chỉ được nhắc, không chặn.
+  // SPEC đang mở (docs/specs/*/SPEC.md chưa "Trạng thái: xong") ↔ app ↔ test (lib/spec-codes.mjs). Không có SPEC mở ⇒ không hiện dòng nào. SPEC kiểu cũ (chưa có phần "Bạn duyệt" hay "Bản chốt") chỉ được nhắc, không chặn.
   'spec-codes': async ({ dir, checker }) => {
     const open = openSpecs(dir)
     if (!open.length) return { status: 'skip', quiet: true, message: 'không có SPEC đang làm' }
@@ -458,8 +458,8 @@ export const INTERNALS = {
       fresh.push(file)
       for (const p of specProblems(text)) problems.push({ line: `${show(file)}: ${p.msg}`, fix: p.fix })
     }
-    if (!fresh.length) return { status: 'skip', message: `SPEC đang làm (${old.join(', ')}) là kiểu cũ, chưa có phần "Bạn duyệt", nên chưa kiểm mã S-nn / P-nn. Chỉ nhắc, không chặn; SPEC mới viết theo mẫu skill flow-spec.` }
-    const notes = old.map((f) => `${f}: SPEC kiểu cũ (chưa có phần "Bạn duyệt") nên chưa kiểm mã S-nn / P-nn. Chỉ nhắc, không chặn.`)
+    if (!fresh.length) return { status: 'skip', message: `SPEC đang làm (${old.join(', ')}) là kiểu cũ, chưa có phần "Bạn duyệt" hay "Bản chốt", nên chưa kiểm mã S-nn / P-nn. Chỉ nhắc, không chặn; SPEC mới viết theo mẫu skill flow-spec.` }
+    const notes = old.map((f) => `${f}: SPEC kiểu cũ (chưa có phần "Bạn duyệt" hay "Bản chốt") nên chưa kiểm mã S-nn / P-nn. Chỉ nhắc, không chặn.`)
     for (const p of traceCodes(dir, fresh).problems) problems.push({ line: p.msg, fix: p.fix })
     if (!problems.length) return { status: 'pass', message: `mã trong ${fresh.length} SPEC đang làm khớp app và test`, detail: notes }
     return { status: 'fail', message: `${problems.length} chỗ SPEC đang làm chưa khớp app hoặc test`, detail: [...problems.map((p) => p.line), ...notes], fix: joinFixes(problems.map((p) => p.fix)) || checker.hint }

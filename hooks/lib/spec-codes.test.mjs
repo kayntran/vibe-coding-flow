@@ -390,3 +390,45 @@ describe('traceCodes', () => {
     assert.deepEqual(traceCodes(dir, [SPEC_REL]).problems, [])
   })
 })
+
+// Standard một người: MỘT bản chốt gọn thay cho SPEC 6 mục + PLAN; vẫn giữ mã kiểm được (AC kèm lệnh → kết quả, P-nn khi đụng quyền).
+describe('bản chốt gọn (## Bản chốt)', () => {
+  const BRIEF = (extra = '') => `# Xuất CSV\n\n## Bản chốt\n- Kết quả: chủ shop tải danh sách đơn thành CSV\n- **Ràng buộc:** giữ API cũ\n- Không làm: xuất Excel\n` +
+    `- AC-01: KHI bấm Tải THÌ HỆ THỐNG PHẢI tải file — \`pnpm test csv\` → 3 test xanh\n${extra}\n## Kỹ thuật\n- P-99: dòng ở phần kỹ thuật không tính\n`
+
+  test('đủ trường + chứng minh ⇒ không vấn đề; form=gon, hasApproval=true (flow-check không coi là SPEC kiểu cũ), không đòi 6 mục hay P-nn', () => {
+    const s = parseSpec(BRIEF())
+    assert.equal(s.form, 'gon')
+    assert.equal(s.hasApproval, true)
+    assert.deepEqual(s.missing, [])
+    assert.deepEqual(s.pCodes, [])
+    assert.deepEqual(s.proofs.map((p) => p.code), ['AC-01'])
+    assert.deepEqual(specProblems(BRIEF()), [])
+  })
+
+  test('P-nn và bảng trạng thái trong bản chốt được đọc (cổng gộp/flow-check dùng tiếp); trùng mã trong bản chốt bị báo', () => {
+    const text = BRIEF(`- P-07: Chủ shop chỉ tải đơn của mình — \`pnpm test p07\` → đỏ khi tắt chặn\n\n#### Danh sách đơn\n\n${table(31)}`)
+    const s = parseSpec(text)
+    assert.deepEqual(s.pCodes.map((p) => p.code), ['P-07'])
+    assert.deepEqual(s.sCodes.map((c) => c.code), ['S-31', 'S-32', 'S-33', 'S-34'])
+    assert.deepEqual(specProblems(text), [])
+    assert.match(specProblems(BRIEF('- AC-01: KHI lặp THÌ lặp — `x` → y\n')).map((p) => p.msg).join('\n'), /Mã AC-01 bị dùng 2 lần/)
+  })
+
+  test('thiếu/trống trường, không có chứng minh, chứng minh không có `lệnh` → kết quả ⇒ báo đúng chỗ', () => {
+    const msgs = (t) => specProblems(t).map((p) => p.msg)
+    assert.deepEqual(msgs('## Bản chốt\n- Kết quả: x\n- Ràng buộc:\n'), [
+      'Bản chốt: dòng "Ràng buộc" đang để trống.', 'Bản chốt thiếu dòng "Không làm".', 'Bản chốt chưa có cách chứng minh kết quả.',
+    ])
+    assert.deepEqual(msgs('## Bản chốt\n- Kết quả: x\n- Ràng buộc: y\n- Ngoài phạm vi: z\n- Thế nào là đạt: chạy thử thấy ổn\n'), [
+      'Bản chốt dòng 5 chưa có lệnh/hành động chứng minh và kết quả mong đợi.',
+    ])
+    assert.deepEqual(msgs('## Bản chốt\n- Kết quả: x\n- Ràng buộc: y\n- Không làm: z\n- Thế nào là đạt: `mở /don` → thấy 3 đơn\n'), [])
+  })
+
+  test('có cả "Bạn duyệt" thì theo dạng đủ (tương thích SPEC cũ); không có cả hai ⇒ vẫn là SPEC kiểu cũ', () => {
+    assert.equal(parseSpec(`${spec()}\n## Bản chốt\n- Kết quả: x\n`).form, 'du')
+    assert.equal(parseSpec('# SPEC\n\n## Mục tiêu\n- P-01: Chủ đơn thấy đơn\n').form, null)
+    assert.deepEqual(parseSpec('# SPEC\n\n## Mục tiêu\n- P-01: Chủ đơn thấy đơn\n').pCodes, [], 'SPEC kiểu cũ không tự sinh mã quyền mới')
+  })
+})

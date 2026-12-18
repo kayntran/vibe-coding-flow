@@ -7,7 +7,10 @@
 //          chặn MỘT lần; xong thì ghi chi phí worker Claude vào lib/chi-phi.mjs nếu có)
 //          Sửa file thẳng vào thư mục chính của repo KHÔNG bị chặn [chốt 2026-11-08, sổ chốt 8kxf6ad3: như AgentKit, dùng worktree chỉ là lời dặn trong skill
 //          flow-worktree]. Chế độ `edit` của bản cũ vẫn được nhận và không làm gì, để hook chưa gỡ trong settings.json / hooks.json của user không lỗi (installer gỡ khi cài lại).
-//   CLI  : stamp review <file.json> · stamp qa <file.md> · stamp test -- <lệnh…> · status      (chạy trong worktree)
+//   CLI  : stamp review <file.json> · stamp qa <file.md> · stamp test -- <lệnh…> · status      (chạy trong worktree) · verify <nhánh> (ở nhánh chính)
+//   Mức kiểm tối thiểu theo diff thật (sensitiveKinds): đụng quyền/tiền/migration (hoặc glob "sensitive" của flow.json) ⇒ cổng gộp đòi thêm soát độc lập
+//          ('review-doc-lap': biên nhận review-run-* do review-ext.mjs / hook SubagentStop ghi cho đúng patch-id); đụng quyền mà SPEC không có P-nn ⇒ QA
+//          cần dòng "Quyền: đỏ khi tắt: có — …" / "Quyền: không đổi — …". Diff thường (Fast) không đổi gì.
 // Spec: ~/.claude/plans/flow-v2-hooks-spec.md, flow-v3-hooks-spec.md (Làn A: quét secret), flow-v5-hooks-spec.md (Làn A: dấu test, lệnh phá huỷ, ask, audit);
 //       flow v7: docs/specs/2026-10-11-flow-v7-nocode (làn D: AC-09 audit phạm vi làn, AC-24 lời chặn đời thường, AC-38 thư viện mới);
 //       [chốt 2026-11-07] thu hẹp cổng: bỏ cổng nới luật/dòng tắt luật/đường khác vào nhánh chính/ghi file qua lệnh/cú pháp push lạ; còn lại nhắc hoặc có lối ra.
@@ -26,7 +29,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { briefPlan, briefWord } from './lib/brief.mjs'
 import { normalize } from './lib/host.mjs'
 import { parseReceipt, receipt3Roles } from './lib/receipt.mjs'
-import { ALLOW_MARK, isSensitiveFile, scanLine, scanPatch } from './lib/secrets.mjs'
+import { ALLOW_MARK, isSensitiveFile, matchesProjectGlob, scanLine, scanPatch } from './lib/secrets.mjs'
 
 const HOOK_DIR = path.dirname(fileURLToPath(import.meta.url))
 const LOG_FILE = process.env.FLOW_GATE_LOG || path.join(HOOK_DIR, 'flow-gate.log')
@@ -58,6 +61,11 @@ function uiApproved(text) {
 const pEvidenceRe = (code) => new RegExp(`^[ \\t>*_-]*${code}[ \\t*_]*[:\\uFF1A][ \\t*_]*đỏ[ \\t]+khi[ \\t]+tắt[ \\t*_]*[:\\uFF1A][ \\t*_]*có(?![\\p{L}\\p{N}])[ \\t*_]*[—–-]+[ \\t]*[^\\s—–-]`, 'imu')
 const pEvidenceMissing = (text, codes) => { const t = String(text).normalize('NFC'); return codes.filter((c) => !pEvidenceRe(c).test(t)) }
 const P_LINE_FORMAT = 'P-nn: đỏ khi tắt: có — <file test>'
+// Diff đụng quyền mà SPEC (nếu có) không khai mã P-nn ⇒ báo cáo QA vẫn phải chứng minh: test chặn quyền đỏ khi tắt, hoặc kiểm chứng quyền không đổi.
+// Một dòng "P-nn: đỏ khi tắt: có — <file>" hợp lệ cũng tính. Cùng khuôn đầu dòng/markdown/NFC như pEvidenceRe.
+const PERM_EVIDENCE_RE = /^[ \t>*_-]*(?:Quyền|P-\d+)[ \t*_]*[:：][ \t*_]*(?:đỏ[ \t]+khi[ \t]+tắt[ \t*_]*[:：][ \t*_]*có|không[ \t]+đổi)(?![\p{L}\p{N}])[ \t*_]*[—–-]+[ \t]*[^\s—–-]/imu
+const PERM_LINE_FORMAT = '"Quyền: đỏ khi tắt: có — <file test>" hoặc "Quyền: không đổi — <lệnh/test đã chạy chứng minh>"'
+const permEvidence = (text) => PERM_EVIDENCE_RE.test(String(text).normalize('NFC'))
 
 function log(msg) {
   try {
@@ -146,20 +154,152 @@ function patchId(dir, base, head) {
   return /^[0-9a-f]{40,64}$/.test(tok) ? tok : null
 }
 
+// .claude/flow.json của repo (đã parse) hoặc null (không có / hỏng — hỏng thì ghi log).
+function projectCfg(info) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(info.toplevel, '.claude', 'flow.json'), 'utf8'))
+  } catch (e) {
+    if (e?.code !== 'ENOENT') log(`flow.json: ${e.message}`)
+    return null
+  }
+}
+
 // Diff có file giao diện không? File dưới kit/templates/** (màn giàn giáo của mẫu) không tính [wy6x]; file giao diện ở chỗ khác vẫn tính như cũ.
 // --no-renames: đổi tên file giao diện từ ngoài vào kit/templates/ vẫn lộ tên cũ, không lọt qua phần miễn.
 function uiTouched(info, base, head) {
   const out = git(info.dir, ['diff', '--name-only', '--no-renames', '-z', `${base}...${head}`, '--'])
   if (!out) return false
   let re = DEFAULT_UI
-  try {
-    const cfg = JSON.parse(fs.readFileSync(path.join(info.toplevel, '.claude', 'flow.json'), 'utf8'))
-    if (typeof cfg?.uiPattern === 'string' && cfg.uiPattern) re = new RegExp(cfg.uiPattern)
-  } catch (e) {
-    if (e?.code !== 'ENOENT') log(`flow.json: ${e.message}`)
-  }
+  const cfg = projectCfg(info)
+  if (typeof cfg?.uiPattern === 'string' && cfg.uiPattern) re = new RegExp(cfg.uiPattern)
   return out.split('\0').some((f) => f && !TEMPLATE_SCAFFOLD.test(f) && re.test(f))
 }
+
+// ---------- thay đổi nhạy cảm: máy tự đặt mức kiểm tối thiểu theo diff THẬT, không theo lời tự xếp hạng hay độ lớn diff ----------
+// Nhận diện bằng TỪ NGUYÊN VẸN trong đường dẫn file mã (tách theo / . - _ và chữ hoa giữa từ): `author.ts`, `authority`, `session-start.mjs`,
+// `kit/roles.json`, `legacy-migrate.mjs` không dính; tài liệu (.md/.mdx/.txt, docs/) và test (*.test.*, *.spec.*, tests/, e2e/, fixtures/…) không tính.
+// Dự án thêm glob riêng bằng .claude/flow.json "sensitive": [...] (kiểu "khac"). Kết quả: { quyen?, tien?, 'du-lieu'?, khac? } mỗi loại một mảng file.
+const PERM_WORDS = new Set(['auth', 'authn', 'authz', 'authorization', 'authorize', 'authorized', 'authenticate', 'authentication', 'oauth', 'oidc', 'saml', 'sso', 'jwt',
+  'login', 'logout', 'signin', 'signup', 'password', 'passwords', 'permission', 'permissions', 'rbac', 'acl', 'acls', 'rls', 'policy', 'policies', 'csrf'])
+const MONEY_WORDS = new Set(['payment', 'payments', 'billing', 'checkout', 'stripe', 'paypal', 'invoice', 'invoices', 'refund', 'refunds', 'payout', 'payouts',
+  'wallet', 'wallets', 'subscription', 'subscriptions', 'license', 'licence', 'licensing'])
+const MIGRATION_DIRS = new Set(['migrations', 'migration', 'migrate'])
+const SENS_CODE = /\.(?:[cm]?[jt]sx?|go|py|rb|rs|java|kts?|cs|php|sql|prisma|vue|svelte|astro|swift|dart|scala|exs?|toml|ya?ml|json|rules)$/i
+const FIREBASE_RULES = /^(?:firestore|storage|database)\.rules(?:\.json)?$/i
+const TEST_DIRS = new Set(['test', 'tests', '__tests__', 'e2e', 'spec', '__mocks__', 'mocks', 'fixtures', '__fixtures__', 'testdata'])
+const SQL_PERM = /\b(?:create|alter|drop)\s+policy\b|\brow\s+level\s+security\b|^\s*(?:grant|revoke)\s|\bsecurity\s+definer\b/i
+export const SENS_LABEL = { quyen: 'quyền/đăng nhập', tien: 'tiền', 'du-lieu': 'dữ liệu/migration', khac: 'nhạy cảm theo .claude/flow.json' }
+const pathWords = (f) => f.replace(/\.[^./]+$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+const isDocPath = (f) => DOC_FILE.test(f) || f.startsWith('docs/')
+const isTestPath = (f) => /[._-](?:test|spec)s?\.[^/]+$/i.test(f) || /(?:^|\/)test_[^/]*\.py$/i.test(f) ||
+  f.split('/').slice(0, -1).some((s) => TEST_DIRS.has(s.toLowerCase()))
+
+// files: đường dẫn trong diff (dấu /); sqlPatch: diff của các file .sql (để thấy policy/RLS/GRANT thêm vào); cfg: flow.json đã parse.
+export function sensitiveKinds(files, { sqlPatch = '', cfg = null } = {}) {
+  const out = {}
+  const add = (k, f) => { if (!(out[k] ??= []).includes(f)) out[k].push(f) }
+  const globs = [cfg?.sensitive].flat().filter((g) => typeof g === 'string' && g)
+  for (const f of files) {
+    if (globs.length && matchesProjectGlob(f, globs)) add('khac', f) // dự án tự khai: theo đúng glob, kể cả tài liệu
+    if (isDocPath(f) || isTestPath(f) || !SENS_CODE.test(f)) continue
+    const segs = f.split('/')
+    const words = pathWords(f)
+    if (words.some((w) => PERM_WORDS.has(w)) || FIREBASE_RULES.test(segs.at(-1))) add('quyen', f)
+    if (words.some((w) => MONEY_WORDS.has(w))) add('tien', f)
+    if (segs.slice(0, -1).some((s) => MIGRATION_DIRS.has(s.toLowerCase())) || /\.sql$/i.test(f) || /(?:^|\/)schema\.prisma$/i.test(f)) add('du-lieu', f)
+  }
+  let cur = null
+  for (const line of String(sqlPatch).split(/\r?\n/)) {
+    const h = /^\+\+\+ b\/(.+)$/.exec(line)
+    if (h) { cur = isDocPath(h[1]) || isTestPath(h[1]) ? null : h[1]; continue }
+    if (cur && line.startsWith('+') && SQL_PERM.test(line.slice(1))) add('quyen', cur)
+  }
+  return out
+}
+
+// Loại nhạy cảm của diff base...head. Không đọc được danh sách file ⇒ {} (patchId đã đọc được diff nên hiếm khi xảy ra).
+function sensitiveOf(info, base, head) {
+  const files = (git(info.dir, ['diff', '--name-only', '--no-renames', '-z', `${base}...${head}`, '--']) ?? '').split('\0').filter(Boolean)
+  const sqlPatch = files.some((f) => /\.sql$/i.test(f))
+    ? gitCapped(info.dir, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', `${base}...${head}`, '--', '*.sql'], 8 << 20)?.text ?? ''
+    : ''
+  return sensitiveKinds(files, { sqlPatch, cfg: projectCfg(info) })
+}
+const sensText = (kinds) => Object.entries(kinds).map(([k, fs_]) => `${SENS_LABEL[k] ?? k} (${fs_.slice(0, 3).join(', ')}${fs_.length > 3 ? ', …' : ''})`).join('; ')
+
+// ---------- biên nhận soát độc lập ----------
+// Do CÔNG CỤ ghi, không phải trường model tự khai trong JSON: review-ext.mjs ghi sau khi chính nó gọi model ngoài và bóc được JSON (nguon=review-ext),
+// hoặc sau khi nhận kết quả của phiên soát ngoài qua --collect (nguon=collect: T3/Paseo — không kiểm được ai viết file, ghi rõ ở status);
+// hook SubagentStop ghi khi Agent soát nội bộ nộp bài đúng khuôn (nguon=subagent). Gắn với patch-id + commit đã soát.
+// Giới hạn: file nằm ở .git/flow-gates trên máy, tiến trình có quyền ghi vẫn tạo giả được — cổng bắt việc quên/tự soát, không chống cố tình làm giả.
+const RUN_PREFIX = 'review-run-'
+const RUN_MAX = 300
+const BLOCKING_SEV = /^(blocker|critical|major|high|p[01])$/i
+
+export function recordReviewRun(dir, meta = {}) {
+  const info = repoInfo(dir)
+  if (!info) return null
+  const base = meta.base ?? mainBranch(info)
+  const pid = patchId(info.dir, base, 'HEAD')
+  const head = (git(info.dir, ['rev-parse', 'HEAD']) ?? '').trim()
+  if (!pid || !head) return null
+  const rec = {
+    v: 1, patchId: pid, base, head, tree: headTree(info), nguon: meta.nguon ?? 'review-ext', label: String(meta.label ?? '?').slice(0, 120),
+    role: meta.role ?? null, findings: Number.isInteger(meta.findings) ? meta.findings : null, blocking: Number.isInteger(meta.blocking) ? meta.blocking : 0,
+    ...(meta.inputSha ? { inputSha: meta.inputSha } : {}), ts: new Date().toISOString(),
+  }
+  fs.mkdirSync(info.gatesDir, { recursive: true })
+  const file = path.join(info.gatesDir, `${RUN_PREFIX}${pid}-${Date.now()}-${process.pid}.json`)
+  fs.writeFileSync(file, JSON.stringify(rec) + '\n')
+  return { file, patchId: pid }
+}
+
+// Biên nhận của đúng patch-id luôn đọc hết; còn lại chỉ RUN_MAX cái mới nhất (tên file: review-run-<pid>-<ms>-<tiến trình>.json).
+function reviewRuns(info, pid, deep = true) {
+  let names
+  try { names = fs.readdirSync(info.gatesDir).filter((n) => n.startsWith(RUN_PREFIX) && n.endsWith('.json')) } catch (e) {
+    if (e?.code === 'ENOENT') return []
+    throw e
+  }
+  const mine = `${RUN_PREFIX}${pid}-`
+  const msOf = (n) => Number(/-(\d{10,})-\d+\.json$/.exec(n)?.[1] ?? 0)
+  const others = deep ? names.filter((n) => !n.startsWith(mine)).sort((a, b) => msOf(b) - msOf(a)).slice(0, RUN_MAX) : []
+  const out = []
+  for (const n of [...names.filter((n) => n.startsWith(mine)), ...others]) {
+    try {
+      const r = JSON.parse(fs.readFileSync(path.join(info.gatesDir, n), 'utf8'))
+      if (r?.v === 1 && /^[0-9a-f]{40,64}$/.test(r.patchId) && /^[0-9a-f]{40,64}$/.test(r.head)) out.push(r)
+    } catch (e) { log(`review-run ${n}: ${e?.message ?? e}`) }
+  }
+  return out
+}
+
+// Soát độc lập nào áp được cho đúng bản base...head (pid): biên nhận cùng patch-id; hoặc biên nhận của commit cũ hơn trên chính nhánh này khi phần đổi
+// SAU lượt soát không đụng file nhạy cảm nào (vd chỉ sửa MINOR ở file thường ⇒ captain soát delta, không phải gọi lại model). → { runs, via }
+// deep=false (diff thường): chỉ xét biên nhận cùng patch-id (đọc thư mục dấu, không gọi git thêm).
+function independentReview(info, base, head, pid, deep = true) {
+  const runs = reviewRuns(info, pid, deep)
+  const exact = runs.filter((r) => r.patchId === pid)
+  if (exact.length || !deep) return { runs: exact, via: exact.length ? 'pid' : null }
+  const headSha = (git(info.dir, ['rev-parse', '--verify', `${head}^{commit}`]) ?? '').trim()
+  // commit riêng của nhánh (chưa có ở base), mới nhất trước — một lần gọi git thay vì hỏi từng biên nhận
+  const own = headSha ? (git(info.dir, ['rev-list', '--max-count=500', `${base}..${headSha}`]) ?? '').split(/\r?\n/).filter(Boolean) : []
+  const order = new Map(own.map((sha, i) => [sha, i]))
+  const cands = runs.filter((r) => r.base === base && r.head !== headSha && order.has(r.head)).sort((a, b) => order.get(a.head) - order.get(b.head))
+  for (const r of cands.slice(0, 20)) {
+    const delta = (git(info.dir, ['diff', '--name-only', '--no-renames', '-z', `${r.head}..${headSha}`, '--']) ?? null)
+    if (delta === null) continue
+    const sqlPatch = /\.sql(?:\0|$)/i.test(delta) ? gitCapped(info.dir, ['diff', '--no-color', `${r.head}..${headSha}`, '--', '*.sql'], 8 << 20)?.text ?? '' : ''
+    if (Object.keys(sensitiveKinds(delta.split('\0').filter(Boolean), { sqlPatch, cfg: projectCfg(info) })).length === 0) return { runs: [r], via: 'delta' }
+  }
+  return { runs: [], via: null }
+}
+
+// Số lỗi nặng (đã xử lý) mà báo cáo soát cuối liệt kê; báo cáo ít hơn lượt soát độc lập đã ghi ⇒ có lỗi bị bỏ khỏi báo cáo.
+const blockingListed = (text) => {
+  try { return (JSON.parse(String(text).replace(/^﻿/, '')).findings ?? []).filter((f) => BLOCKING_SEV.test(f?.severity ?? f?.level ?? '')).length } catch { return 0 }
+}
+const runLabel = (r) => `${r.label}${r.nguon === 'collect' ? ' (nộp qua --collect, không kiểm được người viết)' : r.nguon === 'subagent' ? ' (Agent nội bộ)' : ''}`
 
 // Nội dung file dấu; ENOENT = chưa có dấu (null). Lỗi đọc khác thì ném ra, không được coi là "thiếu".
 function readMark(file) {
@@ -249,27 +389,41 @@ function reviewPassed(text) {
   } catch { return false }
 }
 
-function gateState(info, base, head, pReq = { codes: [], unreadable: [] }) {
+// sens = loại nhạy cảm (sensitiveOf): có ⇒ review phải có nguồn soát độc lập cho đúng bản này ('review-doc-lap'); có 'quyen' mà SPEC không khai P-nn
+// ⇒ báo cáo QA phải có dòng bằng chứng quyền (permMissing). Báo cáo soát cuối liệt kê ít lỗi nặng hơn lượt soát độc lập ⇒ review không tính (reviewDropped).
+function gateState(info, base, head, pReq = { codes: [], unreadable: [] }, sens = {}) {
   const pid = patchId(info.dir, base, head)
   if (!pid) return null
   const ui = uiTouched(info, base, head)
   const review = readMark(path.join(info.gatesDir, `review-${pid}.json`))
-  const hasReview = review !== null && reviewPassed(review)
+  const sensitive = Object.keys(sens).length > 0
+  const indep = independentReview(info, base, head, pid, sensitive)
+  const needBlocking = Math.max(0, ...indep.runs.map((r) => r.blocking ?? 0))
+  const reviewDropped = review !== null && reviewPassed(review) && blockingListed(review) < needBlocking
+  const hasReview = review !== null && reviewPassed(review) && !reviewDropped
   const qa = readMark(path.join(info.gatesDir, `qa-${pid}.md`))
   const naOnUi = qa !== null && ui && NA_RE.test(qa)
   const pMissing = qa === null ? [] : pEvidenceMissing(qa, pReq.codes)
   const pUnreadable = pReq.unreadable
-  const hasQa = !!qa?.trim() && !naOnUi && (!ui || uiApproved(qa)) && pMissing.length === 0 && pUnreadable.length === 0 // UI cần bằng chứng, không mặc định hỏi duyệt
+  const permMissing = qa !== null && !!sens.quyen && pReq.codes.length === 0 && pUnreadable.length === 0 && !permEvidence(qa)
+  const hasQa = !!qa?.trim() && !naOnUi && (!ui || uiApproved(qa)) && pMissing.length === 0 && pUnreadable.length === 0 && !permMissing // UI cần bằng chứng, không mặc định hỏi duyệt
   const testExempt = testExemption(info, base, head)
   const hasTest = readMark(path.join(info.gatesDir, `test-${pid}.json`)) !== null
   const missing = []
   if (!hasReview) missing.push('review')
+  else if (sensitive && indep.runs.length === 0) missing.push('review-doc-lap')
   if (!hasQa) missing.push('qa')
   if (testExempt === null && !hasTest) missing.push('test')
-  return { pid, ui, hasReview, hasQa, naOnUi, pMissing, pUnreadable, testExempt, hasTest, missing }
+  return { pid, ui, hasReview, hasQa, naOnUi, pMissing, pUnreadable, permMissing, testExempt, hasTest, missing, sens, sensitive, indep, reviewDropped, needBlocking }
 }
 
-const gateStateOf = async (info, base, head) => gateState(info, base, head, await requiredPCodes(info, base, head))
+const gateStateOf = async (info, base, head) => gateState(info, base, head, await requiredPCodes(info, base, head), sensitiveOf(info, base, head))
+
+// Lời đời thường cho phần thiếu mới (dùng chung cho cổng gộp, Stop, status).
+const indepNote = (st) => `Diff đụng ${sensText(st.sens)} nên cần một lượt soát độc lập trên đúng bản này: review-ext.mjs (model ngoài), Agent code-reviewer, ` +
+  'hoặc phiên soát T3/Paseo nộp qua review-ext.mjs --collect --wt; báo cáo tự viết không thay được.'
+const permNote = () => `Diff đụng quyền/đăng nhập mà SPEC không có mã P-nn: báo cáo QA cần dòng ${PERM_LINE_FORMAT}.`
+const droppedNote = (st) => `Báo cáo soát cuối liệt kê ít lỗi BLOCKER/MAJOR hơn lượt soát độc lập đã ghi cho bản này (${st.needBlocking}): chép đủ các lỗi đó kèm trạng thái fixed/dismissed.`
 
 // ---------- hook handlers: trả object để in, hoặc null = cho qua ----------
 
@@ -750,13 +904,15 @@ async function gateMerge({ dir, targets, approvedMissing }, verify = false) {
     }
     if (!missing.length) return null
     const key = [from, head, ...missing].join('.')
-    const protectedCheck = st.pMissing.length || st.pUnreadable.length ||
+    // Không có ngoại lệ cho: lỗi review chưa xử lý / bị bỏ khỏi báo cáo, thiếu bằng chứng quyền. Thiếu nguồn soát độc lập (mọi AI soát đều kẹt) thì user được miễn đúng cặp commit.
+    const protectedCheck = st.pMissing.length || st.pUnreadable.length || st.permMissing || st.reviewDropped ||
       (missing.includes('review') && readMark(path.join(info.gatesDir, `review-${pid}.json`)) !== null)
     if (!protectedCheck && approvedMissing === key) {
       if (!verify) logApproval('merge ' + key)
       return null
     }
-    return block(`Gộp khi còn thiếu: ${missing.join(', ')}. Tự chạy và khắc phục trước khi gộp. ` +
+    const why = [missing.includes('review-doc-lap') ? indepNote(st) : '', st.permMissing ? permNote() : '', st.reviewDropped ? droppedNote(st) : ''].filter(Boolean).join(' ')
+    return block(`Gộp khi còn thiếu: ${missing.join(', ')}. Tự chạy và khắc phục trước khi gộp. ${why ? `${why} ` : ''}` +
       (protectedCheck ? 'Phải xử lý lỗi review hoặc bằng chứng phân quyền.' :
        `Nếu vẫn kẹt và user đã duyệt đúng ngoại lệ này, dùng git -c flow.approvedMissing=${key} merge --ff-only ${head}`))
   } catch (e) {
@@ -1214,6 +1370,9 @@ export async function hookStop(input) {
       `${info.branch} đã commit xong nhưng thiếu: ${st.missing.join(', ')}. Chạy skill flow-qa / flow-review trước khi báo user.` +
       (st.pMissing.length > 0 ? ` Báo cáo QA còn thiếu dòng "${P_LINE_FORMAT}" cho ${st.pMissing.join(', ')}.` : '') +
       (st.pUnreadable.length > 0 ? ` Chưa đóng dấu QA được vì ${unreadableNote(st.pUnreadable)}.` : '') +
+      (st.permMissing ? ` ${permNote()}` : '') +
+      (st.reviewDropped ? ` ${droppedNote(st)}` : '') +
+      (st.missing.includes('review-doc-lap') ? ` ${indepNote(st)}` : '') +
       (st.missing.includes('test') ? ' Dấu test: node ~/.claude/hooks/flow-gate.mjs stamp test -- <lệnh test đủ bộ>.' : ''),
   }
 }
@@ -1420,7 +1579,18 @@ async function hookSubagentStop(input) {
   const report = wantsReceipt ? receiptReport(input) : null
   const block = wantsReceipt && !input.stop_hook_active ? judgeReceipt(input, reg, roleSet, report) : null
   if (!block) await safelyAsync('chi phí worker', () => recordCost(input, reg, parseReceipt(report).return)) // lời chặn thì lượt sau mới là lúc xong thật ⇒ ghi một lần
+  if (!block && CODE_REVIEW_AGENTS.has(input.agent_type) && parseReceipt(report).return === 'done') safely('biên nhận soát', () => recordAgentReview(input, report))
   return block
+}
+
+// Agent soát nội bộ nộp bài đúng khuôn (review-brief.md: "### [BLOCKER|MAJOR|MINOR] …") ⇒ biên nhận soát độc lập cho bản code ở thư mục của phiên.
+// Đây là sự kiện của harness (SubagentStop), không phải dòng AI viết code tự khai; thư mục đang đứng trên nhánh chính (diff rỗng) ⇒ không ghi gì.
+const CODE_REVIEW_AGENTS = new Set(['code-reviewer'])
+function recordAgentReview(input, report) {
+  const heads = [...String(report).matchAll(/^#{2,4}[ \t]*\[?(BLOCKER|MAJOR|MINOR)\]?/gimu)].map((m) => m[1].toUpperCase())
+  return recordReviewRun(path.resolve(toNative(input.cwd || process.cwd())), {
+    nguon: 'subagent', label: `Agent ${input.agent_type}`, role: input.agent_type, findings: heads.length, blocking: heads.filter((h) => h !== 'MINOR').length,
+  })
 }
 
 // ---------- CLI ----------
@@ -1522,6 +1692,17 @@ async function cliStamp(kind, file) {
     try { json = JSON.parse(text.replace(/^\uFEFF/, '')) } catch (e) { return fail(`${file} không phải JSON hợp lệ: ${e.message}`) }
     if (!json || !Array.isArray(json.findings)) return fail(`${file} thiếu mảng "findings".`)
     if (!reviewPassed(text)) return fail('Review còn lỗi nặng chưa xử lý hoặc phát hiện sai định dạng. Sửa, kiểm lại và ghi trạng thái từng lỗi.')
+    // Lượt soát độc lập (biên nhận do công cụ ghi) cho bản này báo N lỗi nặng ⇒ báo cáo cuối phải liệt kê đủ N lỗi đó kèm trạng thái, không được rút gọn thành rỗng.
+    const sens = sensitiveOf(info, base, 'HEAD')
+    const indep = independentReview(info, base, 'HEAD', pid, Object.keys(sens).length > 0)
+    const need = Math.max(0, ...indep.runs.map((r) => r.blocking ?? 0))
+    if (blockingListed(text) < need) {
+      return fail('Chưa đóng dấu review được vì báo cáo cuối bỏ sót lỗi nặng mà lượt soát độc lập đã báo cho đúng bản code này; AI sẽ chép đủ các lỗi đó kèm trạng thái rồi đóng dấu lại. ' +
+        `Lượt soát ${indep.runs.map(runLabel).join(', ')} báo ${need} lỗi BLOCKER/MAJOR, ${file} chỉ liệt kê ${blockingListed(text)}. Ghi từng lỗi với status fixed (đã sửa) hoặc dismissed (bác, kèm lý do).`)
+    }
+    if (Object.keys(sens).length > 0 && indep.runs.length === 0) {
+      console.error(`Đã ghi dấu review (tự soát). Cổng gộp còn đòi soát độc lập: ${indepNote({ sens })}`)
+    }
   } else {
     if (!text.trim()) return fail(`${file} rỗng.`)
     const ui = uiTouched(info, base, 'HEAD')
@@ -1543,6 +1724,13 @@ async function cliStamp(kind, file) {
         `Mỗi mã thiếu: tắt phần chặn quyền của mã đó trong worktree (không commit), chạy test của mã, thấy test ĐỎ, rồi ghi một dòng "${P_LINE_FORMAT}" ` +
         `(vd "${pMissing[0]}: đỏ khi tắt: có — tests/…") vào báo cáo; bật lại chặn quyền rồi đóng dấu lại.`)
     }
+    // Diff đụng quyền/đăng nhập mà SPEC không khai P-nn (Standard không SPEC, SPEC "Không áp dụng"…) ⇒ vẫn phải có bằng chứng quyền.
+    const sens = sensitiveOf(info, base, 'HEAD')
+    if (sens.quyen && pReq.length === 0 && !permEvidence(text)) {
+      return fail('Chưa đóng dấu QA được vì thay đổi đụng phần đăng nhập hoặc phân quyền mà báo cáo chưa chứng minh quyền vẫn đúng; ' +
+        'AI sẽ chạy test chặn quyền (tắt chặn quyền thì test phải đỏ) hoặc kiểm lại rằng quyền không đổi, rồi ghi một dòng bằng chứng. ' +
+        `File đụng quyền: ${sens.quyen.slice(0, 5).join(', ')}. ${file} cần dòng ${PERM_LINE_FORMAT}.`)
+    }
   }
   fs.mkdirSync(info.gatesDir, { recursive: true })
   fs.copyFileSync(path.resolve(file), path.join(info.gatesDir, kind === 'review' ? `review-${pid}.json` : `qa-${pid}.md`))
@@ -1557,8 +1745,10 @@ async function cliStatus() {
   console.log(`branch: ${info.branch ?? '?'} (base ${base}, ${info.linked ? 'worktree' : 'thư mục chính'})`)
   console.log(`pid: ${pid ?? '(diff rỗng)'}`)
   console.log(`uiTouched: ${st ? st.ui : false}`)
-  console.log(`review: ${st?.hasReview ? 'có' : 'không'}`)
-  console.log(`qa: ${st?.hasQa ? 'có' : st?.naOnUi ? 'không (N/A nhưng diff có UI)' : st?.pUnreadable?.length ? `không (${unreadableNote(st.pUnreadable)})` : st?.pMissing?.length ? `không (thiếu dòng "${P_LINE_FORMAT}" cho ${st.pMissing.join(', ')})` : 'không'}`)
+  console.log(`nhạy cảm: ${st?.sensitive ? sensText(st.sens) : 'không'}`)
+  const indepLine = st?.indep?.runs?.length ? `soát độc lập: ${st.indep.runs.map(runLabel).join(', ')}${st.indep.via === 'delta' ? ' — bản cũ hơn, phần đổi sau đó không đụng file nhạy cảm' : ''}` : 'tự soát — chưa có nguồn soát độc lập cho bản này'
+  console.log(`review: ${st?.hasReview ? (st.sensitive || st.indep.runs.length ? `có (${indepLine})${st.missing.includes('review-doc-lap') ? ' — diff nhạy cảm nên còn thiếu soát độc lập' : ''}` : 'có') : st?.reviewDropped ? `không (${droppedNote(st)})` : st?.indep?.runs?.length ? `không (đã có ${indepLine}; gộp kết quả thành JSON cuối rồi stamp review)` : 'không'}`)
+  console.log(`qa: ${st?.hasQa ? 'có' : st?.naOnUi ? 'không (N/A nhưng diff có UI)' : st?.pUnreadable?.length ? `không (${unreadableNote(st.pUnreadable)})` : st?.pMissing?.length ? `không (thiếu dòng "${P_LINE_FORMAT}" cho ${st.pMissing.join(', ')})` : st?.permMissing ? `không (${permNote()})` : 'không'}`)
   const testNote = !st?.hasTest ? 'không' : testStampCurrent(info, pid) ? 'có (đúng bản code này: dùng lại, không cần chạy lại)' : 'có (code đã đổi từ lần chạy: nền mới hoặc file sửa chưa commit — chạy lại bộ đủ trước khi gộp)'
   console.log(`test: ${st?.testExempt ? `không đòi (${st.testExempt})` : testNote}`)
 }
