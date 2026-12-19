@@ -591,6 +591,14 @@ describe('soi', () => {
     assert.ok(idle.lines.includes('  CU docs/x.md'))
     assert.match(idle.lines.find((l) => l.includes(' [feat-a] ')), /đứng yên lâu/)
     assert.match(idle.lines.at(-1), /^OK: .*1 file chồng với worktree đứng yên > 7 ngày/)
+    // một worktree hỏng git ⇒ WARN cho riêng nó, vẫn soi tiếp các worktree khác
+    const dotGit = path.join(path.dirname(wa), 'wt-b', '.git')
+    fs.rmSync(dotGit, { force: true }) // Windows: file .git của worktree bị ẩn nên không ghi đè thẳng được
+    fs.writeFileSync(dotGit, 'gitdir: /khong/ton/tai\n')
+    const broken = run(['soi'], me)
+    assert.equal(broken.code, 0, broken.out + broken.err)
+    assert.match(broken.lines.find((l) => l.includes(' [feat-b] ')), /WARN không đọc được trạng thái git/)
+    assert.match(broken.lines.at(-1), /^OK: /)
     assert.equal(run(['soi', '--base', 'khong-co'], me).code, 2)
     assert.equal(run(['soi', 'thua'], me).code, 2)
   })

@@ -20,7 +20,7 @@ function repoData(root) {
   const r = spawnSync('git', ['-C', root, 'rev-parse', '--show-toplevel', '--git-common-dir'], { encoding: 'utf8', windowsHide: true, timeout: 10000 })
   if (r.status !== 0) return { runs: [], project: path.basename(path.resolve(root)) }
   const [top, common] = r.stdout.trim().split(/\r?\n/)
-  const commonAbs = path.resolve(top, common)
+  const commonAbs = path.resolve(root, common) // --git-common-dir tương đối thì tính từ thư mục chạy (-C root), không phải gốc repo
   const project = path.basename(path.basename(commonAbs) === '.git' ? path.dirname(commonAbs) : top)
   const runs = []
   for (const f of ['test-runs.jsonl.old', 'test-runs.jsonl']) {

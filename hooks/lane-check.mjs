@@ -460,7 +460,7 @@ function worktreeList(repo) {
 function worktreeChanges(wt, base) {
   const committed = git(wt, ['diff', '--name-only', '--no-renames', '-z', `${base}...HEAD`])
   const dirty = git(wt, ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=all', '--no-renames', '-z'])
-  if (dirty.status !== 0) fail(`git status ở ${wt} lỗi: ${(dirty.stderr || '').trim()}`)
+  if (dirty.status !== 0) return { files: [], uncommitted: [], noBase: true, err: (dirty.stderr || '').trim().split('\n')[0] || `exit ${dirty.status}` }
   const uncommitted = dirty.stdout.split('\0').filter(Boolean).map((e) => e.slice(3))
   return { files: [...new Set([...(committed.status === 0 ? committed.stdout.split('\0').filter(Boolean) : []), ...uncommitted])], uncommitted, noBase: committed.status !== 0 }
 }
@@ -474,6 +474,7 @@ function cmdSoi(argv) {
   const meKey = sameKey(realish(me))
   const wts = worktreeList(me)
   const mine = worktreeChanges(me, base)
+  if (mine.err) fail(`git status ở ${me} lỗi: ${mine.err}`)
   const extra = (opts.files ?? '').split(',').map((f) => f.trim().replace(/\\/g, '/').replace(/^\.\//, '')).filter(Boolean)
   const mineSet = new Set([...mine.files, ...extra].map(sameKey))
   const myBranch = wts.find((w) => sameKey(realish(w.path)) === meKey)?.branch ?? 'tách rời'
@@ -487,6 +488,7 @@ function cmdSoi(argv) {
     if (sameKey(realish(w.path)) === meKey) continue
     others++
     const ch = worktreeChanges(w.path, base)
+    if (ch.err) { lines.push(`${w.path} [${w.branch ?? 'tách rời'}] — WARN không đọc được trạng thái git (${ch.err}): soi tay hoặc bỏ qua`); continue }
     const subject = git(w.path, ['log', '-1', '--format=%ct%x09%s']).stdout.trim()
     const [ct, ...rest] = subject.split('\t')
     let touched = (Number(ct) || 0) * 1000
