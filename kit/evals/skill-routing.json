@@ -68,6 +68,10 @@
     { "say": "làm cho tôi trang web giới thiệu tiệm tóc, lên được Google và gửi link Zalo hiện đúng ảnh và tên, chưa có gì cả", "want": "flow-new-app", "old": "flow-new-app" },
     { "say": "trước khi tách nhánh xem phiên khác có đang sửa cùng file không, ai đang làm gì", "want": "flow-worktree", "old": "flow-worktree" },
     { "say": "agent kia dừng giữa chừng rồi, tiếp quản việc dở của nó đi", "want": "flow-worktree", "old": "flow-worktree" },
+    { "say": "bộ test chạy dở bị treo rồi đứt giữa chừng, tìm nguyên nhân rồi chạy lại cho xong", "want": "flow-fix", "old": "flow-fix" },
+    { "say": "kiểm xem bản này đã sẵn sàng phát hành chưa, chỉ kiểm thôi đừng đưa lên", "want": "flow-publish", "old": "flow-publish" },
+    { "say": "lỗi nào cứ lặp đi lặp lại, nên thêm máy kiểm gì cho đỡ", "want": "flow-maintain", "old": "flow-maintain" },
+    { "say": "theo số liệu thì model nào làm vai coder vừa đạt vừa ít tốn nhất", "want": "flow-team", "old": "flow-team" },
     { "say": "viết hàm cộng hai số trong file này", "want": "none", "old": "none" },
     { "say": "cảm ơn bạn", "want": "none", "old": "none" },
     { "say": "đổi chữ nút Lưu thành Lưu đơn", "want": "none", "old": "none" }
