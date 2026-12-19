@@ -33,12 +33,24 @@ export function parseProductCore(text) {
   if (!fm) return null
   const status = /^trang_thai[ \t]*:[ \t]*["']?([a-z-]+)/m.exec(fm)?.[1]
   if (status !== 'da-duyet') return null
-  const raw = /^loi_san_pham[ \t]*:[ \t]*(.+)$/m.exec(fm)?.[1]
-  if (!raw) return null
-  // Bỏ chú thích cuối dòng kiểu `# ...` khi không nằm trong chuỗi có dấu nháy, rồi bỏ nháy bao ngoài và ký tự điều khiển.
-  let val = raw.trim()
-  if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-    val = val.slice(1, -1)
+  const lines = fm.split(/\r?\n/)
+  const idx = lines.findIndex((l) => /^loi_san_pham[ \t]*:/.test(l))
+  if (idx < 0) return null
+  let val = lines[idx].replace(/^loi_san_pham[ \t]*:[ \t]*/, '').trim()
+  if (/^[>|][+-]?\d*(?:[ \t]+#.*)?$/.test(val)) {
+    // YAML block scalar (> / |): gom các dòng thụt lề liền sau.
+    const block = []
+    for (let i = idx + 1; i < lines.length; i++) {
+      if (/^[ \t]+\S/.test(lines[i])) block.push(lines[i].trim())
+      else if (/^[ \t]*$/.test(lines[i])) continue
+      else break
+    }
+    val = block.join(' ')
+  } else if (val.startsWith('"') || val.startsWith("'")) {
+    const q = val[0]
+    const m = q === '"' ? /^"((?:[^"\\]|\\.)*)"(?:[ \t]+#.*)?$/ : /^'((?:[^']|'')*)'(?:[ \t]+#.*)?$/
+    const hit = m.exec(val)
+    val = hit ? (q === '"' ? hit[1].replace(/\\(["\\])/g, '$1') : hit[1].replace(/''/g, "'")) : val.slice(1)
   } else {
     val = val.replace(/[ \t]+#.*$/, '')
   }

@@ -16,6 +16,12 @@ test('parseProductCore: đọc loi_san_pham khi da-duyet, cắt trần 160 ký t
   assert.equal(parseProductCore(ok), 'Hai người khác ngôn ngữ họp và nghe hiểu nhau trực tiếp bằng giọng thật')
   const comment = `---\nloi_san_pham: Giữ tồn kho đúng sau mọi đơn bán # chú thích\ntrang_thai: da-duyet\n---\n`
   assert.equal(parseProductCore(comment), 'Giữ tồn kho đúng sau mọi đơn bán')
+  const quotedComment = `---\nloi_san_pham: "Giữ giọng thật #1" # ghi chú cuối dòng\ntrang_thai: da-duyet\n---\n`
+  assert.equal(parseProductCore(quotedComment), 'Giữ giọng thật #1')
+  const folded = `---\nloi_san_pham: >\n  Hai người khác ngôn ngữ\n  họp và nghe hiểu nhau bằng giọng thật\ntrang_thai: da-duyet\n---\n`
+  assert.equal(parseProductCore(folded), 'Hai người khác ngôn ngữ họp và nghe hiểu nhau bằng giọng thật')
+  const emptyBlock = `---\nloi_san_pham: >\ntrang_thai: da-duyet\n---\n`
+  assert.equal(parseProductCore(emptyBlock), null)
   const long = `---\nloi_san_pham: ${'a'.repeat(200)}\ntrang_thai: da-duyet\n---\n`
   assert.equal(parseProductCore(long).length, 160)
   assert.ok(parseProductCore(long).endsWith('…'))

@@ -50,17 +50,38 @@ const UI_SMALL_RE = /^[ 	>*_-]*Sửa giao diện rất nhỏ[ 	*_]*[:：][ 	*_]*
 // Dòng "UI tự kiểm: đạt — <luồng> | <kết quả quan sát> | <ảnh/test>" không mạo nhận user duyệt.
 const UI_EVIDENCE_RE = /^[ \t]*UI tự kiểm:[ \t]*đạt[ \t]*—[ \t]*([^|\r\n]+)\|([^|\r\n]+)\|([^|\r\n]+)$/imu
 const UI_FAKE_PROOF_RE = /^(?:n\/a|chưa|không|không có|todo|tbd|ok|ổn|đạt|tự kiểm|đã xem|đã kiểm|xong|để sau|mở bán)$/iu
-const UNSEEN_CLEAN_LINE = /^[ \t>*_-]*(?:không có mục nào chưa kiểm|(?:phần\s+)?chưa kiểm[ \t]*[:：][ \t]*(?:không|không có|none|—|-)\.?)$/iu
-const UNSEEN_ACTION_RE = /(?:chưa\s+(?:xem|nhìn|mở\s+app|chạy\s+thử|kiểm\s+(?:bằng\s+mắt|tận\s+mắt|trên\s+app|giao\s+diện|ui|màn\s+hình)|chụp\s+ảnh)|(?:để|hẹn|xem)\s+(?:sau\s+|cùng\s+[^.\r\n]{0,40})?(?:lúc\s+|sau\s+)?mở\s+bán)/iu
-const UNSEEN_UI_CTX_RE = /(?:app(?:\s+chạy)?\s+thật|bằng\s+mắt|tận\s+mắt|giao\s+diện|\bui\b|màn\s+hình|hộp\s+|nhãn\s+|nút\s+|chụp\s+ảnh|mở\s+bán)/iu
+const UNSEEN_CLEAN_LINE = /^[ \t>*_-]*(?:không có mục nào chưa kiểm|(?:phần\s+)?chưa kiểm[ \t]*[:：][ \t]*(?:không|không có|none|—|-)\.?|không|không có|none|—|-)\.?$/iu
+const UNSEEN_HEAD_RE = /^[ \t#>*_-]*(?:phần\s+|còn\s+|mục\s+)?chưa\s+kiểm[ \t*_]*(?:[:：][ \t]*(.*))?$/iu
+const UNSEEN_NEXT_SECTION_RE = /^[ \t]*(?:#{1,6}\s|[A-ZÀ-Ỹ][^:\r\n]{0,40}[:：])/u
+const UNSEEN_UI_SCOPE_RE = /(?:app(?:\s+chạy)?\s+thật|bằng\s+mắt|tận\s+mắt|giao\s+diện|\bui\b|màn\s+hình|màn\s+\S+|hộp\s+\S+|nhãn\s+\S+|nút\s+\S+|chụp\s+ảnh|(?:lúc|sau)\s+mở\s+bán|sẽ\s+xem\s+khi|chưa\s+có\s+mã)/iu
+// Ngoài mục "Chưa kiểm": chỉ bắt câu thừa nhận tường minh bỏ qua kiểm UI trên app thật hoặc hẹn tới lúc mở bán; tránh bắt nhầm ca thử/nhãn UI ("Nút 'Sẵn sàng để mở bán'").
+const UNSEEN_BODY_SKIP_RE = /^[ \t>*_-]*(?:ca\s+thử|đã\s+sửa|ui\s+tự\s+kiểm|nút\s+|nhãn\s+|màn\s+hình\s+hiện)/iu
+const UNSEEN_BODY_RE = /(?:chưa\s+(?:xem|nhìn|mở\s+app|kiểm(?:\s+bằng\s+mắt|\s+tận\s+mắt)?)\s+[^.\r\n]{0,50}(?:app(?:\s+chạy)?\s+thật|bằng\s+mắt|tận\s+mắt|chụp\s+ảnh)|(?:app(?:\s+chạy)?\s+thật|giao\s+diện|\bui\b|màn\s+hình)[^.\r\n]{0,40}(?:sẽ\s+xem\s+khi|chưa\s+xem\s+bằng\s+mắt|chưa\s+nhìn\s+tận\s+mắt)|(?:để|hẹn|xem)\s+(?:sau\s+|cùng\s+[^.\r\n]{0,40})?(?:lúc|sau)\s+mở\s+bán)/iu
 // Chặn trò "ghi chưa xem UI trên app thật / hẹn lúc mở bán" rồi vẫn đóng dấu QA để tự gộp.
 export function uiUnseenExcuse(text) {
   const t = String(text ?? '').normalize('NFC')
   if (UI_OK_RE.test(t)) return null
+  let inUnchecked = false
   for (const raw of t.split(/\r?\n/)) {
     const line = raw.trim()
-    if (!line || UNSEEN_CLEAN_LINE.test(line)) continue
-    if (UNSEEN_ACTION_RE.test(line) && UNSEEN_UI_CTX_RE.test(line)) return line.slice(0, 160)
+    if (!line) { inUnchecked = false; continue }
+    const head = UNSEEN_HEAD_RE.exec(line)
+    if (head) {
+      const rest = (head[1] ?? '').trim()
+      if (!rest) { inUnchecked = true; continue }
+      inUnchecked = false
+      if (!UNSEEN_CLEAN_LINE.test(rest) && UNSEEN_UI_SCOPE_RE.test(rest)) return line.slice(0, 160)
+      continue
+    }
+    if (inUnchecked) {
+      if (UNSEEN_NEXT_SECTION_RE.test(line) && !/^[-*•\d]/.test(line)) { inUnchecked = false }
+      else {
+        if (!UNSEEN_CLEAN_LINE.test(line) && UNSEEN_UI_SCOPE_RE.test(line)) return line.slice(0, 160)
+        continue
+      }
+    }
+    if (UNSEEN_CLEAN_LINE.test(line) || UNSEEN_BODY_SKIP_RE.test(line)) continue
+    if (UNSEEN_BODY_RE.test(line)) return line.slice(0, 160)
   }
   return null
 }
