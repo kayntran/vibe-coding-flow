@@ -46,10 +46,9 @@ khách, tên gọi), bỏ điều đã rõ, hỏi thêm câu đào sâu khi câu
    án UT8.** Bản ghi: "4 cổng luôn hỏi + việc chọn ở UT8; còn lại AI tự suy".
 8. **Tự thử 10 quyết định** (`references/thich-ung.md`) trả lời được không cần hỏi lại? Chưa ⇒ thêm vòng bổ sung (sau UT8) hoặc giả định.
    Chỉ đóng buổi khi mọi điều hợp hồ sơ đã có trả lời hoặc giả định ghi rõ.
-9. **Đọc lại, xin gật.** Đọc tóm tắt ≤ 15 dòng bằng lời đời thường, nói mục nào là giả định (gom theo chương); gật tóm tắt không phải
-   gật từng giả định (việc sau chạm tới thì cập nhật, ghi nhật ký). Gật ⇒ `trang_thai: da-duyet`, `phien_ban: 1.0.0`, ngày duyệt; mỗi
-   quyết định lớn (khách, cách thu tiền, nền tảng, UT1, UT8) một dòng sổ chốt (`mcp__so-chot__ghi_chot`) trỏ mã `B-xx`; rồi chạy
-   `flow-stack`. Chưa gật ⇒ giữ `nhap`.
+9. **Đọc lại, xin gật.** Đọc tóm tắt ≤ 15 dòng đời thường, nêu mục giả định (gom theo chương); gật tóm tắt không phải gật từng giả định
+   (việc sau chạm tới thì cập nhật, ghi nhật ký). Gật ⇒ `trang_thai: da-duyet`, `phien_ban: 1.0.0`, ngày duyệt, `loi_san_pham` (1 câu lõi);
+   mỗi quyết định lớn (khách, thu tiền, nền tảng, UT1, UT8) một dòng sổ chốt (`mcp__so-chot__ghi_chot`) trỏ `B-xx`; rồi `flow-stack`. Chưa gật ⇒ `nhap`.
 
 ## Luật Việt Nam
 Câu đụng luật (nhóm PL, TG8, TG11, TG12): hỏi sự việc ("có lưu CCCD không?"), không hỏi "bạn tuân thủ … chưa". Ghi "tra ngày …" vào

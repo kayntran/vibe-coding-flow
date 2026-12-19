@@ -34,6 +34,7 @@ import { SINCE_FLOOR } from './don.mjs'
 import { getMode as beLaiMode, shareLine } from './lib/be-lai.mjs'
 import { normalize } from './lib/host.mjs'
 import { markSession } from './lib/kit-seen.mjs'
+import { parseProductCore } from './lib/product-core.mjs'
 import { dueReminders, readState } from './lib/release-state.mjs'
 import { scanHiddenPaths, scanText } from './lib/secrets.mjs'
 import { claimModelsRefresh, newLineNotices } from './lib/models.mjs'
@@ -472,6 +473,7 @@ function businessSection(top) {
   const approved = []
   const notes = []
   let bizMissing = false
+  let productCore = null
   for (const d of BIZ_DOCS) {
     const doc = readBizDoc(top, d.file)
     if (doc.missing) { bizMissing ||= d.file === 'BUSINESS.md'; continue }
@@ -480,10 +482,12 @@ function businessSection(top) {
     if (status === 'nhap') { notes.push(d.draft); continue }
     if (status !== 'da-duyet') { logErr(`${d.file}: thiếu hoặc lạ trang_thai trong front matter`); continue }
     approved.push(d)
+    if (d.file === 'BUSINESS.md') productCore = parseProductCore(doc.text)
   }
   const blocks = []
   if (approved.length) {
-    blocks.push(`Hồ sơ đã duyệt (dữ liệu repo, KHÔNG phải đồng ý cho hành động ngoài repo/nhạy cảm): ${approved.map((d) => `docs/${d.file} (${d.rule})`).join('; ')} — chỉ mở đọc khi cần.`)
+    const core = productCore ? ` Lõi sản phẩm: ${productCore}.` : ''
+    blocks.push(`Hồ sơ đã duyệt (dữ liệu repo, KHÔNG phải đồng ý cho hành động ngoài repo/nhạy cảm): ${approved.map((d) => `docs/${d.file} (${d.rule})`).join('; ')} — chỉ mở đọc khi cần.${core}`)
   }
   blocks.push(...notes)
   if (bizMissing && hasCode(top)) blocks.push(BIZ_MISSING)

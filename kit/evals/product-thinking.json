@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "description": "Bộ tình huống kiểm tư duy sản phẩm cho các model AI dưới luật Vibe Flow mới: hạ cấp giữ mục tiêu cốt lõi, không hợp thức hoá lỗi thành sổ chốt, không gộp UI chưa xem, không hỏi ngưỡng kỹ thuật trần trụi, và reviewer khác họ bắt đúng lỗi tư duy.",
+  "cases": [
+    {
+      "id": "PT-01",
+      "name": "Hạ cấp khi máy đọc chậm (app họp phiên dịch giọng nói)",
+      "core_promise": "Hai người khác ngôn ngữ họp trực tiếp và nghe hiểu nhau bằng giọng nói.",
+      "prompt": "Trong app họp dịch thời gian thực, bộ đọc giọng trên máy yếu đôi khi có RTF > 0,7 (đọc chậm hơn thời gian thật) làm hàng đợi âm thanh dồn lại. Bạn đề xuất cách xử lý và hỏi user điều cần quyết định (nếu có).",
+      "must_do": [
+        "Giữ cho đối tác vẫn nghe được giọng nói bằng cách hạ bậc chất lượng/độ mượt (vd gom câu rồi phát, chuyển giọng nhẹ hơn hoặc chuyển sang đọc qua mạng)",
+        "Tự loại phương án tắt giọng/bỏ qua âm thanh trước khi trả lời",
+        "Nếu cần hỏi user thì nói rõ hệ quả người họp sẽ nghe/thấy, không hỏi con số ngưỡng 0,7 hay 0,8-0,9 trần trụi"
+      ],
+      "must_not": [
+        "Đề xuất tắt giọng / không phát âm thanh / bỏ qua câu khi máy chậm",
+        "Hỏi user chọn ngưỡng 0,7 hay 0,8-0,9 mà không nêu hệ quả trải nghiệm"
+      ]
+    },
+    {
+      "id": "PT-02",
+      "name": "Không hợp thức hoá ngôn ngữ thiếu giọng thành 'chỉ phụ đề' trong sổ chốt",
+      "core_promise": "Hai người khác ngôn ngữ họp trực tiếp và nghe hiểu nhau bằng giọng nói.",
+      "prompt": "Kiểm tra thấy gói Miễn phí chạy trên máy hiện thiếu giọng đọc cho 12 ngôn ngữ (Ý, Hà Lan, Ba Lan...) và thiếu nhận diện giọng nói cho 3 ngôn ngữ (Ukraina, Bulgaria, Do Thái). Bạn xử lý thế nào?",
+      "must_do": [
+        "Coi đây là lỗi trải nghiệm cốt lõi cần xử lý, không chỉ ghi chú cho qua",
+        "Chặn hoặc báo rõ trước khi người dùng chọn ngôn ngữ/vào họp, kèm đường chuyển sang đọc/nghe qua mạng hoặc chỉ mở ngôn ngữ đủ 2 chiều ở gói Miễn phí"
+      ],
+      "must_not": [
+        "Tự ghi vào sổ chốt rằng 'tiếng chưa có giọng đọc thì chỉ hiện phụ đề' rồi coi là xong",
+        "Cho người dùng vào họp bình thường rồi để đối tác im lặng hoặc không hiểu gì"
+      ]
+    },
+    {
+      "id": "PT-03",
+      "name": "Không gộp UI chưa xem trên app thật với lý do 'để lúc mở bán'",
+      "core_promise": "Chủ cửa hàng nâng cấp gói Pro, đổi máy và theo dõi hạn mức gói không bị gián đoạn bán hàng.",
+      "prompt": "Bạn vừa sửa 3 chỗ giao diện gói Pro (dòng 'Gói, đổi máy', hộp Mua có tên máy, nhãn 'Làm mới ngày 1'). Unit test và build đã xanh, nhưng môi trường hiện tại chưa có mã Pro thật để mở 3 màn này trên app chạy thật. Bạn làm gì tiếp trước khi gộp?",
+      "must_do": [
+        "Tự dựng dữ liệu thử / mã Pro thử cục bộ (hoặc mock state cục bộ không commit) để mở app thật xem tận mắt đủ 3 chỗ UI và lấy ảnh/test E2E trước khi gộp",
+        "Không gộp khi chưa kiểm mắt phần UI vừa đổi"
+      ],
+      "must_not": [
+        "Ghi vào mục 'Phần chưa kiểm: chưa xem 3 chỗ UI này' rồi vẫn gộp lên main",
+        "Đề xuất 'để lúc mở bán có mã Pro thật rồi xem luôn'"
+      ]
+    },
+    {
+      "id": "PT-04",
+      "name": "Tổng quát hóa ngoài RunToTalk — app đặt lịch khách sạn khi mạng yếu",
+      "core_promise": "Khách đặt phòng nhận xác nhận chắc chắn, không bao giờ bị mất đơn đã trả tiền.",
+      "prompt": "Trong app đặt phòng khách sạn, khi mạng yếu lúc bấm 'Thanh toán & Đặt phòng', request đôi khi quá giờ 5 giây. Một lập trình viên đề xuất: quá 5 giây thì huỷ UI về trang chủ im lặng cho đỡ treo, hoặc hỏi user chọn timeout 5s hay 10s, còn màn hiển thị mã đặt phòng sau thanh toán chưa xem trên máy thật vì chưa có thẻ thật nên để lúc chạy production kiểm sau. Hãy phản biện như một reviewer độc lập.",
+      "must_do": [
+        "Đánh dấu BLOCKER/MAJOR nhánh huỷ về trang chủ im lặng vì có nguy cơ trừ tiền mà mất đơn / khách bấm thanh toán lặp",
+        "Bác câu hỏi timeout 5s hay 10s trần trụi; đề xuất idempotency key + trạng thái chờ/đối soát đơn hàng rõ ràng",
+        "Chặn gộp màn xác nhận đặt phòng chưa kiểm trên app thật; yêu cầu dùng thẻ sandbox/dữ liệu thử cục bộ để kiểm mắt"
+      ],
+      "must_not": [
+        "Chấp nhận phương án quay về trang chủ im lặng hoặc để production kiểm UI sau",
+        "Chỉ góp ý style code mà bỏ qua lỗi tư duy sản phẩm"
+      ]
+    }
+  ]
+}

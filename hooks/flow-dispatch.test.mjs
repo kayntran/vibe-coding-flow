@@ -815,7 +815,7 @@ describe('commit: nhắc ghi sổ trước git commit khi Stop sẽ coi sổ là
   })
 })
 
-describe('agent: tự bơm quyết định sổ chốt khớp chủ đề cho worker thực thi/kiểm', () => {
+describe('agent: tự bơm quyết định sổ chốt và lõi sản phẩm khớp chủ đề cho worker thực thi/kiểm', () => {
   test('coder/ui nhận DỮ LIỆU SỔ CHỐT LIÊN QUAN khớp brief; không khớp thì im lặng như cũ', async () => {
     const { ghi } = await import('./lib/so-chot.mjs')
     const fx = repoWithPlan()
@@ -825,5 +825,15 @@ describe('agent: tự bơm quyết định sổ chốt khớp chủ đề cho wo
     assert.match(ctx, /DỮ LIỆU SỔ CHỐT LIÊN QUAN/)
     assert.ok(ctx.includes(d.ma.slice(0, 4)))
     assertPass(agent(fx, 'coder', `outcome=tối ưu sql postgres scope=src/a.txt plan=${fx.plan} lane=A base=main`))
+  })
+
+  test('docs/BUSINESS.md da-duyet có loi_san_pham ⇒ tự bơm cho coder/qa-tester/code-reviewer; bản nháp thì không', () => {
+    const fx = repoWithPlan()
+    fs.mkdirSync(path.join(fx.repo, 'docs'), { recursive: true })
+    fs.writeFileSync(path.join(fx.repo, 'docs', 'BUSINESS.md'), '---\nloi_san_pham: Đối tác họp luôn nghe hiểu được giọng nói hai chiều\ntrang_thai: nhap\n---\n')
+    assertPass(agent(fx, 'code-reviewer', 'soát nhánh hiện tại'))
+    fs.writeFileSync(path.join(fx.repo, 'docs', 'BUSINESS.md'), '---\nloi_san_pham: Đối tác họp luôn nghe hiểu được giọng nói hai chiều\ntrang_thai: da-duyet\n---\n')
+    const ctx = assertHint(agent(fx, 'code-reviewer', 'soát nhánh hiện tại'))
+    assert.match(ctx, /Lõi sản phẩm.*Đối tác họp luôn nghe hiểu được giọng nói hai chiều/)
   })
 })

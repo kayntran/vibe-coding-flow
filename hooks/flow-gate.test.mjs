@@ -163,7 +163,13 @@ describe('bash merge', () => {
     const qa = s => cli(fx, fx.wt, 'stamp', 'qa', write(fx.root, 'ui.md', s)).status
     const proof = 'UI tự kiểm: đạt — mở Radar | thấy đề xuất | radar.test.ts'
     assert.equal(qa('UI tự kiểm: đạt'), 1)
+    assert.equal(qa('UI tự kiểm: đạt — mở Radar | thấy đề xuất | đã xem'), 1, 'không nhận chữ điền chay làm bằng chứng ảnh/test')
     assert.equal(qa(proof + '\nChờ user duyệt'), 1)
+    assert.equal(qa(proof + '\nChưa kiểm: chưa xem 3 chỗ UI (hộp Mua, nhãn Làm mới ngày 1) trên app chạy thật'), 1, 'chặn trò ghi chưa xem UI rồi vẫn gộp')
+    assert.equal(qa(proof + '\nPhần chưa kiểm: để lúc mở bán mới kiểm giao diện gói Pro bằng mắt'), 1, 'chặn hẹn lúc mở bán mới xem UI')
+    assert.equal(qa(proof + '\nChưa kiểm: chạy trên macOS do máy thiếu Devin CLI'), 0, 'chưa kiểm môi trường ngoài không phải bỏ qua UI')
+    assert.equal(qa(proof + '\nChưa kiểm: không có mục nào chưa kiểm.'), 0)
+    assert.equal(qa('User duyệt giao diện: có (2026-12-19)\nChưa kiểm: chưa xem 1 màn phụ trên app chạy thật'), 0, 'user duyệt tay thì vẫn tôn trọng')
     assert.equal(qa(proof), 0)
     const review = status => cli(fx, fx.wt, 'stamp', 'review', write(fx.root, 'r.json', JSON.stringify({ findings: [{ severity: 'MAJOR', status }] }))).status
     assert.equal(review('open'), 1)

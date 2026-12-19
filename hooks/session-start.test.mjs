@@ -1818,4 +1818,12 @@ describe('kiểm trần tổng với dữ liệu dài (≤ TOTAL_CAP = 2.400)', 
     assert.ok(ctx.length <= TOTAL_CAP, `rơi về mặc định 6.500? dài ${ctx.length}`)
     assert.ok(ctx.includes('Devin') && ctx.includes('khoá gõ thẳng') && ctx.includes('ký tự ẩn'))
   })
+
+  test('BUSINESS.md da-duyet có loi_san_pham ⇒ in gọn 1 câu lõi sản phẩm ngay đầu phiên, không đọc thân dài', () => {
+    const fx = fixture()
+    put(fx, 'docs/BUSINESS.md', `---\nten_app: RunToTalk\nloi_san_pham: Hai người khác ngôn ngữ họp và nghe hiểu nhau bằng giọng nói\ntrang_thai: da-duyet\n---\n# Thân dài\nCHUOI_THAN_KHONG_DUOC_LOT\n`)
+    const ctx = run(fx)
+    assert.ok(ctx.includes('Lõi sản phẩm: Hai người khác ngôn ngữ họp và nghe hiểu nhau bằng giọng nói.'), ctx)
+    assert.ok(!ctx.includes('CHUOI_THAN_KHONG_DUOC_LOT'))
+  })
 })

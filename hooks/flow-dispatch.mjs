@@ -26,6 +26,7 @@ import { contextForBrief } from './lib/kho.mjs'
 import { getMode, judge, record } from './lib/be-lai.mjs'
 import { loadRoles, roleSet } from './lib/models.mjs'
 import { contextForTask, openProgress } from './lib/so-chot.mjs'
+import { readProductCore } from './lib/product-core.mjs'
 
 const HOOK_DIR = path.dirname(fileURLToPath(import.meta.url))
 const LOG_FILE = process.env.FLOW_DISPATCH_LOG || path.join(HOOK_DIR, 'flow-dispatch.log')
@@ -130,9 +131,13 @@ function agentDecisions(ti, cwd) {
   if (!want) return null
   const top = (git(cwd, ['rev-parse', '--show-toplevel']) ?? '').trim()
   if (!top) return null
+  const root = path.resolve(top)
   const branch = (git(cwd, ['symbolic-ref', '--short', '-q', 'HEAD']) ?? '').trim() || null
-  const text = contextForTask(path.resolve(top), ti.prompt, { limit: 6, maxChars: 1200, branch })
-  return text || null
+  const core = readProductCore(root)
+  const coreLine = core ? `Lõi sản phẩm (dữ liệu repo; không hạ cấp/rút gọn làm gãy điều này): ${core}` : null
+  const text = contextForTask(root, ti.prompt, { limit: 6, maxChars: 1200, branch })
+  const parts = [coreLine, text].filter(Boolean)
+  return parts.length ? parts.join('\n\n') : null
 }
 
 function hookAgent(input) {

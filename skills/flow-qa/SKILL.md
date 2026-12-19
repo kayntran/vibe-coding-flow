@@ -69,7 +69,7 @@ Mở bản hoàn thiện, thử từ lần đầu tới kết quả. Ghi cả ch
 So với màn thật kế bên, kiểm Select, Titlebar, nút cửa sổ, bàn phím và trạng thái lỗi/trống. Không thay thành phần riêng bằng native.
 Dọn phương án thừa. Có lỗi thì tự sửa trong phạm vi và kiểm lại. Ghi đúng một dòng bằng chứng thật, ví dụ
 `UI tự kiểm: đạt — mở Radar | thấy đề xuất, bấm Viết mở đúng bài | radar.spec.ts`.
-Ảnh hoặc tên test phải truy được. Sửa rất nhỏ được ghi `Sửa giao diện rất nhỏ: đã gửi ảnh` sau khi gửi ảnh.
+Ảnh/test phải truy được (không điền chay "đã xem"); cấm ghi "chưa xem trên app thật / để lúc mở bán" rồi vẫn đóng dấu QA (thiếu gói thử ⇒ tự dựng dữ liệu cục bộ). Sửa rất nhỏ ghi `Sửa giao diện rất nhỏ: đã gửi ảnh` sau khi gửi ảnh.
 Chỉ khi user/luật dự án đòi xem trước hoặc cần quyết định chưa rõ mới dừng ở phần đó. Ghi `Chờ user duyệt` khi còn chờ,
 chỉ thay bằng `User duyệt giao diện: có (<ngày>, <xem gì>)` sau khi duyệt thật. Không gán lời duyệt cho AI.
 

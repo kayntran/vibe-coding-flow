@@ -19,7 +19,7 @@ trung gian hoặc bot gộp ⇒ làm theo và dừng đúng ở phần repo giao
 | Đỏ do việc mình (2 lần không qua) hoặc lỗi nặng sau 2 vòng sửa | Đỏ do việc mình sửa được; đỏ sẵn từ trước (báo 1 dòng, gộp) |
 | Muốn sửa phải đổi hành vi ngoài yêu cầu | File dở của phiên khác ở bản chính (giữ nguyên); trùng tên (cất sao lưu) |
 | Commit lạ sẽ bị đẩy kèm · đụng tiền/mất dữ liệu thật | Màn mới đủ tự kiểm QA/UI (không chờ duyệt giao diện thường) |
-| User yêu cầu xem trước mà chưa duyệt, hoặc thiếu kiểm không chạy được | |
+| User yêu cầu xem trước mà chưa duyệt, hoặc thiếu kiểm không chạy được (gồm UI chưa xem trên app thật) | |
 
 Thiếu kiểm không phải lý do dừng: test/review/QA AI tự làm (AI ngoài hết lượt ⇒ `code-reviewer`), vẫn kẹt mới hỏi một câu. Không đưa lệnh cho user chép.
 

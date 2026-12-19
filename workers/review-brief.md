@@ -6,6 +6,10 @@ review riêng của repo nếu có; áp nó cộng thêm vào danh sách dưới
 review. Luật dự án là thước đo, không phải khẩu vị cá nhân.
 
 Soát theo thứ tự ưu tiên:
+0. Tư duy sản phẩm & trải nghiệm cốt lõi (đặt mình vào người dùng và người ở đầu bên kia, đối chiếu Lõi sản phẩm / mục đích của app — xếp `BLOCKER` hoặc `MAJOR`):
+   - Nhánh xử lý chậm, lỗi, thiếu tài nguyên (fallback/degradation) tắt luôn chức năng cốt lõi (im lặng, bỏ qua, trả rỗng) thay vì hạ bậc chất lượng để giữ mục tiêu chính.
+   - Hợp thức hoá lỗi trải nghiệm lớn thành "ghi chú", quyết định sổ chốt, hoặc tự đẩy việc chặn luồng dùng/mua ngày đầu sang "để sau mở bán".
+   - Giao diện/luồng cho người dùng bước vào trạng thái biết chắc không hoạt động (vd chọn ngôn ngữ/gói không đủ chiều chạy) mà không chặn hay chuyển hướng rõ từ trước; bằng chứng QA chụp sai màn hoặc bỏ qua phần UI vừa sửa.
 1. Đúng/sai: logic lệch spec, điều kiện biên, nil/null, lỗi bị nuốt, off-by-one, sai đơn vị.
 2. Đồng thời: đua dữ liệu, đọc-rồi-ghi không nguyên tử, khoá thiếu/khoá chéo, goroutine/promise rò, huỷ không lan.
 3. Dữ liệu: migration không đảo được, transaction thiếu, mất dữ liệu cũ, index/constraint thiếu.

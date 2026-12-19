@@ -9,6 +9,7 @@ Chép khối dưới, thay mọi `<…>`, bỏ chú thích sau `#` hoặc `←`,
 ```
 ---
 ten_app: <tên>
+loi_san_pham: <1 câu ≤ 160 ký tự — app này sống chết nhờ điều gì cho người dùng>
 phien_ban: 0.1.0               # nháp 0.x; user gật lần đầu ⇒ 1.0.0
 trang_thai: nhap               # nhap | da-duyet
 duyet: <YYYY-MM-DD>            # ngày user gật; nháp thì để trống
