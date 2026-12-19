@@ -535,3 +535,63 @@ describe('cli', () => {
     assert.match(h.out, /plan <PLAN\.md>/)
   })
 })
+
+// ---------- soi (flow-worktree mục 2: phiên/worktree khác đang đổi gì) ----------
+
+describe('soi', () => {
+  // main + 2 worktree: wt-a sửa src/a.js (commit) + docs/x.md (chưa commit); wt-b đã gộp sạch; mình = wt-me sửa src/a.js chưa commit.
+  function setup() {
+    const repo = repoWith(['src/a.js', 'src/b.js', 'docs/x.md'])
+    const root = path.dirname(repo)
+    const wa = path.join(root, 'wt-a')
+    const wb = path.join(root, 'wt-b')
+    const me = path.join(root, 'wt-me')
+    git(repo, 'worktree', 'add', '-b', 'feat-a', wa)
+    write(wa, 'src/a.js', 'a đổi\n')
+    git(wa, 'commit', '-am', 'làm phần A')
+    write(wa, 'docs/x.md', 'đang viết\n')
+    git(repo, 'worktree', 'add', '-b', 'feat-b', wb)
+    git(repo, 'worktree', 'add', '-b', 'feat-me', me)
+    return { repo, wa, wb, me }
+  }
+
+  test('chồng file với worktree khác ⇒ CHONG + exit 1; nêu nhánh, việc gần nhất, lúc đụng; worktree đã gộp sạch được gắn nhãn dọn được', () => {
+    const { me } = setup()
+    write(me, 'src/a.js', 'mình cũng sửa\n')
+    const r = run(['soi'], me)
+    assert.equal(r.code, 1, r.out + r.err)
+    const lineA = r.lines.find((l) => l.includes(' [feat-a] '))
+    assert.match(lineA, /\[feat-a\] — "làm phần A" — đụng \d+ phút trước — 2 file đổi/)
+    assert.ok(r.lines.includes('  CHONG src/a.js'))
+    assert.ok(!r.lines.includes('  CHONG docs/x.md'))
+    assert.match(r.lines.find((l) => l.includes(' [feat-b] ')), /đã gộp sạch vào main/)
+    assert.match(r.lines.at(-1), /^FAIL: 1 file chồng với 1 worktree/)
+  })
+
+  test('không chồng ⇒ OK exit 0; --files báo trước file sắp sửa; soi không ghi gì vào worktree khác', () => {
+    const { wa, me } = setup()
+    write(me, 'src/b.js', 'chỉ b\n')
+    const before = git(wa, 'status', '--porcelain')
+    const ok = run(['soi'], me)
+    assert.equal(ok.code, 0, ok.out + ok.err)
+    assert.match(ok.lines.at(-1), /^OK: 3 worktree khác, không chồng file/)
+    assert.doesNotMatch(ok.lines.find((l) => l.includes(' [main] ')), /dọn được/, 'thư mục chính không bao giờ là bản để dọn')
+    const plan = run(['soi', '--files', 'docs/x.md,./src/c.js'], me)
+    assert.equal(plan.code, 1)
+    assert.ok(plan.lines.includes('  CHONG docs/x.md'))
+    assert.equal(git(wa, 'status', '--porcelain'), before)
+    // worktree đứng yên > 7 ngày: chồng chỉ báo CU, không chặn
+    const old = new Date(Date.now() - 9 * 86_400_000)
+    fs.utimesSync(path.join(wa, 'docs/x.md'), old, old)
+    const amend = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '--amend', '--no-edit', '--date', old.toISOString()],
+      { cwd: wa, encoding: 'utf8', env: { ...ENV, GIT_COMMITTER_DATE: old.toISOString() }, windowsHide: true })
+    assert.equal(amend.status, 0, amend.stderr)
+    const idle = run(['soi', '--files', 'docs/x.md'], me)
+    assert.equal(idle.code, 0, idle.out)
+    assert.ok(idle.lines.includes('  CU docs/x.md'))
+    assert.match(idle.lines.find((l) => l.includes(' [feat-a] ')), /đứng yên lâu/)
+    assert.match(idle.lines.at(-1), /^OK: .*1 file chồng với worktree đứng yên > 7 ngày/)
+    assert.equal(run(['soi', '--base', 'khong-co'], me).code, 2)
+    assert.equal(run(['soi', 'thua'], me).code, 2)
+  })
+})

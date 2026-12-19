@@ -7,8 +7,11 @@
 //     (so commit `base...branch` + thay đổi chưa commit ở worktree đang checkout nhánh đó; --plan-orig: <PLAN.md> là bản chép trước lượt,
 //      PLAN gốc trong worktree bị sửa ⇒ luôn OUTSIDE — worker-run dùng để worker không tự nới phạm vi)
 //   node lane-check.mjs conflicts [--base <b>] [--repo <dir>] <branch1> <branch2> [...]
+//   node lane-check.mjs soi [--base main] [--files a,b] [--repo <dir>]
+//     (soi phiên/worktree khác trước khi tách và trước khi gộp: nhánh, việc gần nhất, lúc đụng gần nhất, file đang đổi, đã gộp sạch chưa;
+//      file trùng với việc của mình (base...HEAD + chưa commit + --files) ⇒ CHONG. Chỉ đọc, git status không giữ khoá index của phiên khác)
 //
-// Exit: 0 sạch · 1 có phát hiện (OVERLAP/HOT/BAD_DEP/CYCLE/OUTSIDE/CONFLICT) · 2 không chạy được (đầu vào/git hỏng).
+// Exit: 0 sạch · 1 có phát hiện (OVERLAP/HOT/BAD_DEP/CYCLE/OUTSIDE/CONFLICT/CHONG) · 2 không chạy được (đầu vào/git hỏng).
 // Bảng làn: header đúng tên cột `lane`, `files`, `depends_on` (bắt buộc); `worker`, `ops`, `accept` tuỳ chọn; cột khác bỏ qua.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -432,12 +435,87 @@ function cmdConflicts(argv) {
   return { lines, code: conflicts ? 1 : 0 }
 }
 
+// ---------- soi ----------
+
+const IDLE_MS = 7 * 86_400_000 // đứng yên quá mốc này ⇒ coi là bỏ dở: chồng file chỉ báo CU (không chặn), xét tiếp quản theo flow-worktree
+const sameKey = (f) => (process.platform === 'win32' ? f.toLowerCase() : f)
+const ago = (ms) => (ms < 3600_000 ? `${Math.max(1, Math.round(ms / 60_000))} phút` : ms < 48 * 3600_000 ? `${Math.round(ms / 3600_000)} giờ` : `${Math.round(ms / 86_400_000)} ngày`)
+
+function worktreeList(repo) {
+  const out = []
+  for (const block of gitOk(repo, ['worktree', 'list', '--porcelain']).split(/\r?\n\r?\n/)) {
+    const w = { path: null, branch: null, locked: false, prunable: false }
+    for (const ln of block.split(/\r?\n/)) {
+      if (ln.startsWith('worktree ')) w.path = ln.slice('worktree '.length)
+      else if (ln.startsWith('branch ')) w.branch = ln.slice('branch '.length).replace(/^refs\/heads\//, '')
+      else if (ln.startsWith('locked')) w.locked = true
+      else if (ln.startsWith('prunable')) w.prunable = true
+    }
+    if (w.path && !w.prunable && fs.existsSync(w.path)) out.push(w)
+  }
+  return out
+}
+
+// File đang đổi của một worktree: commit base...HEAD + chưa commit (--no-optional-locks: không ghi lại index của phiên đang chạy).
+function worktreeChanges(wt, base) {
+  const committed = git(wt, ['diff', '--name-only', '--no-renames', '-z', `${base}...HEAD`])
+  const dirty = git(wt, ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=all', '--no-renames', '-z'])
+  if (dirty.status !== 0) fail(`git status ở ${wt} lỗi: ${(dirty.stderr || '').trim()}`)
+  const uncommitted = dirty.stdout.split('\0').filter(Boolean).map((e) => e.slice(3))
+  return { files: [...new Set([...(committed.status === 0 ? committed.stdout.split('\0').filter(Boolean) : []), ...uncommitted])], uncommitted, noBase: committed.status !== 0 }
+}
+
+function cmdSoi(argv) {
+  const { pos, opts } = parseArgs(argv, ['repo', 'base', 'files'])
+  if (pos.length) fail('cú pháp: soi [--base main] [--files a,b] [--repo <dir>]')
+  const me = repoRoot(opts.repo ? path.resolve(opts.repo) : process.cwd())
+  const base = opts.base ?? 'main'
+  if (git(me, ['rev-parse', '--verify', '--quiet', `${base}^{commit}`]).status !== 0) fail(`nhánh/ref không tồn tại: ${base}`)
+  const meKey = sameKey(realish(me))
+  const wts = worktreeList(me)
+  const mine = worktreeChanges(me, base)
+  const extra = (opts.files ?? '').split(',').map((f) => f.trim().replace(/\\/g, '/').replace(/^\.\//, '')).filter(Boolean)
+  const mineSet = new Set([...mine.files, ...extra].map(sameKey))
+  const myBranch = wts.find((w) => sameKey(realish(w.path)) === meKey)?.branch ?? 'tách rời'
+  const lines = [`soi: ${me} [${myBranch}] — việc của mình: ${mineSet.size} file (${base}...HEAD + chưa commit${extra.length ? ' + --files' : ''})`]
+  let overlapFiles = 0
+  let overlapWts = 0
+  let staleFiles = 0
+  let others = 0
+  const now = Date.now()
+  for (const w of wts) {
+    if (sameKey(realish(w.path)) === meKey) continue
+    others++
+    const ch = worktreeChanges(w.path, base)
+    const subject = git(w.path, ['log', '-1', '--format=%ct%x09%s']).stdout.trim()
+    const [ct, ...rest] = subject.split('\t')
+    let touched = (Number(ct) || 0) * 1000
+    for (const f of ch.uncommitted.slice(0, 200)) {
+      try { touched = Math.max(touched, fs.statSync(path.join(w.path, f)).mtimeMs) } catch { /* file đã xoá */ }
+    }
+    const merged = w.branch !== base && !ch.uncommitted.length && git(w.path, ['merge-base', '--is-ancestor', 'HEAD', base]).status === 0
+    const idle = touched > 0 && now - touched > IDLE_MS
+    const tags = [w.locked ? 'locked' : '', idle ? 'đứng yên lâu' : '', merged ? 'đã gộp sạch vào ' + base + ' (dọn được theo flow-worktree mục 5)' : '', ch.noBase ? `không so được với ${base}` : ''].filter(Boolean)
+    lines.push(`${w.path} [${w.branch ?? 'tách rời'}] — "${rest.join('\t').slice(0, 80)}" — đụng ${touched ? `${ago(now - touched)} trước` : '?'} — ${ch.files.length} file đổi${tags.length ? ` — ${tags.join('; ')}` : ''}`)
+    const hit = merged ? [] : ch.files.filter((f) => mineSet.has(sameKey(f)))
+    if (hit.length && idle) staleFiles += hit.length
+    else if (hit.length) { overlapWts++; overlapFiles += hit.length }
+    for (const f of hit) lines.push(`  ${idle ? 'CU' : 'CHONG'} ${f}`)
+  }
+  const stale = staleFiles ? `; ${staleFiles} file chồng với worktree đứng yên > 7 ngày (CU: không chặn, xem có bỏ dở để tiếp quản/dọn)` : ''
+  lines.push(overlapFiles
+    ? `FAIL: ${overlapFiles} file chồng với ${overlapWts} worktree — một chủ cho phần chung (skill flow-worktree mục 2)${stale}`
+    : `OK: ${others} worktree khác, không chồng file với việc đang làm${stale}`)
+  return { lines, code: overlapFiles ? 1 : 0 }
+}
+
 // ---------- main ----------
 
 const USAGE = `lane-check.mjs — kiểm làn song song
   plan <PLAN.md> [--repo <dir>]
   audit <PLAN.md> <lane> [--branch <b>] [--base main] [--worktree <path>] [--repo <dir>] [--plan-orig <PLAN gốc>]
-  conflicts [--base <b>] [--repo <dir>] <branch1> <branch2> [...]`
+  conflicts [--base <b>] [--repo <dir>] <branch1> <branch2> [...]
+  soi [--base main] [--files a,b] [--repo <dir>]`
 
 function main(argv) {
   const [cmd, ...rest] = argv
@@ -445,6 +523,7 @@ function main(argv) {
   if (cmd === 'plan') return cmdPlan(rest)
   if (cmd === 'audit') return cmdAudit(rest)
   if (cmd === 'conflicts') return cmdConflicts(rest)
+  if (cmd === 'soi') return cmdSoi(rest)
   return fail(`lệnh không hợp lệ: ${cmd ?? '(trống)'}\n${USAGE}`)
 }
 

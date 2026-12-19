@@ -16,8 +16,13 @@ Dự án có luật worktree riêng (vd `.claude/rules/worktree-flow.md`) thì *
 
 ## 2. Soi phiên khác — trước khi tách và lại trước khi gộp
 
-Ở **thư mục chính**, với mỗi worktree khác lấy file nó đang đổi = `git diff --name-only main...<branch>` + `git -C <wt> status --porcelain`.
-Việc của mình sắp sửa một file trong đó ⇒ dừng, hỏi user bằng AskUserQuestion (đợi phiên kia gộp / làm tiếp chịu conflict / né file đó).
+`node ~/.claude/hooks/lane-check.mjs soi [--files <file sắp sửa,…>]` (đứng ở chỗ mình làm; chỉ đọc): mỗi worktree khác ⇒ nhánh, việc gần nhất,
+lúc đụng gần nhất, file đang đổi (commit + chưa commit), `đã gộp sạch`; trùng việc của mình ⇒ `CHONG` (exit 1), đứng yên > 7 ngày ⇒ `CU` (không chặn).
+- `CHONG` ⇒ **một chủ cho phần chung**: bên đã đổi file đó trước giữ; mình né file, hoặc đợi bên kia gộp rồi rebase. Cần cùng đổi ⇒ nhắn theo
+  `flow-sessions` chốt ai sửa, bên kia gọi qua. Đọc chung hay sửa file tách biệt thì cứ làm chung thư mục. Chỉ hỏi user khi hai việc mâu thuẫn nghiệp vụ.
+- Việc đã có ở nhánh khác (`đã gộp sạch` hoặc commit cùng việc) ⇒ dùng lại, không làm lại.
+- **Tiếp quản** bản `CU`/agent đã dừng: xác nhận phiên không còn sống (`t3_thread_list` / `ListAgents`), đọc `progress.md` + `git log` của nhánh,
+  làm tiếp từ commit cuối, kiểm lại phần đã làm bằng `flow-gate.mjs status`. Phiên còn sống ⇒ không cướp, nhắn hoặc chờ.
 Sửa file dùng chung thì thêm vào cuối, không format lại phần người khác.
 
 ## 3. Tách
