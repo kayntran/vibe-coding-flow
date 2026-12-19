@@ -129,7 +129,7 @@ export function stats(opts = {}) {
   }
   const avg = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null)
   return [...groups.values()].map(({ tok, secs, ...g }) => ({
-    ...g, tokTB: avg(tok), tokMoiViecDat: tok.length && g.dat ? (avg(tok) * g.viec) / g.dat : null, secsTB: avg(secs),
+    ...g, tokTB: avg(tok), tokMoiViecDat: tok.length && g.dat ? (avg(tok) * g.danhDau) / g.dat : null, secsTB: avg(secs),
   })).sort((a, b) => b.viec - a.viec)
 }
 

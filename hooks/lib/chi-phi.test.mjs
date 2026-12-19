@@ -115,8 +115,8 @@ test('lượt app bị chặn, bỏ qua, hết lượt không tính là việc (
   assert.equal(summary(opts)[0].viec, 1)
 })
 
-test('stats/goiY: chỉ lượt đã đánh dấu tính là đạt; model thiếu lượt đánh dấu nằm ở "thiếu dữ liệu"; lọc theo dự án; không lượt nào ⇒ giữ bảng chia việc', () => {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'chi-phi-goi-y-')), 'chi-phi.jsonl')
+test('stats/goiY: chỉ lượt đã đánh dấu tính là đạt; model thiếu lượt đánh dấu nằm ở "thiếu dữ liệu"; lọc theo dự án; không lượt nào ⇒ giữ bảng chia việc', (t) => {
+  const { file } = fixture(t)
   const opts = { file }
   const add = (model, result, tokens, secs, dat, project = 'app') => {
     const id = appendCost({ project, role: 'coder', host: 'x', model, tokens, secs, result }, opts)
@@ -124,21 +124,26 @@ test('stats/goiY: chỉ lượt đã đánh dấu tính là đạt; model thiế
   }
   for (let i = 0; i < 4; i++) add('a', 'done', 1000, 60, i < 3)
   for (let i = 0; i < 3; i++) add('b', 'ok', 4000, 600, true)
+  for (let i = 0; i < 3; i++) add('e', 'ok', 2000, 300, true)
+  for (let i = 0; i < 7; i++) add('e', 'done', 2000, 300) // 7 lượt chưa đánh dấu không được làm tăng tokMoiViecDat
   add('c', 'blocked', 9000, 900)
   add('c', 'done', 9000, 900)
   add('d', 'het-luot', 0, 0, false)
   add('a', 'done', 1000, 60, true, 'khac')
   const rows = stats({ ...opts, role: 'coder', project: 'app' })
   const a = rows.find((r) => r.model === 'a')
+  const e = rows.find((r) => r.model === 'e')
   assert.deepEqual({ viec: a.viec, danhDau: a.danhDau, dat: a.dat, xong: a.xong, tokTB: a.tokTB, secsTB: a.secsTB }, { viec: 4, danhDau: 4, dat: 3, xong: 4, tokTB: 1000, secsTB: 60 })
+  assert.equal(e.tokMoiViecDat, 2000, 'lượt chưa đánh dấu không kéo token/việc đạt lên theo tổng lượt')
   assert.ok(!rows.some((r) => r.model === 'd'), 'hết lượt không phải một lượt làm việc')
   const g = goiY('coder', { ...opts, project: 'app' })
-  assert.deepEqual(g.du.map((r) => r.model), ['b', 'a'], 'đạt 3/3 xếp trên 3/4')
+  assert.deepEqual(g.du.map((r) => r.model), ['e', 'b', 'a'], 'cùng đạt 3/3 thì ít token/việc đạt hơn xếp trên dù có thêm lượt chưa đánh dấu')
   assert.deepEqual(g.thieu.map((r) => r.model), ['c'])
   const text = goiYLines(g).join('\n')
-  assert.match(text, /1\. b: đạt 3\/3 lượt đã đánh dấu/)
+  assert.match(text, /1\. e: đạt 3\/3 lượt đã đánh dấu/)
+  assert.match(text, /2\. b: đạt 3\/3 lượt đã đánh dấu/)
   assert.match(text, /c: chưa lượt nào đánh dấu đạt\/không · tự báo xong 1\/2/)
-  assert.match(text, /Gợi ý: b đang tốt nhất[\s\S]*chỉ dùng khi user chưa chỉ định/)
+  assert.match(text, /Gợi ý: e đang tốt nhất[\s\S]*chỉ dùng khi user chưa chỉ định/)
   const one = goiYLines(goiY('coder', { ...opts, project: 'khac' })).join('\n')
   assert.match(one, /Chưa đủ dữ liệu để so model ⇒ giữ bảng chia việc/)
   assert.match(goiYLines(goiY('ui', opts)).join('\n'), /Chưa có lượt nào của vai này/)
