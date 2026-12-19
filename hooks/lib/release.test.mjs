@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { execFile } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import {
@@ -192,6 +192,51 @@ test('parseGateStatus: có / không đòi ⇒ đạt, không ⇒ thiếu, diff r
   assert.deepEqual([g.valid, g.review, g.qa, g.test, g.empty], [true, true, false, true, false])
   assert.equal(parseGateStatus('pid: (diff rỗng)\nreview: không\nqa: không\ntest: không\n').empty, true)
   assert.equal(parseGateStatus('lạ').valid, false)
+})
+
+test('parseGateStatus đọc đúng chữ status thật: "có (đúng bản…)" đạt, "có (code đã đổi…)" là dấu cũ, review còn thiếu soát độc lập ⇒ chưa đạt', () => {
+  const cur = parseGateStatus('pid: x\nreview: có (soát độc lập: review-ext gpt)\nqa: có\ntest: có (đúng bản code này: dùng lại, không cần chạy lại)\n')
+  assert.deepEqual([cur.review, cur.qa, cur.test, cur.testStale], [true, true, true, false])
+  const old = parseGateStatus('pid: x\nreview: có (tự soát — chưa có nguồn soát độc lập) — diff nhạy cảm nên còn thiếu soát độc lập\nqa: có\ntest: có (code đã đổi từ lần chạy: nền mới hoặc file sửa chưa commit — chạy lại bộ đủ trước khi gộp)\n')
+  assert.deepEqual([old.review, old.reviewNeedsIndependent, old.test, old.testStale], [false, true, false, true])
+  const { r } = pre({ gate: { stdout: 'pid: x\nreview: có (soát độc lập) — diff nhạy cảm nên còn thiếu soát độc lập\nqa: có\ntest: có (code đã đổi từ lần chạy)\n' } })
+  assert.deepEqual(r.needOk.map((m) => m.code), ['gate-review', 'gate-test'])
+  assert.match(r.needOk[0].text, /chưa có lượt soát độc lập/)
+  assert.match(r.needOk[1].text, /bản code cũ .* chạy lại bộ đủ trên đúng bản/)
+})
+
+// Hồi quy: preflight từng đọc "test: có (đúng bản code này…)" của flow-gate thật là THIẾU dấu (chỉ nhận đúng chữ "có").
+test('preflight + flow-gate status thật: dấu đúng bản ⇒ đủ; sửa file sau khi đóng dấu ⇒ dấu test cũ, phải chạy lại', () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'release-gate-real-')))
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'gc.auto', GIT_CONFIG_VALUE_0: '0' }
+  const sh = (cwd, cmd, args) => {
+    const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', env, windowsHide: true })
+    assert.equal(r.status, 0, `${cmd} ${args.join(' ')}: ${r.stderr}`)
+    return r
+  }
+  const git = (cwd, ...a) => sh(cwd, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a])
+  const main = path.join(root, 'main')
+  const wt = path.join(root, 'wt')
+  fs.mkdirSync(main)
+  git(main, 'init', '-b', 'main')
+  fs.writeFileSync(path.join(main, 'a.txt'), 'a\n')
+  git(main, 'add', '-A'); git(main, 'commit', '-m', 'init')
+  git(main, 'worktree', 'add', '-b', 'feat', wt)
+  fs.writeFileSync(path.join(wt, 'util.go'), 'package x\n')
+  git(wt, 'add', '-A'); git(wt, 'commit', '-m', 'feat')
+  const gate = path.join(HOOKS_DIR, 'flow-gate.mjs')
+  fs.writeFileSync(path.join(root, 'review.json'), JSON.stringify({ findings: [] }))
+  fs.writeFileSync(path.join(root, 'qa.md'), 'N/A: chỉ thêm hàm nội bộ, không đụng UI/app\n')
+  sh(wt, process.execPath, [gate, 'stamp', 'test', '--', 'node', '-e', '0'])
+  sh(wt, process.execPath, [gate, 'stamp', 'review', path.join(root, 'review.json')])
+  sh(wt, process.execPath, [gate, 'stamp', 'qa', path.join(root, 'qa.md')])
+  const status = () => sh(wt, process.execPath, [gate, 'status']).stdout
+  const fresh = parseGateStatus(status())
+  assert.deepEqual([fresh.valid, fresh.review, fresh.qa, fresh.test], [true, true, true, true], status())
+  fs.writeFileSync(path.join(wt, 'util.go'), 'package x // sửa sau khi kiểm\n')
+  const stale = parseGateStatus(status())
+  assert.deepEqual([stale.test, stale.testStale], [false, true], status())
+  fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 })
 
 test('preflight: thiếu dấu review/qa/test ⇒ cần user gật, không phải chặn; đã gật ⇒ đạt và vẫn ghi cảnh báo', () => {

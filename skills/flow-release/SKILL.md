@@ -15,4 +15,9 @@ File này chỉ ghi thứ tự. Cách làm từng bước nằm ở skill lẻ. 
 | 4 | `flow-publish` | Luôn | Bài thử nhanh trên địa chỉ thật đạt | Thiếu test, soát, QA: cảnh báo, user gật mới chạy. Khoá trong bản build: dừng, sang `flow-key-leak` |
 | 5 | `flow-rollback` | Chỉ khi user bảo | Bản cũ chạy lại, đã nói dữ liệu không quay theo | Thử nhanh trượt thì chỉ báo user, không tự quay |
 
+**Tự kiểm sẵn sàng trước khi hỏi** (cục bộ, không tải gì, không tốn tiền): trên đúng commit sẽ phát hành, build thử rồi
+`node ~/.claude/hooks/release.mjs preflight --dir <app>` (dấu test/soát/QA của đúng bản, khoá trong bản build, đã thử quay lại, sao lưu).
+Hỏi user MỘT lần kèm kết quả đó, bản sẽ lên và cách quay lại. Quyền sửa code hay gộp không phải quyền phát hành: deploy, đổi/xoá dữ liệu thật,
+chi tiền, gửi ra ngoài, đặt lịch chạy thật chỉ làm khi user gật cho đúng lần đó. Theo dõi sau phát hành (`flow-publish` xem lỗi) chỉ đọc.
+
 **Xong khi:** có bằng chứng bản thật đang chạy đúng phiên bản. Chưa có bằng chứng thì nói rõ là chưa xong.

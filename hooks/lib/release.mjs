@@ -285,16 +285,21 @@ const sameDeployment = (versions, expect) => !!versions && versions.length === e
 
 // ---------- kiểm trước phát hành (AC-22b) ----------
 
-// Đọc output của `flow-gate.mjs status`: review|qa|test là "có" hoặc "không đòi (…)" ⇒ đạt.
+// Đọc output của `flow-gate.mjs status`: review|qa|test là "có", "có (…)" hoặc "không đòi (…)" ⇒ đạt. `flow-gate.mjs status` in ra thật: "review: có (soát độc lập …)" là có, trừ khi còn ghi "còn thiếu soát độc lập";
+// "test: có (đúng bản code này…)" là có, "test: có (code đã đổi từ lần chạy…)" là dấu của bản cũ ⇒ KHÔNG tính (testStale) — phát hành phải đúng bản đã kiểm.
 export function parseGateStatus(text) {
   const t = String(text ?? '')
   const g = (k) => new RegExp(`^${k}:[ \\t]*(.*)$`, 'm').exec(t)?.[1]?.trim()
   const [pid, review, qa, test] = [g('pid'), g('review'), g('qa'), g('test')]
-  const yes = (v) => v === 'có' || (v ?? '').startsWith('không đòi')
+  const exempt = (v) => (v ?? '').startsWith('không đòi')
+  const has = (v) => v === 'có' || (v ?? '').startsWith('có (')
+  const testStale = (test ?? '').startsWith('có (code đã đổi')
   return {
     valid: review !== undefined && qa !== undefined && test !== undefined,
     empty: /^\(diff rỗng\)/.test(pid ?? ''),
-    review: yes(review), qa: yes(qa), test: yes(test), qaNote: qa,
+    review: exempt(review) || (has(review) && !review.includes('còn thiếu soát độc lập')),
+    reviewNeedsIndependent: (review ?? '').includes('còn thiếu soát độc lập'),
+    qa: exempt(qa) || has(qa), test: exempt(test) || (has(test) && !testStale), testStale, qaNote: qa,
   }
 }
 
@@ -320,12 +325,12 @@ function checkGate({ dir, run, hooksDir }, out) {
     return
   }
   // Thiếu dấu kiểm không còn chặn cứng: kể rủi ro, user gật thì phát hành (--dong-y). Khoá, ZAP mức cao, sao lưu vẫn là blocker.
-  if (!g.review) out.needOk.push({ code: 'gate-review', text: 'Chưa có dấu review (soát code) cho thay đổi này.' })
+  if (!g.review) out.needOk.push({ code: 'gate-review', text: g.reviewNeedsIndependent ? 'Thay đổi đụng quyền/tiền/dữ liệu mà chưa có lượt soát độc lập cho đúng bản này.' : 'Chưa có dấu review (soát code) cho thay đổi này.' })
   if (!g.qa) {
     const note = /\((.*)\)/.exec(g.qaNote ?? '')?.[1]
     out.needOk.push({ code: 'gate-qa', text: `Chưa có dấu QA (chạy thử như người dùng)${note ? ` — ${note}` : ''}.` })
   }
-  if (!g.test) out.needOk.push({ code: 'gate-test', text: 'Chưa có dấu chạy test đủ bộ.' })
+  if (!g.test) out.needOk.push({ code: 'gate-test', text: g.testStale ? 'Dấu test là của bản code cũ (nền mới hoặc file sửa chưa commit) — chạy lại bộ đủ trên đúng bản sắp phát hành.' : 'Chưa có dấu chạy test đủ bộ.' })
 }
 
 // Chạy flow-check CHỈ với checker quét khoá trong bản build (internal=secret-scan-build trong kit/checkers.json).
