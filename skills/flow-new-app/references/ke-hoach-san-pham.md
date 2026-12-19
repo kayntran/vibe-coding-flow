@@ -45,8 +45,8 @@ Cần trước: <mốc / khoá / quyết định, hoặc "không"> · Mức: Fas
    rủi ro (máy tự đòi soát độc lập và bằng chứng quyền khi diff đụng quyền/tiền/migration) → tự sửa; cùng lỗi 2 vòng ⇒ `flow-fix`.
 4. **Tích hợp:** ở nhánh chính `node ~/.claude/hooks/flow-gate.mjs verify <nhánh>` phải in "Đủ bằng chứng để gộp", rồi `flow-merge`
    (gộp, `so-chot.mjs xong`, push, dọn) theo luật repo.
-5. **Mốc nhiều tính năng:** gộp xong phần trước thì mở ngay thư mục tính năng kế của mốc (ROADMAP coi mốc xong khi mọi tính năng ghi mốc
-   đó đã xong). Tính năng cuối của mốc kiểm lại dòng "Kiểm" của mốc trên app thật, ghi một dòng kết quả vào `progress.md` của nó.
+5. **Mốc nhiều tính năng:** trước khi đóng phần hiện tại, mở sổ tiến độ phần kế với cùng mã mốc để ROADMAP không báo xong sớm
+   khi phiên bị ngắt. Trước khi đóng phần cuối, thử tiêu chí "Kiểm" của mốc trên app thật và ghi kết quả vào `progress.md`.
 6. **Hết phạm vi:** chạy luồng dùng chính xuyên suốt trên bản đã gộp; báo user: đã giao gì · người dùng làm được gì · phần chưa kiểm và
    vì sao · việc chỉ user làm được (phát hành, khoá, tiền).
 

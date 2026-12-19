@@ -2857,6 +2857,15 @@ describe('mức kiểm theo diff thật: soát độc lập + bằng chứng quy
   const feat = (...files) => { const fx = fixture(); for (const f of files) commit(fx.wt, f, `package x // ${f}\n`, f); return fx }
   const PERM_OK = 'QA đạt\nQuyền: không đổi — go test ./src/auth (12 test xanh, có ca user khác bị từ chối)\n'
 
+  test('SQL bỏ quyền ở file sửa và xoá hẳn file, không lẫn dữ liệu test', () => {
+    const sqlPatch = [
+      '--- a/db/a.sql', '+++ b/db/a.sql', '-GRANT select ON x TO y;',
+      '--- a/db/b.sql', '+++ /dev/null', '-ALTER TABLE x ENABLE ROW LEVEL SECURITY;',
+      '--- a/tests/c.sql', '+++ /dev/null', '-CREATE POLICY p ON x USING (true);',
+    ].join('\n')
+    assert.deepEqual(sensitiveKinds([], { sqlPatch }).quyen, ['db/a.sql', 'db/b.sql'])
+  })
+
   test('sensitiveKinds: từ nguyên vẹn trong đường dẫn file mã; tên gần giống, tài liệu, test không dính; SQL thêm policy ⇒ quyền; glob dự án', () => {
     const k = sensitiveKinds([
       'src/author/AuthorCard.tsx', 'src/authority.ts', 'hooks/session-start.mjs', 'kit/roles.json', 'hooks/lib/legacy-migrate.mjs', 'docs/auth.md', 'README-login.txt',

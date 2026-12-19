@@ -19,7 +19,7 @@
 //     scanDir({outbound:true}) phải sạch (file nhị phân quét không được thì bị xoá khỏi workspace); xoá sau khi xong (kể cả khi lỗi).
 //  4. kết quả: output của reviewer (raw + JSON) quét scanText trước khi ghi file; có khoá ⇒ exit 3, không ghi gì (prompt injection).
 // Biên nhận soát độc lập: ghi xong <out> ⇒ recordReviewRun (flow-gate.mjs) lưu .git/flow-gates/review-run-<patch-id>-….json gồm commit/patch-id đã soát,
-// nhãn lượt gọi của CHÍNH wrapper (không lấy trường model tự khai), số lỗi và số lỗi nặng. --collect chỉ ghi khi có --wt (nguon=collect: không kiểm được ai viết file).
+// nhãn lượt gọi của CHÍNH wrapper (không lấy trường model tự khai), số lỗi và số lỗi nặng. --collect chỉ ghi khi có --wt và --head đúng SHA đã giao (nguon=collect: không kiểm được ai viết file).
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, existsSync, readdirSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -32,7 +32,7 @@ import { resolve as resolveModel, parseAgyCatalog, pickModel } from "./lib/model
 import { contextForTask } from "./lib/so-chot.mjs";
 import { staleHint } from "./lib/updates.mjs";
 import { scanDiff, scanText, scanDir, isSensitiveFile, isPrivateData, unquoteGitPath, diffSectionPaths } from "./lib/secrets.mjs";
-import { recordReviewRun } from "./flow-gate.mjs";
+import { mainBranch, recordReviewRun } from "./flow-gate.mjs";
 import { createHash } from "node:crypto";
 
 export { GROK_ENV };
@@ -57,7 +57,11 @@ export function parseArgs(argv) {
   return o;
 }
 
-const BLOCKING = /^(blocker|critical|major|high)$/i;
+const BLOCKING = /^(blocker|critical|major|high|p[01])$/i;
+function currentHead(wt) {
+  const r = spawnSync("git", ["-C", wt, "rev-parse", "--verify", "HEAD"], { encoding: "utf8", timeout: 20000, windowsHide: true });
+  return r.status === 0 ? r.stdout.trim() : null;
+}
 // Ghi biên nhận cho cổng gộp; lỗi ghi không làm hỏng lượt soát (chỉ báo một dòng: cổng sẽ coi như chưa có nguồn soát độc lập).
 function recordRun(wt, o, meta, io) {
   try {
@@ -413,6 +417,7 @@ export function reviewerEnv(parent, model) {
 export async function run(argv, deps = {}) {
   const io = deps.io ?? { out: (s) => console.log(s), err: (s) => console.error(s) };
   const o = parseArgs(argv);
+  if (o.wt && !argv.includes("--base")) o.base = mainBranch({ dir: resolve(o.wt) });
   if (o.collect) {
     if (!o.out) { io.err("Thiếu: --collect <file kết quả của AI soát> --out <file.json>"); return 1; }
     return collect(o, io);
@@ -445,12 +450,16 @@ function collect(o, io) {
     return 3;
   }
   if (!result) { io.err(`${o.collect}: không có JSON review (thiếu mảng "findings").`); return 1; }
+  if (o.wt && (!o.head || o.head !== currentHead(resolve(o.wt)) || (result.commit && result.commit !== o.head))) {
+    io.err("Thiếu hoặc sai --head <SHA đầy đủ đã giao trước lượt soát>. Không cấp biên nhận cho bản khác.");
+    return 1;
+  }
   result.reviewer = o.reviewer ?? `${o.model ?? "AI soát"} (phiên Paseo)`;
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify(result, null, 2));
   io.out(`${result.reviewer}: ${result.findings.length} finding → ${out}`);
   if (o.wt) {
-    recordRun(resolve(o.wt), o, { nguon: "collect", label: result.reviewer, role: o.role ?? null, findings: result.findings.length, blocking: blockingOf(result),
+    recordRun(resolve(o.wt), o, { expectedHead: o.head, nguon: "collect", label: result.reviewer, role: o.role ?? null, findings: result.findings.length, blocking: blockingOf(result),
       inputSha: createHash("sha256").update(raw).digest("hex") }, io);
   }
   return 0;
@@ -506,6 +515,7 @@ async function review(o, io, deps) {
     io.err(`${o.model}: KHÔNG GỬI — không đọc được .claude/flow.json (${e.message}) nên không biết glob dữ liệu riêng của dự án. Sửa file rồi chạy lại.`);
     return 3;
   }
+  const expectedHead = currentHead(wt);
   const git = spawnSync("git", ["-C", wt, "-c", "core.quotepath=off", "diff", "-M", "-C", `${o.base}...HEAD`, "--", ".", ...LOCKFILES], { encoding: "utf8", maxBuffer: 64 << 20, windowsHide: true });
   if (git.status !== 0) { io.err(`git diff lỗi: ${git.stderr}`); return 1; }
   if (!git.stdout.trim()) { io.err("Diff rỗng — không có gì để review."); return 1; }
@@ -651,7 +661,7 @@ async function review(o, io, deps) {
     result.reviewer = call.label;
     writeFileSync(out, JSON.stringify(result, null, 2));
     io.out(`${result.reviewer}: ${result.findings.length} finding, ${secs}s → ${out}`);
-    recordRun(wt, o, { nguon: "review-ext", label: call.label, role, findings: result.findings.length, blocking: blockingOf(result) }, io);
+    recordRun(wt, o, { expectedHead, nguon: "review-ext", label: call.label, role, findings: result.findings.length, blocking: blockingOf(result) }, io);
     return 0;
   } finally {
     if (!keep) try { rmSync(ws, { recursive: true, force: true, maxRetries: 3 }); } catch { io.err(`Không xoá được workspace tạm ${ws} (nội dung đã lọc sạch); xoá tay khi rảnh.`); }

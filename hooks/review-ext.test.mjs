@@ -1323,9 +1323,39 @@ describe('biên nhận soát độc lập (review-run-*)', () => {
     const out = path.join(tmp('rx-col3-'), 'review.json')
     assert.equal(await run(['--collect', res, '--out', out, '--model', 'gemini'], harness().deps), 0)
     assert.equal(runsOf(repo).length, 0)
-    assert.equal(await run(['--collect', res, '--out', out, '--model', 'gemini', '--wt', repo, '--reviewer', 'T3 gemini (luồng con)'], harness().deps), 0)
+    const args = ['--collect', res, '--out', out, '--model', 'gemini', '--wt', repo, '--reviewer', 'T3 gemini (luồng con)']
+    assert.equal(await run(args, harness().deps), 1)
+    assert.equal(await run([...args, '--head', git(repo, 'rev-parse', 'main')], harness().deps), 1)
+    assert.equal(runsOf(repo).length, 0)
+    assert.equal(await run([...args, '--head', git(repo, 'rev-parse', 'HEAD')], harness().deps), 0)
     const [rec] = runsOf(repo)
     assert.deepEqual([rec.nguon, rec.label, rec.blocking, rec.patchId], ['collect', 'T3 gemini (luồng con)', 0, gatePid(repo)])
     assert.match(rec.inputSha, /^[0-9a-f]{64}$/)
+  })
+
+  test('repo chỉ có master: soát trực tiếp và --collect dùng chung nhánh gốc, đếm cả P0/P1', async () => {
+    const repo = makeRepo()
+    git(repo, 'branch', '-m', 'main', 'master')
+    const h = harness({ reply: () => ({ stdout: JSON.stringify(R) }) })
+    assert.equal(await run(['--model', 'codex', '--wt', repo, '--out', h.out], h.deps), 0, errText(h))
+    const dir = tmp('rx-master-')
+    const file = path.join(dir, 'in.json')
+    fs.writeFileSync(file, JSON.stringify({ findings: [{severity:'P0'}, {level:'P1'}] }))
+    assert.equal(await run(['--collect', file, '--out', path.join(dir, 'out.json'), '--wt', repo, '--head', git(repo, 'rev-parse', 'HEAD'), '--reviewer', 'T3'], h.deps), 0)
+    const runs = runsOf(repo)
+    assert.equal(runs.length, 2)
+    assert.ok(runs.every(r => r.base === 'master' && r.patchId === gatePid(repo)))
+    assert.equal(runs.find(r => r.nguon === 'collect').blocking, 2)
+  })
+
+  test('HEAD thay đổi trong lúc model soát ⇒ không cấp biên nhận nhầm cho commit mới', async () => {
+    const repo = makeRepo()
+    const h = harness({ reply: () => {
+      git(repo, 'commit', '--allow-empty', '-qm', 'new head')
+      return { stdout: JSON.stringify(R) }
+    } })
+    await run(h.args(repo, 'codex'), h.deps)
+    assert.equal(runsOf(repo).length, 0)
+    assert.match(errText(h), /biên nhận/)
   })
 })

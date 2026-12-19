@@ -140,7 +140,7 @@ function repoInfo(p) {
   }
 }
 
-function mainBranch(info) {
+export function mainBranch(info) {
   return git(info.dir, ['show-ref', '--verify', '--quiet', 'refs/heads/main']) !== null ? 'main' : 'master'
 }
 
@@ -212,20 +212,25 @@ export function sensitiveKinds(files, { sqlPatch = '', cfg = null } = {}) {
   }
   let cur = null
   for (const line of String(sqlPatch).split(/\r?\n/)) {
-    const h = /^\+\+\+ b\/(.+)$/.exec(line)
+    if (line.startsWith('diff --git ')) { cur = null; continue }
+    // Khi xoá cả file, +++ là /dev/null. Giữ đường dẫn phía cũ để kiểm các dòng bị gỡ.
+    const h = /^(?:--- a|\+\+\+ b)\/(.+?)\t?$/.exec(line)
     if (h) { cur = isDocPath(h[1]) || isTestPath(h[1]) ? null : h[1]; continue }
-    if (cur && line.startsWith('+') && SQL_PERM.test(line.slice(1))) add('quyen', cur)
+    if (cur && /^[+-]/.test(line) && SQL_PERM.test(line.slice(1))) add('quyen', cur)
   }
   return out
 }
 
-// Loại nhạy cảm của diff base...head. Không đọc được danh sách file ⇒ {} (patchId đã đọc được diff nên hiếm khi xảy ra).
+// Không đọc được danh sách file thì dừng kiểm. SQL quá lớn để quét hết thì đòi thêm bằng chứng quyền.
 function sensitiveOf(info, base, head) {
-  const files = (git(info.dir, ['diff', '--name-only', '--no-renames', '-z', `${base}...${head}`, '--']) ?? '').split('\0').filter(Boolean)
-  const sqlPatch = files.some((f) => /\.sql$/i.test(f))
-    ? gitCapped(info.dir, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', `${base}...${head}`, '--', '*.sql'], 8 << 20)?.text ?? ''
-    : ''
-  return sensitiveKinds(files, { sqlPatch, cfg: projectCfg(info) })
+  const names = git(info.dir, ['diff', '--name-only', '--no-renames', '-z', `${base}...${head}`, '--'])
+  if (names === null) throw new Error('Không đọc được danh sách file cần kiểm rủi ro.')
+  const files = names.split('\0').filter(Boolean)
+  const sql = files.filter((f) => /\.sql$/i.test(f) && !isDocPath(f) && !isTestPath(f))
+  const patch = sql.length && gitCapped(info.dir, ['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', `${base}...${head}`, '--', ':(icase)*.sql'], 8 << 20)
+  const kinds = sensitiveKinds(files, { sqlPatch: patch?.text, cfg: projectCfg(info) })
+  if (sql.length && (!patch || patch.truncated)) kinds.quyen = [...new Set([...(kinds.quyen ?? []), ...sql])]
+  return kinds
 }
 const sensText = (kinds) => Object.entries(kinds).map(([k, fs_]) => `${SENS_LABEL[k] ?? k} (${fs_.slice(0, 3).join(', ')}${fs_.length > 3 ? ', …' : ''})`).join('; ')
 
@@ -242,11 +247,12 @@ export function recordReviewRun(dir, meta = {}) {
   const info = repoInfo(dir)
   if (!info) return null
   const base = meta.base ?? mainBranch(info)
-  const pid = patchId(info.dir, base, 'HEAD')
   const head = (git(info.dir, ['rev-parse', 'HEAD']) ?? '').trim()
+  if (!head || (meta.expectedHead !== undefined && meta.expectedHead !== head)) return null
+  const pid = patchId(info.dir, base, head)
   if (!pid || !head) return null
   const rec = {
-    v: 1, patchId: pid, base, head, tree: headTree(info), nguon: meta.nguon ?? 'review-ext', label: String(meta.label ?? '?').slice(0, 120),
+    v: 1, patchId: pid, base, head, tree: git(info.dir, ['rev-parse', head + '^{tree}'])?.trim(), nguon: meta.nguon ?? 'review-ext', label: String(meta.label ?? '?').slice(0, 120),
     role: meta.role ?? null, findings: Number.isInteger(meta.findings) ? meta.findings : null, blocking: Number.isInteger(meta.blocking) ? meta.blocking : 0,
     ...(meta.inputSha ? { inputSha: meta.inputSha } : {}), ts: new Date().toISOString(),
   }
@@ -291,8 +297,10 @@ function independentReview(info, base, head, pid, deep = true) {
   for (const r of cands.slice(0, 20)) {
     const delta = (git(info.dir, ['diff', '--name-only', '--no-renames', '-z', `${r.head}..${headSha}`, '--']) ?? null)
     if (delta === null) continue
-    const sqlPatch = /\.sql(?:\0|$)/i.test(delta) ? gitCapped(info.dir, ['diff', '--no-color', `${r.head}..${headSha}`, '--', '*.sql'], 8 << 20)?.text ?? '' : ''
-    if (Object.keys(sensitiveKinds(delta.split('\0').filter(Boolean), { sqlPatch, cfg: projectCfg(info) })).length === 0) return { runs: [r], via: 'delta' }
+    // File SQL đã thuộc nhóm dữ liệu. Giữ tất cả lượt cùng commit để không bỏ sót lỗi nặng từ lượt khác.
+    if (Object.keys(sensitiveKinds(delta.split('\0').filter(Boolean), { cfg: projectCfg(info) })).length === 0) {
+      return { runs: cands.filter((other) => other.head === r.head), via: 'delta' }
+    }
   }
   return { runs: [], via: null }
 }

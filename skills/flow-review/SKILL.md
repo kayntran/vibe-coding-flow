@@ -7,7 +7,7 @@ description: Soát cuối code cả nhánh bằng model khác trước khi gộp
 
 **Một lượt cuối trên bản sẽ gộp.** Fast (sửa rất nhỏ chữ/màu) dùng tự soát nhanh diff và bằng chứng rồi đóng dấu review (`flow-gate.mjs stamp review`), bỏ bước gọi model ngoài.
 Standard soát theo rủi ro, Critical cần người soát độc lập. Không tạo worktree mới cho việc chỉ đọc.
-**Diff nhạy cảm theo máy** (`flow-gate.mjs status` dòng `nhạy cảm:` — đụng quyền/tiền/migration theo file thật, hay glob `sensitive` của `.claude/flow.json`): tự soát không đủ, cổng gộp đòi biên nhận soát độc lập do công cụ ghi cho đúng bản code — `review-ext.mjs`, Agent `code-reviewer`, hoặc phiên soát T3/Paseo nộp qua `review-ext.mjs --collect <file> --out <json> --wt <WT> --reviewer "<hãng:model>"`. Báo cáo cuối phải liệt kê đủ BLOCKER/MAJOR lượt soát đã báo (kèm trạng thái); `findings` rỗng tự viết không thay được.
+**Diff nhạy cảm theo máy** (`flow-gate.mjs status` dòng `nhạy cảm:` — đụng quyền/tiền/migration theo file thật, hay glob `sensitive` của `.claude/flow.json`): tự soát không đủ, cổng gộp đòi biên nhận soát độc lập do công cụ ghi cho đúng bản code — `review-ext.mjs`, Agent `code-reviewer`, hoặc phiên soát T3/Paseo nộp qua `review-ext.mjs --collect <file> --out <json> --wt <WT> --base <nhánh-gốc> --head <SHA-đầy-đủ-đã-giao-trước-khi-soát> --reviewer "<hãng:model>"`. Báo cáo cuối phải liệt kê đủ BLOCKER/MAJOR lượt soát đã báo (kèm trạng thái); `findings` rỗng tự viết không thay được.
 Đối chiếu cả số lựa chọn, bước thừa, phần ngoài yêu cầu và chuẩn app (Select, Titlebar). Phát hiện AI tự thêm ⇒ cắt.
 Không được cắt yêu cầu rõ để làm đơn giản khi chưa được duyệt.
 
