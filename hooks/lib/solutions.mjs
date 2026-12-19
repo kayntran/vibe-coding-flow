@@ -264,3 +264,68 @@ export function index(projectRoot) {
   atomicWrite(abs, content)
   return { ghi: true, rel: INDEX_REL }
 }
+
+// ---------- dùng lại và học từ dữ liệu thật (flow-fix mục 0, flow-maintain) ----------
+
+const HU_TU = new Set(['khong', 'co', 'la', 'va', 'cua', 'bi', 'cho', 'khi', 'thi', 'mot', 'cac', 'nhung', 'voi', 'da', 'dang', 'se', 'duoc', 'gi', 'nay', 'do', 'ma', 'the', 'and', 'or', 'of', 'to', 'in', 'is'])
+/** Bài học khớp từ khoá lỗi (đếm từ trùng trong dang_loi + tom_tat + tags), nhiều từ trùng trước, gặp nhiều lần trước. Chỉ đọc. */
+export function tim(projectRoot, query, { limit = 5 } = {}) {
+  const words = [...new Set(nhan(query).split('-').filter((w) => w.length >= 2 && !HU_TU.has(w)))]
+  if (!words.length) throw new Error('thiếu từ khoá lỗi')
+  return scan(projectRoot).items
+    .map((b) => {
+      const have = new Set(nhan(`${b.dang_loi} ${b.tom_tat} ${b.tags.join(' ')}`).split('-'))
+      return { b, diem: words.filter((w) => have.has(w)).length }
+    })
+    .filter((x) => x.diem > 0)
+    .sort((x, y) => y.diem - x.diem || y.b.lan - x.b.lan)
+    .slice(0, limit)
+    .map(({ b, diem }) => ({ dang_loi: b.dang_loi, tom_tat: b.tom_tat, lan: b.lan, may_kiem: b.may_kiem, file: `${SOLUTIONS_REL}/${b.file}`, diem }))
+}
+
+/**
+ * Báo cáo "đo và học" từ dữ liệu có thật, thiếu thì nói thiếu (không suy diễn):
+ *   items = bài học (scan) · runs = dòng sổ test-runs.jsonl của repo {pid, tree, ok, ms} · costs = stats() của lib/chi-phi.mjs lọc theo dự án
+ *   · costLine = hàm in một dòng chi phí (lib/chi-phi.mjs dongChiPhi). Trả mảng dòng chữ.
+ */
+export function hocLines({ items = [], runs = [], costs = [], project = '', costLine = (r) => `${r.model}: ${r.viec} lượt` } = {}) {
+  const out = [`Đo và học — dự án ${project || '?'} (chỉ số liệu thật đang có)`]
+  out.push('Lỗi lặp (docs/solutions):')
+  const lap = items.filter((b) => b.lan >= 2).sort((x, y) => y.lan - x.lan)
+  if (!items.length) out.push('  - chưa có bài học nào ⇒ chưa đo được lỗi lặp')
+  else if (!lap.length) out.push(`  - không loại lỗi nào lặp (${items.length} bài học)`)
+  for (const b of lap.slice(0, 8)) {
+    out.push(`  - ${b.dang_loi}: gặp ${b.lan} lần, ${b.vong_sua} vòng sửa, máy kiểm: ${b.may_kiem}` +
+      (b.may_kiem === 'none' ? ` ⇒ nên thêm máy kiểm (rẻ trước: ${THANG.slice(0, 4).join(' → ')}); hỏi user trước khi thêm luật` : ''))
+  }
+  out.push('Kiểm bị lặp (.git/flow-gates/test-runs.jsonl):')
+  const ok = runs.filter((r) => r && typeof r.pid === 'string' && typeof r.ok === 'boolean')
+  if (!ok.length) out.push('  - chưa có sổ lượt chạy bộ test (ghi từ lần `flow-gate.mjs stamp test` đầu tiên)')
+  else {
+    const byPid = new Map()
+    for (const r of ok) (byPid.get(r.pid) ?? byPid.set(r.pid, []).get(r.pid)).push(r)
+    let thua = 0
+    let ket = 0
+    for (const list of byPid.values()) {
+      const greens = new Map()
+      for (const r of list) if (r.ok && r.tree) greens.set(r.tree, (greens.get(r.tree) ?? 0) + 1)
+      for (const n of greens.values()) thua += n - 1
+      let streak = 0
+      let max = 0
+      for (const r of list) { streak = r.ok ? 0 : streak + 1; max = Math.max(max, streak) }
+      if (max >= 3) ket++
+    }
+    const msOk = ok.filter((r) => r.ok && Number.isFinite(r.ms)).map((r) => r.ms)
+    out.push(`  - ${ok.length} lượt chạy bộ đủ trên ${byPid.size} diff, đỏ ${ok.filter((r) => !r.ok).length}` +
+      (msOk.length ? `, xanh mất ~${Math.round(msOk.reduce((s, x) => s + x, 0) / msOk.length / 1000)} giây/lượt` : ''))
+    out.push(thua ? `  - ${thua} lượt xanh lặp lại trên cùng bản code ⇒ thừa: hỏi \`flow-gate.mjs status\` trước khi chạy lại [1osp]` : '  - không có lượt xanh nào chạy lặp trên cùng bản')
+    if (ket) out.push(`  - ${ket} diff đỏ ≥ 3 lần liên tiếp ⇒ lỗi kẹt: dừng vá, xem lại giả định (flow-fix mục 5), ghi bài học nếu không suy ra từ code`)
+  }
+  out.push(`Chi phí worker của dự án (~/.claude/chi-phi.jsonl, project=${project || '?'}):`)
+  if (!costs.length) out.push('  - chưa có lượt worker nào ghi cho dự án này')
+  for (const r of costs.slice(0, 8)) out.push(`  - ${r.role ?? '?'} · ${costLine(r)}`)
+  const marked = costs.reduce((s, r) => s + r.danhDau, 0)
+  const all = costs.reduce((s, r) => s + r.viec, 0)
+  if (all && marked < all / 2) out.push(`  - mới ${marked}/${all} lượt được đánh dấu đạt/không ⇒ so model còn yếu; đánh dấu sau mỗi lượt (chi-phi.mjs dat <id> co|khong)`)
+  return out
+}

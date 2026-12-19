@@ -172,3 +172,40 @@ describe('index', () => {
     assert.equal(S.index(root).ghi, true)
   })
 })
+
+describe('tim + hoc (dùng lại giải pháp, đo và học trên dữ liệu thật)', () => {
+  test('tim: khớp theo từ (không dấu), nhiều từ trùng trước; không khớp ⇒ rỗng; thiếu từ khoá ⇒ lỗi', () => {
+    const root = tmp()
+    S.ghi(root, base(), { now: NOW })
+    S.ghi(root, base({ dang_loi: 'Cổng dev bị chiếm', tom_tat: 'Port 5173 bận do phiên khác', tags: ['port'] }), { now: NOW })
+    const r = S.tim(root, 'quên env')
+    assert.equal(r[0].dang_loi, 'quen-doi-env-example')
+    assert.equal(r[0].file, 'docs/solutions/2026-10-12-quen-doi-env-example.md')
+    assert.equal(S.tim(root, 'port bận')[0].dang_loi, 'cong-dev-bi-chiem')
+    assert.deepEqual(S.tim(root, 'không liên quan gì'), [])
+    assert.throws(() => S.tim(root, '  '), /thiếu từ khoá/)
+  })
+
+  test('hocLines: thiếu dữ liệu thì nói thiếu; lỗi lặp chưa có máy kiểm ⇒ gợi ý thang; lượt xanh lặp cùng bản và đỏ kẹt được đếm', () => {
+    const empty = S.hocLines({ project: 'app' }).join('\n')
+    assert.match(empty, /chưa có bài học nào/)
+    assert.match(empty, /chưa có sổ lượt chạy bộ test/)
+    assert.match(empty, /chưa có lượt worker nào/)
+    const items = [{ dang_loi: 'a', lan: 3, vong_sua: 2, may_kiem: 'none' }, { dang_loi: 'b', lan: 2, vong_sua: 1, may_kiem: 'test' }, { dang_loi: 'c', lan: 1, vong_sua: 0, may_kiem: 'none' }]
+    const runs = [
+      { pid: 'p1', tree: 't', ok: true, ms: 2000 }, { pid: 'p1', tree: 't', ok: true, ms: 4000 },
+      { pid: 'p2', tree: 'u', ok: false }, { pid: 'p2', tree: 'u', ok: false }, { pid: 'p2', tree: 'v', ok: false }, { pid: 'p2', tree: 'w', ok: true, ms: 3000 },
+      'hỏng',
+    ]
+    const costs = [{ role: 'coder', model: 'm', viec: 4, danhDau: 1 }]
+    const t = S.hocLines({ items, runs, costs, project: 'app' }).join('\n')
+    assert.match(t, /- a: gặp 3 lần, 2 vòng sửa, máy kiểm: none ⇒ nên thêm máy kiểm/)
+    assert.match(t, /- b: gặp 2 lần, 1 vòng sửa, máy kiểm: test$/m)
+    assert.doesNotMatch(t, /- c:/)
+    assert.match(t, /6 lượt chạy bộ đủ trên 2 diff, đỏ 3, xanh mất ~3 giây\/lượt/)
+    assert.match(t, /1 lượt xanh lặp lại trên cùng bản code ⇒ thừa/)
+    assert.match(t, /1 diff đỏ ≥ 3 lần liên tiếp/)
+    assert.match(t, /coder · m: 4 lượt/)
+    assert.match(t, /mới 1\/4 lượt được đánh dấu/)
+  })
+})

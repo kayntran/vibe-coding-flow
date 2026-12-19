@@ -23,6 +23,8 @@ node ~/.claude/hooks/lib/so-chot.mjs kiem-tra <thư mục app>
 ```
 - Lệnh ghi `docs/HEALTH.md` và mốc khám vào `.claude/release.json` của app; chạy thẳng nếu không đụng phiên khác, chỉ tách `flow-worktree` khi cần cô lập. `so-chot.mjs kiem-tra` soát tình trạng sử dụng/lỗi thời của sổ chốt.
 - Chỉ muốn xem, chưa ghi file ⇒ thêm `--no-write`.
+- Học từ dữ liệu thật: `node ~/.claude/hooks/solutions.mjs hoc <thư mục app>` (lỗi lặp chưa có máy kiểm, lượt test lặp/kẹt, chi phí worker).
+  Lỗi lặp ⇒ đưa vào "việc nên làm" gợi ý thêm test/máy kiểm (hỏi user trước khi thêm luật). Thiếu số liệu thì kể là thiếu, không đoán.
 - Mã thoát 0 = không có mục đỏ · 1 = có mục đỏ · 3 = gõ sai hoặc không thấy thư mục.
 - Máy kiểm chạy vài phút; đừng bấm dừng giữa chừng. Mất mạng ⇒ phần thư viện cũ và link hỏng ghi "chưa kiểm được".
 

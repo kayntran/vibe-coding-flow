@@ -95,3 +95,35 @@ describe('index + dùng sai', () => {
     assert.equal(cli(['index']).status, 1)
   })
 })
+
+describe('tim + hoc (CLI, fixture repo + HOME giả)', () => {
+  test('hoc đọc sổ lượt test của repo và chi phí đúng dự án; tim in đường file bài học', () => {
+    const root = tmp()
+    const repo = path.join(root, 'app-demo')
+    const home = path.join(root, 'home')
+    fs.mkdirSync(repo, { recursive: true })
+    const git = (...a) => assert.equal(spawnSync('git', ['-C', repo, ...a], { windowsHide: true }).status, 0)
+    git('init', '-b', 'main')
+    fs.mkdirSync(path.join(repo, '.git', 'flow-gates'), { recursive: true })
+    fs.writeFileSync(path.join(repo, '.git', 'flow-gates', 'test-runs.jsonl'), ['p', 'p'].map(() => JSON.stringify({ pid: 'p', tree: 't', ok: true, ms: 1000 })).join('\n') + '\n')
+    fs.mkdirSync(path.join(home, '.claude'), { recursive: true })
+    fs.writeFileSync(path.join(home, '.claude', 'chi-phi.jsonl'), [
+      { id: '1', t: '2026-12-01T00:00:00Z', project: 'app-demo', role: 'coder', model: 'm1', tokens: 2000, secs: 30, result: 'done', dat: null },
+      { id: '2', t: '2026-12-01T00:00:00Z', project: 'khac', role: 'coder', model: 'm2', result: 'done', dat: null },
+    ].map((x) => JSON.stringify(x)).join('\n') + '\n')
+    assert.equal(cli(['ghi', repo, '-'], bai()).status, 0)
+    const env = { ...process.env, HOME: home, USERPROFILE: home }
+    const r = spawnSync(process.execPath, [SCRIPT, 'hoc', repo], { encoding: 'utf8', windowsHide: true, env })
+    assert.equal(r.status, 0, r.stderr)
+    assert.match(r.stdout, /dự án app-demo/)
+    assert.match(r.stdout, /không loại lỗi nào lặp \(1 bài học\)/)
+    assert.match(r.stdout, /2 lượt chạy bộ đủ trên 1 diff, đỏ 0/)
+    assert.match(r.stdout, /1 lượt xanh lặp lại trên cùng bản code/)
+    assert.match(r.stdout, /coder · m1: chưa lượt nào đánh dấu/)
+    assert.doesNotMatch(r.stdout, /m2/)
+    const t = cli(['tim', repo, 'quên', 'env'])
+    assert.equal(t.status, 0, t.stderr)
+    assert.match(t.stdout, /quen-doi-env-example · gặp 1 lần · máy kiểm: none · .* · docs\/solutions\/\d{4}-\d{2}-\d{2}-quen-doi-env-example\.md/)
+    assert.equal(cli(['tim', repo]).status, 1)
+  })
+})

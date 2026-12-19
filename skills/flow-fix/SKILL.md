@@ -7,6 +7,16 @@ description: Tìm nguyên nhân gốc rồi sửa lỗi kỹ thuật. Dùng khi 
 
 **Chưa chứng minh được nguyên nhân thì chưa sửa.** Sửa theo đoán tốn nhiều hơn tìm cho ra, và hay đẻ lỗi mới.
 
+## 0. Lỗi gì, ở đâu
+
+- **Phân loại trước khi sửa:** code (đỏ lặp lại được trên bản sạch) · môi trường (thiếu biến/khoá, sai bản Node/công cụ, cổng bận, DB thử
+  chưa có) · công cụ (CLI/AI ngoài hỏng, hết lượt, bản cũ: `cli-check.mjs`, `updates.mjs`) · tài nguyên (hết RAM/ổ đĩa, quá giờ, mạng).
+  Chỉ lỗi code đi mục 2–3; loại khác sửa chỗ đó hoặc đổi công cụ/máy (`may-phu`) rồi chạy lại đúng lệnh hỏng, không đổi code.
+- **Tra giải pháp đã lưu:** `node ~/.claude/hooks/solutions.mjs tim <projectRoot> <từ khoá lỗi>`; trùng ⇒ làm theo "cách tránh" và `solutions.mjs gap`.
+- **Treo, đứt giữa chừng, việc dở:** lệnh nền có hạn giờ, không hỏi (chống treo của `flow-team`). Lấy lại bằng `progress.md` + `git log` +
+  `flow-gate.mjs status` (dòng `lần chạy test:` đếm số lượt, đỏ liên tiếp); bộ test đang chạy thì `stamp test` từ chối chạy trùng ⇒ chờ kết quả.
+  Lỗi môi trường/công cụ thử lại tối đa 2 lần, mỗi lần đổi một thứ; vẫn không tiến triển ⇒ đổi cách hoặc dừng ở ranh giới quyền và báo.
+
 ## 1. Chọn đường
 
 | Loại | Làm | Bằng chứng xong |
@@ -70,6 +80,8 @@ Xong ⇒ quay `flow-qa` chạy lại phần liên quan và một vòng luồng c
 | "Bọc try/catch cho hết báo" | Lỗi vẫn còn, chỉ không ai thấy nữa |
 | "Không liên quan tới việc của mình" | Phải chứng minh: cùng lỗi có xuất hiện trên nhánh chính không |
 | "Chạy rồi, chắc ổn" | Chạy lại, đọc kết quả, rồi mới nói |
+
+Sửa xong mà nguyên nhân không suy ra được từ code ⇒ ghi bài học (`solutions.mjs ghi`, `flow-merge` bước 6) để lần sau tra được.
 
 ## Báo user
 
