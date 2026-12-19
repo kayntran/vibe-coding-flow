@@ -198,13 +198,13 @@ test('agyAgentMd: lỗi rõ khi thiếu frontmatter / vai / writesCode / tên kh
 
 // ---------- hooks.json ----------
 
-test('agyHooksJson: một khoá vibe-flow; SessionStart/Stop phẳng, PreToolUse có matcher + hooks; timeout ≤ 30 s', () => {
+test('agyHooksJson: một khoá vibe-flow; SessionStart/Stop/PreInvocation phẳng, PreToolUse có matcher + hooks; timeout ≤ 30 s', () => {
   const j = agyHooksJson('C:\\Users\\Admin\\.claude')
   assert.deepEqual(Object.keys(j), [AGY_HOOK_NAME])
   assert.equal(AGY_HOOK_NAME, 'vibe-flow')
   const h = j[AGY_HOOK_NAME]
-  assert.deepEqual(Object.keys(h).sort(), ['PreToolUse', 'SessionStart', 'Stop'])
-  for (const ev of ['SessionStart', 'Stop']) {
+  assert.deepEqual(Object.keys(h).sort(), ['PreInvocation', 'PreToolUse', 'SessionStart', 'Stop'])
+  for (const ev of ['SessionStart', 'Stop', 'PreInvocation']) {
     assert.equal(h[ev].length, 1)
     assert.equal(h[ev][0].type, 'command')
     assert.ok(!('hooks' in h[ev][0]) && !('matcher' in h[ev][0]), `${ev} là danh sách phẳng`)
@@ -212,12 +212,13 @@ test('agyHooksJson: một khoá vibe-flow; SessionStart/Stop phẳng, PreToolUse
   assert.equal(h.PreToolUse.length, 1)
   assert.equal(h.PreToolUse[0].matcher, agyPreToolMatcher())
   assert.equal(h.PreToolUse[0].hooks.length, 1)
-  const all = [h.SessionStart[0], h.Stop[0], h.PreToolUse[0].hooks[0]]
+  const all = [h.SessionStart[0], h.Stop[0], h.PreToolUse[0].hooks[0], h.PreInvocation[0]]
   for (const x of all) assert.ok(Number.isInteger(x.timeout) && x.timeout > 0 && x.timeout <= 30, JSON.stringify(x))
   assert.deepEqual(all.map((x) => x.command), [
     'node C:/Users/Admin/.claude/hooks/agy-hook.mjs session-start',
     'node C:/Users/Admin/.claude/hooks/agy-hook.mjs stop',
     'node C:/Users/Admin/.claude/hooks/agy-hook.mjs pre-tool',
+    'node C:/Users/Admin/.claude/hooks/agy-hook.mjs pre-invocation',
   ])
   assert.deepEqual(JSON.parse(JSON.stringify(j)), j)
 })

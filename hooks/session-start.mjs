@@ -20,6 +20,8 @@
 //   7. Dòng model mới của agy/Codex/Factory (model-theo-hang AC-03/05/11): mỗi nhà cung cấp có dòng chưa từng báo ⇒ MỘT dòng (dòng nào, hạng nào, vai nào đổi sang model nào; vai user đang giữ model riêng
 //      ⇒ "bạn đang giữ X"; dòng chưa xếp được hạng ⇒ lệnh chọn tay), đúng một lần. CHỈ đọc cache models.json + ~/.codex/models_cache.json (không gọi CLI); cache cũ ⇒ kích `models.mjs refresh` chạy nền
 //      (khoá models.spawn.lock). Nằm trong TOTAL_CAP. FLOW_MODELS=off tắt.
+//   8. Mốc bản kit của phiên (lib/kit-seen.mjs markSession): ngữ cảnh vừa nạp luật hiện hành ⇒ ghi mốc theo session_id (băm), không in gì;
+//      hook mỗi lượt (reply-vietnamese / agy pre-invocation) so mốc để nhắc nạp lại MỘT lần khi luật/skill của kit đổi trong lúc phiên mở.
 //   Cuối cùng: kiểm trần tổng TOTAL_CAP trên toàn bộ chuỗi xuất ra, bảo đảm dữ liệu dài vẫn không vượt trần và giữ trọn cảnh báo an toàn/nhắc tiếng Việt.
 // Spec: plans/flow-v6-so-chot/SPEC.md (AC10–14, 21, 22b, 23); trước đó ~/.claude/plans/flow-v3-hooks-spec.md (Làn B). Docs: https://code.claude.com/docs/en/hooks
 // Lỗi nội bộ luôn CHO QUA (exit 0, không in gì) và ghi một dòng vào ~/.claude/logs/session-start.log.
@@ -31,6 +33,7 @@ import { fileURLToPath } from 'node:url'
 import { SINCE_FLOOR } from './don.mjs'
 import { getMode as beLaiMode, shareLine } from './lib/be-lai.mjs'
 import { normalize } from './lib/host.mjs'
+import { markSession } from './lib/kit-seen.mjs'
 import { dueReminders, readState } from './lib/release-state.mjs'
 import { scanHiddenPaths, scanText } from './lib/secrets.mjs'
 import { claimModelsRefresh, newLineNotices } from './lib/models.mjs'
@@ -673,6 +676,7 @@ try {
   } catch (e) {
     logErr(`stdin không đọc/parse được (${errTag(e)})`)
   }
+  safe('mốc bản kit', () => { markSession(input?.session_id); return '' })
   const repo = repoInfo(cwd)
   const lang = safe('nhắc ngôn ngữ', () => langRecall(input?.source))
   const notices = [

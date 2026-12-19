@@ -322,6 +322,7 @@ export function agyAgentMd(agentMdText, rolesJson) {
  * Object cho installer ghép vào ~/.gemini/config/hooks.json: MỘT khoá cấp một `vibe-flow` (thay đúng khoá này khi cài lại, khoá khác của user để nguyên).
  * PreToolUse: matcher = lệnh shell + tool ghi/sửa/xoá file (hooks/lib/host.mjs agyPreToolMatcher) → agy-hook.mjs pre-tool (timeout 30 s = mặc định của agy;
  * tiến trình ngoài của adapter tự ra quyết định deny sau 25 s). SessionStart nạp sổ tiến độ + sổ chốt; Stop giữ agent làm nốt khi còn thiếu dấu review/qa/test.
+ * PreInvocation (đầu mỗi lượt, invocationNum 0): luật/skill kit đổi trong lúc phiên mở ⇒ nạp lại một lần (lib/kit-seen.mjs); hook nhanh, chỉ stat file.
  */
 export function agyHooksJson(kitRoot) {
   const root = kitPath(kitRoot)
@@ -334,6 +335,7 @@ export function agyHooksJson(kitRoot) {
       SessionStart: [handler('session-start', 25)],
       PreToolUse: [{ matcher: agyPreToolMatcher(), hooks: [handler('pre-tool', 30)] }],
       Stop: [handler('stop', 20)],
+      PreInvocation: [handler('pre-invocation', 5)],
     },
   }
 }

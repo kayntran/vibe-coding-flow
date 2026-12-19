@@ -2,15 +2,20 @@
 // Giữ một dòng ngắn: chèn vào MỌI lượt nên mỗi chữ thừa nhân lên theo số lượt chat; luật đủ nằm ở CLAUDE.md.
 // Luồng con T3 (delegate_task) nhận brief dạng "[T3 Code: the agent in T3 thread … sent this message]" ⇒ thêm lời dặn đó là việc được giao [445w]:
 // Codex trong T3 không nhận ngữ cảnh của hook mở phiên, chỉ hook theo tin nhắn này tới được nó (đo 2026-12-03).
+// Phiên đang mở mà luật/skill của kit vừa đổi (kit-pull, cài lại) ⇒ thêm MỘT lời nạp lại luật (lib/kit-seen.mjs, theo session_id; prompt không được ghi đi đâu).
 import fs from 'node:fs'
+import { turnNotice } from './lib/kit-seen.mjs'
 import { T3_CHILD_NOTICE, t3Session } from './lib/t3.mjs'
 
-let prompt = ''
-try { prompt = String(JSON.parse(fs.readFileSync(0, 'utf8'))?.prompt ?? '') } catch {}
+let input = null
+try { input = JSON.parse(fs.readFileSync(0, 'utf8')) } catch {}
+const prompt = String(input?.prompt ?? '')
 const child = t3Session().child && prompt.includes('[T3 Code: the agent in T3 thread')
+const kit = turnNotice(input?.session_id, { fresh: child })
 process.stdout.write(JSON.stringify({
   hookSpecificOutput: {
     hookEventName: 'UserPromptSubmit',
-    additionalContext: 'Trả lời user bằng tiếng Việt (cả AskUserQuestion); code, tên file, lệnh, chữ trên UI giữ nguyên.' + (child ? `\n${T3_CHILD_NOTICE}` : ''),
+    additionalContext: 'Trả lời user bằng tiếng Việt (cả AskUserQuestion); code, tên file, lệnh, chữ trên UI giữ nguyên.' +
+      (child ? `\n${T3_CHILD_NOTICE}` : '') + (kit ? `\n${kit}` : ''),
   },
 }))

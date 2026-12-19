@@ -2,6 +2,8 @@
 //   pre-tool      PreToolUse: stdin camelCase {hookEventName, cwd, toolCall:{name,args}} → stdout {"decision":"allow|deny|ask","reason"?}
 //   stop          Stop: hookStop của flow-gate → {"decision":"continue","reason"} (giữ agent làm nốt) hoặc {"decision":"stop"}
 //   session-start SessionStart: chạy session-start.mjs → {"injectSteps":[{"systemMessage":{"systemMessage":"…"}}]} (rỗng ⇒ {})
+//   pre-invocation PreInvocation: CHỈ lần gọi model đầu của lượt (invocationNum 0) ⇒ lib/kit-seen.mjs turnNotice(conversationId): luật/skill kit vừa đổi
+//                 trong lúc phiên mở ⇒ một systemMessage nạp lại; còn lại {} (không chặn, không terminate)
 //   deny-rules    in JSON mảng luật `permissions.deny` lớp 2 (chặn bằng regex ở quyền agy, độc lập với hook) để dán vào settings.json của agy
 // Hợp đồng agy: docs hooks (~/.gemini/antigravity-cli/builtin/skills/agy-customizations/docs/hooks.md) và D:\tmp\agy-host\ket-qua.md. Exit code của hook agy KHÔNG có nghĩa ⇒ luôn exit 0, quyết định nằm ở stdout.
 //
@@ -19,6 +21,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { canon, checkForms, configHit, homesOf, shellProtectedWrite } from './lib/agy-guard.mjs'
+import { turnNotice } from './lib/kit-seen.mjs'
+import { t3Session } from './lib/t3.mjs'
 
 const SELF = fileURLToPath(import.meta.url)
 const HOOK_DIR = path.dirname(SELF)
@@ -261,6 +265,18 @@ export function buildSessionStart(raw, { script = path.join(HOOK_DIR, 'session-s
   }
 }
 
+/** PreInvocation: chạy trước MỌI lần gọi model ⇒ chỉ xét invocationNum 0 (đầu lượt). Lỗi ⇒ {} (không chặn lượt). */
+export function buildPreInvocation(raw, opts = {}) {
+  try {
+    if (!isObj(raw) || raw.invocationNum !== 0) return {}
+    const text = turnNotice(str(raw.conversationId), { fresh: t3Session().child, ...opts })
+    return text ? { injectSteps: [{ systemMessage: { systemMessage: text } }] } : {}
+  } catch (e) {
+    log('pre-invocation', `lỗi: ${errTag(e)}`)
+    return {}
+  }
+}
+
 // ---------- main ----------
 
 const emit = (obj) => process.stdout.write(JSON.stringify(obj))
@@ -277,11 +293,15 @@ async function main(argv) {
     let raw = null
     try { raw = JSON.parse(readStdin()) } catch {}
     emit(buildSessionStart(raw))
+  } else if (mode === 'pre-invocation') {
+    let raw = null
+    try { raw = JSON.parse(readStdin()) } catch {}
+    emit(buildPreInvocation(raw))
   } else if (mode === 'deny-rules') {
     const { agyLayer2Deny } = await import('./lib/hostgen.mjs')
     process.stdout.write(JSON.stringify(agyLayer2Deny(), null, 2) + '\n')
   } else {
-    console.error('Dùng: agy-hook.mjs pre-tool | stop | session-start | deny-rules')
+    console.error('Dùng: agy-hook.mjs pre-tool | stop | session-start | pre-invocation | deny-rules')
     process.exitCode = 2
   }
 }

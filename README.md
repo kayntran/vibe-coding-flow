@@ -52,6 +52,13 @@ dòng trên máy), `~/.codex/hooks.json` → in việc còn lại (bấm tin hoo
 sẵn sàng). File trùng tên không phải của kit được sao lưu (`*.before-kit-*`, `~/.codex/backup-vibe-flow-*`), không xoá.
 Devin Desktop: chọn agent Claude/Codex bên trong (ACP) là dùng được flow; agent riêng của Devin không chạy cổng của kit.
 
+Phiên đang mở nhận luật mới ở lượt kế (`hooks/lib/kit-seen.mjs`): khi `CLAUDE.md`, `rules/*.md` hay `skills/*/SKILL.md` của kit
+đổi (kit tự kéo, cài lại), hook mỗi lượt chèn MỘT lời nạp lại đúng file đổi; phiên mở trước khi có cơ chế này được nhắc đọc luật một lần.
+Claude Code và Codex (CLI, T3, Paseo): có hiệu lực ngay khi file kit đổi, không cần cài lại (dùng hook `UserPromptSubmit` sẵn có; Codex cần hook
+đã được tin ở `/hooks`). agy: cần chạy lại bộ cài một lần để có hook `PreInvocation`; trước đó, và ở app không có hook (agent riêng của Devin),
+luật mới chỉ vào từ phiên mới. Codex/agy đọc bản chép luật/skill (`AGENTS.md`, `~/.agents/skills`, `~/.gemini/config/skills`) chỉ làm mới khi
+chạy lại bộ cài, nên lời nạp lại trỏ thẳng vào file gốc trong kit. Không khởi động lại phiên, không tự nhắn phiên, không ghi prompt.
+
 Luật riêng từng dự án nằm trong repo dự án (`CLAUDE.md`, `AGENTS.md`, `.claude/rules/`), kit không bao giờ đụng tới.
 
 Báo cáo MCP bất cứ lúc nào: `node ~/.claude/hooks/mcp-usage.mjs report` (mặc định 30 ngày gần nhất).
