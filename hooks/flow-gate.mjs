@@ -51,7 +51,7 @@ const UI_SMALL_RE = /^[ 	>*_-]*Sửa giao diện rất nhỏ[ 	*_]*[:：][ 	*_]*
 const UI_EVIDENCE_RE = /^[ \t]*UI tự kiểm:[ \t]*đạt[ \t]*—[ \t]*([^|\r\n]+)\|([^|\r\n]+)\|([^|\r\n]+)$/imu
 const UI_FAKE_PROOF_RE = /^(?:n\/a|chưa|không|không có|todo|tbd|ok|ổn|đạt|tự kiểm|đã xem|đã kiểm|xong|để sau|mở bán)$/iu
 const UNSEEN_CLEAN_LINE = /^[ \t>*_-]*(?:không có mục nào chưa kiểm|(?:phần\s+)?chưa kiểm[ \t]*[:：][ \t]*(?:không|không có|none|—|-)\.?|không|không có|none|—|-)\.?$/iu
-const UNSEEN_HEAD_RE = /^[ \t#>*_-]*(?:phần\s+|còn\s+|mục\s+)?chưa\s+kiểm[ \t*_]*(?:[:：][ \t]*(.*))?$/iu
+const UNSEEN_HEAD_RE = /^[ \t#>*_-]*(?:phần\s+|còn\s+|mục\s+)?chưa\s+kiểm(?:\s+tra)?[ \t*_]*(?:[:：][ \t]*(.*))?$/iu
 const UNSEEN_NEXT_SECTION_RE = /^[ \t]*(?:#{1,6}\s|[A-ZÀ-Ỹ][^:\r\n]{0,40}[:：])/u
 const UNSEEN_UI_SCOPE_RE = /(?:app(?:\s+chạy)?\s+thật|bằng\s+mắt|tận\s+mắt|giao\s+diện|\bui\b|màn\s+hình|màn\s+\S+|hộp\s+\S+|nhãn\s+\S+|nút\s+\S+|chụp\s+ảnh|(?:lúc|sau)\s+mở\s+bán|sẽ\s+xem\s+khi|chưa\s+có\s+mã)/iu
 // Ngoài mục "Chưa kiểm": chỉ bắt câu thừa nhận tường minh bỏ qua kiểm UI trên app thật hoặc hẹn tới lúc mở bán; tránh bắt nhầm ca thử/nhãn UI ("Nút 'Sẵn sàng để mở bán'").
@@ -67,7 +67,7 @@ export function uiUnseenExcuse(text) {
     if (!line) { inUnchecked = false; continue }
     const head = UNSEEN_HEAD_RE.exec(line)
     if (head) {
-      const rest = (head[1] ?? '').trim()
+      const rest = (head[1] ?? '').replace(/^[ \t*_`]+|[ \t*_`]+$/g, '').trim()
       if (!rest) { inUnchecked = true; continue }
       inUnchecked = false
       if (!UNSEEN_CLEAN_LINE.test(rest) && UNSEEN_UI_SCOPE_RE.test(rest)) return line.slice(0, 160)

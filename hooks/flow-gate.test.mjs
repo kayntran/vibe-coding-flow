@@ -168,6 +168,8 @@ describe('bash merge', () => {
     assert.equal(qa(proof + '\nChưa kiểm: chưa xem 3 chỗ UI (hộp Mua, nhãn Làm mới ngày 1) trên app chạy thật'), 1, 'chặn trò ghi chưa xem UI rồi vẫn gộp')
     assert.equal(qa(proof + '\nChưa kiểm: giao diện gói Pro trên app chạy thật (chưa có mã Pro)'), 1, 'chặn Chưa kiểm: <giao diện> có dấu hai chấm ở giữa')
     assert.equal(qa(proof + '\nPhần chưa kiểm:\n- 3 chỗ UI gói Pro chưa có mã Pro thật'), 1, 'chặn danh sách liệt kê dưới tiêu đề Phần chưa kiểm')
+    assert.equal(qa(proof + '\n**Chưa kiểm:**\n- giao diện gói Pro trên app chạy thật'), 1, 'chặn tiêu đề markdown đậm có dấu hai chấm nằm trong **')
+    assert.equal(qa(proof + '\nChưa kiểm tra:\n- 3 màn gói Pro trên app thật'), 1, 'chặn tiêu đề Chưa kiểm tra:')
     assert.equal(qa(proof + '\nMàn hộp Mua trên app thật — sẽ xem khi có mã thật'), 1, 'chặn cụm sẽ xem khi có mã thật')
     assert.equal(qa(proof + '\nPhần chưa kiểm: để lúc mở bán mới kiểm giao diện gói Pro bằng mắt'), 1, 'chặn hẹn lúc mở bán mới xem UI')
     assert.equal(qa(proof + '\nCa thử: tài khoản mới chưa xem hướng dẫn ⇒ màn hình hiện thẻ gợi ý đúng'), 0, 'không chặn nhầm mô tả ca thử')
