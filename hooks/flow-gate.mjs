@@ -8,6 +8,8 @@
 //          Sửa file thẳng vào thư mục chính của repo KHÔNG bị chặn [chốt 2026-11-08, sổ chốt 8kxf6ad3: như AgentKit, dùng worktree chỉ là lời dặn trong skill
 //          flow-worktree]. Chế độ `edit` của bản cũ vẫn được nhận và không làm gì, để hook chưa gỡ trong settings.json / hooks.json của user không lỗi (installer gỡ khi cài lại).
 //   CLI  : stamp review <file.json> · stamp qa <file.md> · stamp test -- <lệnh…> · status      (chạy trong worktree) · verify <nhánh> (ở nhánh chính)
+//          status in thêm `lớp kiểm:` (qaLayers: lớp cần chạy suy từ file thật của diff, flow-qa mục 0) và `lần chạy test:` (sổ test-runs.jsonl: số lần
+//          chạy bộ đủ cho diff, đỏ liên tiếp, xanh lặp trên cùng bản). stamp test từ chối chạy trùng khi bộ test của đúng diff đó đang chạy.
 //   Mức kiểm tối thiểu theo diff thật (sensitiveKinds): đụng quyền/tiền/migration (hoặc glob "sensitive" của flow.json) ⇒ cổng gộp đòi thêm soát độc lập
 //          ('review-doc-lap': biên nhận review-run-* do review-ext.mjs / hook SubagentStop ghi cho đúng patch-id); đụng quyền mà SPEC không có P-nn ⇒ QA
 //          cần dòng "Quyền: đỏ khi tắt: có — …" / "Quyền: không đổi — …". Diff thường (Fast) không đổi gì.
@@ -232,6 +234,26 @@ function sensitiveOf(info, base, head) {
   if (sql.length && (!patch || patch.truncated)) kinds.quyen = [...new Set([...(kinds.quyen ?? []), ...sql])]
   return kinds
 }
+// ---------- lớp kiểm theo diff (flow-qa mục 0): gợi ý lớp cần chạy từ file THẬT của diff, không ép mọi việc chạy mọi lớp ----------
+const DEPS_FILE = /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?|go\.(?:mod|sum)|Cargo\.(?:toml|lock)|pyproject\.toml|poetry\.lock|uv\.lock|requirements[^/]*\.txt)$/i
+const BUILD_FILE = /(?:^|\/)(?:Dockerfile|docker-compose[^/]*\.ya?ml|wrangler\.(?:toml|jsonc?)|vercel\.json|netlify\.toml|fly\.toml)$|^\.github\/workflows\//i
+export function qaLayers(files, { kinds = {}, ui = false } = {}) {
+  const list = files.filter(Boolean)
+  if (!list.length) return []
+  if (list.every(isDocPath)) return ['không cần test (chỉ tài liệu)']
+  const out = [list.filter((f) => !isDocPath(f)).every(isTestPath)
+    ? 'chạy chính test vừa đổi; soát test giả (bỏ phần code nó kiểm thì phải đỏ)'
+    : 'máy kiểm (lint/type, flow-check) + test phần đổi; bộ đủ một lần trên bản cuối']
+  if (ui) out.push('UI: luồng chính như người thật + soát 3 cỡ màn; màn/luồng mới thêm bài người mới')
+  if (kinds.quyen) out.push('quyền: hai người dùng thật, test đỏ khi tắt chặn quyền')
+  if (kinds.tien) out.push('tiền: chỉ sandbox/khoá test, thử thanh toán lỗi và gọi lặp')
+  if (kinds['du-lieu']) out.push('dữ liệu: migration trên DB thử riêng (wt-env), dữ liệu cũ còn đọc được, có đường lùi')
+  if (kinds.khac) out.push('nhạy cảm theo .claude/flow.json: kiểm theo luật dự án')
+  if (list.some((f) => DEPS_FILE.test(f))) out.push('thư viện: cài sạch theo file khoá + build + quét lỗ hổng')
+  if (list.some((f) => BUILD_FILE.test(f))) out.push('build/phát hành: build thử cục bộ đúng bản, không deploy')
+  return out
+}
+
 const sensText = (kinds) => Object.entries(kinds).map(([k, fs_]) => `${SENS_LABEL[k] ?? k} (${fs_.slice(0, 3).join(', ')}${fs_.length > 3 ? ', …' : ''})`).join('; ')
 
 // ---------- biên nhận soát độc lập ----------
@@ -1646,6 +1668,44 @@ function testStampCurrent(info, pid) {
   return workClean(info)
 }
 
+// ---------- sổ lượt chạy bộ test đủ (đo và học): gatesDir/test-runs.jsonl, mỗi lượt một dòng {t, pid, tree, ok, ms} ----------
+// Không ghi lệnh, output hay nội dung code. Quá 256 KB ⇒ cất thành .old (một bản), sổ mới bắt đầu lại.
+const RUNS_FILE = (info) => path.join(info.gatesDir, 'test-runs.jsonl')
+function logTestRun(info, row) {
+  try {
+    const f = RUNS_FILE(info)
+    try { if (fs.statSync(f).size > 256 * 1024) fs.renameSync(f, `${f}.old`) } catch { /* chưa có sổ */ }
+    fs.appendFileSync(f, JSON.stringify(row) + '\n')
+  } catch (e) { log(`test-runs: ${e?.message ?? e}`) }
+}
+export function testRunStats(rows, pid, tree) {
+  const mine = rows.filter((r) => r?.pid === pid)
+  let redStreak = 0
+  for (let i = mine.length - 1; i >= 0 && mine[i].ok === false; i--) redStreak++
+  return { runs: mine.length, red: mine.filter((r) => r.ok === false).length, redStreak, greenSameTree: tree ? mine.filter((r) => r.ok === true && r.tree === tree).length : 0 }
+}
+function readTestRuns(info) {
+  let text = ''
+  try {
+    const fd = fs.openSync(RUNS_FILE(info), 'r')
+    try {
+      const size = fs.fstatSync(fd).size
+      const buf = Buffer.alloc(Math.min(size, 64 * 1024))
+      fs.readSync(fd, buf, 0, buf.length, size - buf.length)
+      text = buf.toString('utf8')
+    } finally { fs.closeSync(fd) }
+  } catch { return [] }
+  return text.split('\n').flatMap((l) => { try { return [JSON.parse(l)] } catch { return [] } })
+}
+export function testRunsNote(st) {
+  if (!st.runs) return ''
+  const parts = [`${st.runs} lần cho diff này (đỏ ${st.red})`]
+  if (st.greenSameTree > 1) parts.push(`đã xanh ${st.greenSameTree} lần trên cùng bản: dùng lại dấu, đừng chạy lại [1osp]`)
+  if (st.redStreak >= 3) parts.push(`đỏ ${st.redStreak} lần liên tiếp: dừng vá, kiểm lại giả định (flow-fix mục 5)`)
+  else if (st.redStreak === 2) parts.push('đỏ 2 lần liên tiếp: viết ra giả định chung của hai lần sửa và kiểm thẳng nó (flow-fix mục 5)')
+  return parts.join('; ')
+}
+
 // stamp test -- <lệnh…>: chạy lệnh (shell) trong cwd, in output ra màn hình đồng thời ghi test-<pid>.log;
 // exit 0 ⇒ ghi test-<pid>.json {cmd, ts, durationMs}; exit ≠ 0 ⇒ không ghi dấu (gỡ dấu cũ của cùng diff) và thoát cùng mã.
 // Suốt lúc chạy có running-test-<pid>.json (xem stampTestRunning) để hook Stop không nhắc.
@@ -1661,6 +1721,13 @@ async function cliStampTest(tokens) {
   // Đánh dấu "đang chạy" để hook Stop không đòi dấu trong lúc AI chờ lệnh này; xoá trong finally (đạt, hỏng hay lỗi đều xoá).
   // Bị giết cứng thì không kịp xoá ⇒ hookStop tự bỏ đánh dấu của tiến trình đã chết.
   const running = runningMarkFile(info, pid)
+  // Không chạy trùng: bộ test của đúng diff này đang chạy ở tiến trình khác còn sống (AI bị gián đoạn rồi gọi lại) ⇒ chờ kết quả lượt đó.
+  if (stampTestRunning(info, pid)) {
+    let m = {}
+    try { m = JSON.parse(fs.readFileSync(running, 'utf8')) } catch { /* vừa xong */ }
+    return fail(`Bộ test của đúng diff này đang chạy (tiến trình ${m.pid ?? '?'}, từ ${m.ts ?? '?'}) nên không chạy trùng; chờ lượt đó xong rồi xem \`flow-gate.mjs status\`. ` +
+      `Chắc tiến trình đó không phải bộ test (máy vừa khởi động lại, số tiến trình bị dùng lại) ⇒ xoá ${running} rồi chạy lại.`)
+  }
   fs.writeFileSync(running, JSON.stringify({ pid: process.pid, ts: new Date().toISOString(), patchId: pid }) + '\n')
   try {
     const logFile = fs.createWriteStream(path.join(info.gatesDir, `test-${pid}.log`))
@@ -1673,6 +1740,7 @@ async function cliStampTest(tokens) {
       child.on('close', (c) => resolve(c ?? 1)) // c = null khi bị signal giết
     })
     logFile.end()
+    logTestRun(info, { t: new Date().toISOString(), pid, tree, ok: code === 0, ms: Date.now() - started })
     if (code !== 0) {
       fs.rmSync(stamp, { force: true })
       process.exitCode = code
@@ -1756,11 +1824,16 @@ async function cliStatus() {
   console.log(`pid: ${pid ?? '(diff rỗng)'}`)
   console.log(`uiTouched: ${st ? st.ui : false}`)
   console.log(`nhạy cảm: ${st?.sensitive ? sensText(st.sens) : 'không'}`)
+  const names = pid ? git(info.dir, ['diff', '--name-only', '--no-renames', '-z', `${base}...HEAD`, '--']) : null
+  const layers = names ? qaLayers(names.split('\0'), { kinds: st?.sens ?? {}, ui: Boolean(st?.ui) }) : []
+  console.log(`lớp kiểm: ${layers.length ? layers.join(' · ') : '—'}`)
   const indepLine = st?.indep?.runs?.length ? `soát độc lập: ${st.indep.runs.map(runLabel).join(', ')}${st.indep.via === 'delta' ? ' — bản cũ hơn, phần đổi sau đó không đụng file nhạy cảm' : ''}` : 'tự soát — chưa có nguồn soát độc lập cho bản này'
   console.log(`review: ${st?.hasReview ? (st.sensitive || st.indep.runs.length ? `có (${indepLine})${st.missing.includes('review-doc-lap') ? ' — diff nhạy cảm nên còn thiếu soát độc lập' : ''}` : 'có') : st?.reviewDropped ? `không (${droppedNote(st)})` : st?.indep?.runs?.length ? `không (đã có ${indepLine}; gộp kết quả thành JSON cuối rồi stamp review)` : 'không'}`)
   console.log(`qa: ${st?.hasQa ? 'có' : st?.naOnUi ? 'không (N/A nhưng diff có UI)' : st?.pUnreadable?.length ? `không (${unreadableNote(st.pUnreadable)})` : st?.pMissing?.length ? `không (thiếu dòng "${P_LINE_FORMAT}" cho ${st.pMissing.join(', ')})` : st?.permMissing ? `không (${permNote()})` : 'không'}`)
   const testNote = !st?.hasTest ? 'không' : testStampCurrent(info, pid) ? 'có (đúng bản code này: dùng lại, không cần chạy lại)' : 'có (code đã đổi từ lần chạy: nền mới hoặc file sửa chưa commit — chạy lại bộ đủ trước khi gộp)'
   console.log(`test: ${st?.testExempt ? `không đòi (${st.testExempt})` : testNote}`)
+  const runsNote = pid ? testRunsNote(testRunStats(readTestRuns(info), pid, headTree(info))) : ''
+  if (runsNote) console.log(`lần chạy test: ${runsNote}`)
 }
 
 // ---------- main ----------

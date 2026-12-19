@@ -24,6 +24,8 @@ Skill này chỉ kiểm và báo. Có lỗi ⇒ `flow-fix`, sửa xong quay lạ
 | Fast đổi hành vi | Tự kiểm đúng chỗ đổi và luồng chính, chỉ tách người kiểm khi cần |
 | Standard / Critical | Các bước phù hợp mục 2, Critical cần soát độc lập |
 
+- **Lớp kiểm theo diff:** dòng `lớp kiểm:` của `flow-gate.mjs status` (máy suy từ file thật: UI, quyền, tiền, dữ liệu, thư viện, build) ⇒ chạy đúng
+  các lớp đó, không thêm lớp thừa. Nhiều làn ⇒ kiểm lại luồng liên chức năng trên bản đã ghép. Lỗi tái hiện được ⇒ thêm test hồi quy tự chạy.
 - **Ba kết quả:** `đạt` · `không đạt` · `chưa kết luận` (kiểm sai chỗ, không chạy được, kiểm qua dễ quá nên nghi cách kiểm). "Chưa kết
   luận" kèm lý do và không bao giờ tính là đạt.
 

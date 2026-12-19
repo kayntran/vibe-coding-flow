@@ -2985,3 +2985,60 @@ describe('mức kiểm theo diff thật: soát độc lập + bằng chứng quy
     assert.match(status(fx), /soát độc lập: Agent code-reviewer \(Agent nội bộ\)/)
   })
 })
+
+// ---------- lớp kiểm theo diff, sổ lượt chạy test, không chạy trùng (flow-qa mục 0, flow-fix mục 5, đo và học) ----------
+
+describe('lớp kiểm theo diff + sổ lượt chạy bộ test', () => {
+  test('qaLayers: chỉ tài liệu ⇒ không test; UI/quyền/tiền/dữ liệu/thư viện/build ⇒ đúng lớp, không ép lớp thừa', async () => {
+    const { qaLayers } = await import('./flow-gate.mjs')
+    assert.deepEqual(qaLayers([]), [])
+    assert.deepEqual(qaLayers(['docs/a.md', 'README.md']), ['không cần test (chỉ tài liệu)'])
+    const plain = qaLayers(['src/util.ts'])
+    assert.equal(plain.length, 1)
+    assert.match(plain[0], /máy kiểm .*test phần đổi/)
+    assert.match(qaLayers(['src/x.test.ts', 'docs/n.md'])[0], /soát test giả/)
+    const all = qaLayers(['src/Page.tsx', 'package.json', 'pnpm-lock.yaml', 'wrangler.toml', '.github/workflows/ci.yml'],
+      { ui: true, kinds: { quyen: ['a'], tien: ['b'], 'du-lieu': ['c'], khac: ['d'] } }).join('\n')
+    for (const re of [/^UI: luồng chính/m, /^quyền: hai người dùng/m, /^tiền: chỉ sandbox/m, /^dữ liệu: migration trên DB thử riêng/m, /^nhạy cảm theo/m, /^thư viện: cài sạch/m, /^build\/phát hành: .*không deploy/m]) assert.match(all, re)
+  })
+
+  test('testRunStats/testRunsNote: đếm theo diff, đỏ liên tiếp ⇒ nhắc dừng vá; xanh lặp trên cùng bản ⇒ nhắc dùng lại dấu', async () => {
+    const { testRunStats, testRunsNote } = await import('./flow-gate.mjs')
+    assert.equal(testRunsNote(testRunStats([], 'p', 't')), '')
+    const rows = [{ pid: 'p', tree: 't0', ok: false }, { pid: 'q', ok: true }, { pid: 'p', tree: 't1', ok: false }, { pid: 'p', tree: 't2', ok: false }]
+    const st = testRunStats(rows, 'p', 't2')
+    assert.deepEqual(st, { runs: 3, red: 3, redStreak: 3, greenSameTree: 0 })
+    assert.match(testRunsNote(st), /đỏ 3 lần liên tiếp: dừng vá/)
+    assert.match(testRunsNote(testRunStats(rows.slice(0, 3), 'p', 't')), /đỏ 2 lần liên tiếp: viết ra giả định/)
+    const green = testRunStats([{ pid: 'p', tree: 'T', ok: true }, { pid: 'p', tree: 'T', ok: true }], 'p', 'T')
+    assert.match(testRunsNote(green), /đã xanh 2 lần trên cùng bản: dùng lại dấu/)
+  })
+
+  test('stamp test ghi sổ lượt chạy (không ghi lệnh/output); status in lớp kiểm + lần chạy; đang có lượt sống ⇒ từ chối chạy trùng', () => {
+    const fx = fixture()
+    commit(fx.wt, 'src/login.ts', 'export const x = 1\n', 'feat')
+    const st0 = cli(fx, fx.wt, 'status').stdout
+    assert.match(st0, /^lớp kiểm: máy kiểm .* · quyền: hai người dùng thật/m)
+    assert.doesNotMatch(st0, /lần chạy test:/)
+    assert.equal(cli(fx, fx.wt, 'stamp', 'test', '--', 'node', '-e', "console.log('bi-mat-output'); process.exit(1)").status, 1)
+    assert.equal(cli(fx, fx.wt, 'stamp', 'test', '--', 'node', '-e', 'process.exit(1)').status, 1)
+    const runs = fs.readFileSync(path.join(fx.gates, 'test-runs.jsonl'), 'utf8')
+    assert.equal(runs.trim().split('\n').length, 2)
+    assert.doesNotMatch(runs, /bi-mat-output|node -e/)
+    assert.match(cli(fx, fx.wt, 'status').stdout, /^lần chạy test: 2 lần cho diff này \(đỏ 2\); đỏ 2 lần liên tiếp/m)
+    // lượt sống đang giữ đánh dấu ⇒ lượt mới không chạy lệnh, không đè đánh dấu
+    const pid = pidOf(fx)
+    const mark = path.join(fx.gates, `running-test-${pid}.json`)
+    fs.writeFileSync(mark, JSON.stringify({ pid: process.pid, ts: new Date().toISOString(), patchId: pid }))
+    const dup = cli(fx, fx.wt, 'stamp', 'test', '--', 'node', '-e', "require('fs').writeFileSync('ran.txt','x')")
+    assert.equal(dup.status, 1)
+    assert.match(dup.stderr, /đang chạy \(tiến trình \d+.*không chạy trùng/)
+    assert.ok(!fs.existsSync(path.join(fx.wt, 'ran.txt')))
+    assert.equal(JSON.parse(fs.readFileSync(mark, 'utf8')).pid, process.pid)
+    // đánh dấu của tiến trình đã chết ⇒ bị bỏ, chạy bình thường
+    const dead = spawnSync(process.execPath, ['-e', '0'], { windowsHide: true }).pid
+    fs.writeFileSync(mark, JSON.stringify({ pid: dead, ts: new Date().toISOString(), patchId: pid }))
+    assert.equal(cli(fx, fx.wt, 'stamp', 'test', '--', 'node', '-e', '0').status, 0)
+    assert.match(cli(fx, fx.wt, 'status').stdout, /^lần chạy test: 3 lần cho diff này \(đỏ 2\)$/m)
+  })
+})
