@@ -5,7 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
-import { appendCost, markDone, summary } from './chi-phi.mjs'
+import { appendCost, goiY, goiYLines, markDone, stats, summary } from './chi-phi.mjs'
 
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chi-phi-'))
@@ -113,4 +113,33 @@ test('lượt app bị chặn, bỏ qua, hết lượt không tính là việc (
   appendCost({ ...entry, result: 'blocked' }, opts) // worker có chạy và báo kẹt ⇒ vẫn là một việc trượt
   assert.equal(summary(opts).length, 1)
   assert.equal(summary(opts)[0].viec, 1)
+})
+
+test('stats/goiY: chỉ lượt đã đánh dấu tính là đạt; model thiếu lượt đánh dấu nằm ở "thiếu dữ liệu"; lọc theo dự án; không lượt nào ⇒ giữ bảng chia việc', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'chi-phi-goi-y-')), 'chi-phi.jsonl')
+  const opts = { file }
+  const add = (model, result, tokens, secs, dat, project = 'app') => {
+    const id = appendCost({ project, role: 'coder', host: 'x', model, tokens, secs, result }, opts)
+    if (dat !== undefined) markDone(id, dat, opts)
+  }
+  for (let i = 0; i < 4; i++) add('a', 'done', 1000, 60, i < 3)
+  for (let i = 0; i < 3; i++) add('b', 'ok', 4000, 600, true)
+  add('c', 'blocked', 9000, 900)
+  add('c', 'done', 9000, 900)
+  add('d', 'het-luot', 0, 0, false)
+  add('a', 'done', 1000, 60, true, 'khac')
+  const rows = stats({ ...opts, role: 'coder', project: 'app' })
+  const a = rows.find((r) => r.model === 'a')
+  assert.deepEqual({ viec: a.viec, danhDau: a.danhDau, dat: a.dat, xong: a.xong, tokTB: a.tokTB, secsTB: a.secsTB }, { viec: 4, danhDau: 4, dat: 3, xong: 4, tokTB: 1000, secsTB: 60 })
+  assert.ok(!rows.some((r) => r.model === 'd'), 'hết lượt không phải một lượt làm việc')
+  const g = goiY('coder', { ...opts, project: 'app' })
+  assert.deepEqual(g.du.map((r) => r.model), ['b', 'a'], 'đạt 3/3 xếp trên 3/4')
+  assert.deepEqual(g.thieu.map((r) => r.model), ['c'])
+  const text = goiYLines(g).join('\n')
+  assert.match(text, /1\. b: đạt 3\/3 lượt đã đánh dấu/)
+  assert.match(text, /c: chưa lượt nào đánh dấu đạt\/không · tự báo xong 1\/2/)
+  assert.match(text, /Gợi ý: b đang tốt nhất[\s\S]*chỉ dùng khi user chưa chỉ định/)
+  const one = goiYLines(goiY('coder', { ...opts, project: 'khac' })).join('\n')
+  assert.match(one, /Chưa đủ dữ liệu để so model ⇒ giữ bảng chia việc/)
+  assert.match(goiYLines(goiY('ui', opts)).join('\n'), /Chưa có lượt nào của vai này/)
 })

@@ -18,6 +18,9 @@ Vai nào, giao khi nào, không giao gì, model nào ⇒ `references/chon-worker
 
 - **Trước mọi lần gọi CLI ngoài** (codex, agy, cursor-agent, grok, devin): `node ~/.claude/hooks/cli-check.mjs <tên>`.
   Chưa sẵn sàng ⇒ sang bậc dự phòng; chỉ đưa user lệnh đăng nhập khi lý do là `not-logged-in` (hết lượt/mất mạng thì không).
+- Chọn model theo bảng chia việc và model user chỉ định. Có lịch sử ⇒ xem thêm `node ~/.claude/hooks/chi-phi.mjs goi-y <vai>` (đạt đã đánh dấu,
+  token, thời gian; thiếu dữ liệu thì nó nói thiếu): chỉ là gợi ý, không đổi cấu hình, không ép đổi model đã chỉ định.
+  Xong lượt ⇒ `chi-phi.mjs dat <id> co|khong` để lần sau so được.
 - Gọi Agent luôn ghi `model` theo vai và bậc. Với `Explore`, `Plan`, `general-purpose` ghi `model: "haiku"`; cần dự phòng ⇒
   Hydrogen qua `worker-run.mjs --vai explore` (`--bac 2`, xem lệnh đầy đủ ở bảng vai).
 

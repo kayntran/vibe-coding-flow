@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Ghi lượt chạy, đánh dấu kết quả hoặc xem chi phí theo vai và model.
+//   goi-y <vai> [--du-an <tên>] [--tu <ngày>] [--json]: so model của một vai bằng lịch sử thật (đạt đã đánh dấu, token, thời gian);
+//   thiếu dữ liệu thì nói thiếu, không đoán. Chỉ tham khảo: không đổi cấu hình, model user chỉ định và bảng chia việc vẫn thắng.
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { appendCost, markDone, summary } from './lib/chi-phi.mjs'
+import { appendCost, goiY, goiYLines, markDone, summary } from './lib/chi-phi.mjs'
 
 const measurements = fileURLToPath(new URL('../kit/evals/chi-phi-2026-11-27.jsonl', import.meta.url))
 const format = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
@@ -35,7 +37,18 @@ function run([command, ...args]) {
     else printTable(rows)
     return 0
   }
-  return fail('Cách dùng: ghi <json> | dat <id> co|khong | xem [--json] [--tu <ngày>]', 2)
+  if (command === 'goi-y' && args[0] && !args[0].startsWith('--')) {
+    let values
+    try {
+      ({ values } = parseArgs({ args: args.slice(1), options: { json: { type: 'boolean' }, tu: { type: 'string' }, 'du-an': { type: 'string' } } }))
+    } catch { return fail('Cách dùng: goi-y <vai> [--du-an <tên>] [--tu <ngày>] [--json]', 2) }
+    if (values.tu !== undefined && !Number.isFinite(Date.parse(values.tu))) return fail('Ngày không hợp lệ. Dùng YYYY-MM-DD.', 2)
+    const r = goiY(args[0], { since: values.tu, project: values['du-an'], measurements })
+    if (values.json) console.log(JSON.stringify(r, null, 2))
+    else console.log(goiYLines(r).join('\n'))
+    return 0
+  }
+  return fail('Cách dùng: ghi <json> | dat <id> co|khong | xem [--json] [--tu <ngày>] | goi-y <vai> [--du-an <tên>] [--tu <ngày>] [--json]', 2)
 }
 
 function printTable(rows) {
