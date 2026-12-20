@@ -27,6 +27,7 @@ Critical hoặc nhiều làn chưa có PLAN ⇒ sang `flow-plan`. Standard một
 
 Fast và Standard tuần tự một mình (không đụng phiên khác/dev server) làm thẳng; chỉ tách `flow-worktree` khi thật sự cần cô lập. Việc đụng thứ dùng chung ⇒ `flow-impact` trước.
 UI chuẩn có sẵn (1 bản trực tiếp) làm ngay không chờ; chỉ task phụ thuộc bản demo nhiều phương án (2–3 / 3 bản chưa chốt) mới ghi `(chờ demo)` [xwuk].
+Trước khi hỏi hay dừng, lúc nhận kết quả từng làn, kiểm thử hoặc review ⇒ áp dụng “Khi phải chờ” của `flow-team`, kể cả khi tự làm.
 
 ## 2. Chia việc (chỉ khi hữu ích)
 

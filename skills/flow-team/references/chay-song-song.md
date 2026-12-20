@@ -29,8 +29,7 @@ tham khảo; giao theo **hàng sẵn sàng** (ready-queue) [jp99]:
   database thật.
   Worktree chỉ cô lập file: không chạy migration đồng thời lên cùng DB local.
 - Việc đánh giá độc lập (research, review plan, nhiều debugger cho nhiều lỗi, 2 lượt Codex) gửi trong MỘT message.
-- **Không đứng chờ user rỗng**: trước khi mở `AskUserQuestion` (chọn demo, hỏi nghiệp vụ) hay chờ test/build dài, giao ngầm MỌI
-  việc độc lập đã rõ (`delegate_task` trong T3, worker nền ngoài T3) rồi mới hỏi/chờ.
+- **Không đứng chờ user rỗng**: theo “Khi phải chờ” của `flow-team` trước khi mở `AskUserQuestion`, khi một làn trả kết quả và trước khi dừng.
 - Giao xong không ngó chừng (không sleep/poll/đọc log) — hệ thống tự báo khi xong.
 
 ## Khi làn trả về

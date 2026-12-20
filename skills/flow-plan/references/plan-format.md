@@ -70,7 +70,7 @@ Ngắn, tối đa 40 dòng (Standard một người không có PLAN vẫn dùng 
 ```
 # Tiến độ: <chủ đề>
 Trạng thái: đang làm            ← đổi thành "xong" khi đã gộp; hook bỏ qua sổ đã xong
-Bước tiếp theo: <một câu, đủ cụ thể để làm ngay>   ← để ở đầu: hook chỉ nạp 2.000 ký tự đầu
+Bước tiếp theo: <Sẵn sàng: mã và việc tiếp, hoặc Đã rà: đang chạy gì, chờ gì và vì sao>   ← để ở đầu: hook chỉ nạp 2.000 ký tự đầu
 Đang chờ user gật: <việc gì, hoặc "không">
 Pha: <số + tên>
 Nhánh / worktree: <tên nhánh, đường worktree>

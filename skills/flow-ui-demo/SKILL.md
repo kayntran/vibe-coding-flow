@@ -36,6 +36,10 @@ Lấy cổng riêng: `node ~/.claude/hooks/wt-env.mjs alloc <worktree>`. Mở t�
 
 ## Chọn bản và hỏi khi cần
 
+Ngay trước khi hỏi, kể cả khi dựng lại demo, rà lần nữa theo “Khi phải chờ” của `flow-team` [xwuk].
+Ví dụ làn dữ liệu đã xong lúc dựng 3 bản ⇒ kiểm dữ liệu, SEO và bài nháp thuộc phạm vi đã giao ngay.
+Chỉ việc chốt kiểu giao diện, bỏ bản thừa và kiểm ảnh bản chọn cần đợi lựa chọn. Gửi ảnh không có nghĩa user đã duyệt.
+
 - **Không hỏi duyệt demo thường:** với 0 demo hoặc 1 bản trực tiếp ⇒ làm tiếp ngay, không dừng hỏi.
 - **Khi dựng 2–3 hoặc 3 bản:** chỉ mở hỏi chọn (một lần gộp, AskUserQuestion) nếu quyết định hướng gắn với lựa chọn nghiệp vụ chưa rõ hoặc user đã yêu cầu xem để chọn; ngược lại tự chọn bản gọn, tối giản, dễ đảo nhất theo `BUSINESS.md`, sổ chốt và tiền lệ, ghi sổ chốt rồi đi tiếp.
 - Khi cần mở cho user chọn: chạy app (kèm khung xem T3 Code / link xem từ xa theo `flow-t3` hoặc `flow-paseo`; không mở được máy ⇒ gửi ảnh từng bản), nêu 1 dòng + đánh đổi mỗi bản. Cho phép ghép bản. User vắng (`flow-away`) ⇒ tự chọn theo tiêu chí đã chốt, lưu ảnh trước khi gỡ.

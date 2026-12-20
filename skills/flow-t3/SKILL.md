@@ -27,6 +27,8 @@ User hay ra lệnh từ điện thoại ⇒ báo cáo, câu hỏi ngắn, đọc
    `commit=<sha>`." (làn `shared` không commit). Brief không chứa khoá hay dữ liệu thật.
 4. Giao xong là thôi: không chờ, không ngủ, không `task_status` lặp; T3 tự gọi lại khi luồng con xong. Chỉ chia việc khi nhanh hơn hoặc
    cần kiểm độc lập; mặc định một bản làm việc.
+   Mỗi lần T3 gọi lại, kiểm đầu ra và áp dụng “Khi phải chờ” của `flow-team` ngay cả khi user chưa chọn demo.
+   Còn việc nối tiếp sau luồng con thì để T3 gọi lại, tránh mở hộp hỏi giữ lượt. Tôn trọng `next` của từng công cụ.
 5. Bước lỗi, không gọi được ⇒ giao lại bằng `buoc[1]`… [f232]. Hết lượt (`quota reached`, `usage limit`) ⇒ ngay
    `node ~/.claude/hooks/t3.mjs het-luot <instanceId> [--model <id>] --den "<dòng lỗi>"` rồi chạy lại `t3.mjs giao <vai> --lan <n>` lấy
    bước/tài khoản kế. Bước có `spentUntil` là đang hết lượt (đã xếp cuối); `t3.mjs trang-thai` xem sổ, `t3.mjs con-luot <instanceId>` mở

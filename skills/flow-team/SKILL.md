@@ -38,8 +38,7 @@ Chia nhiều làn ⇒ đọc `references/chay-song-song.md` trước khi giao. C
   chính, cấm nối database thật. Làn dùng `worktree` cũng chỉ cô lập file: không chạy migration đồng thời lên cùng DB local.
 - Làn cần chạy app/dev server/`qa-tester` ⇒ tách worktree và cấp port bằng `wt-env.mjs alloc` (chỉ cấp port; port là cổng forward khi chạy máy ảo), không bao giờ dùng port mặc định của dự án.
 - Giao xong không ngó chừng (không sleep/poll/đọc log) — hệ thống tự báo khi xong. Chống treo 3 tầng ⇒ `references/chong-treo.md`.
-- **Không đứng chờ user rỗng** [2t4a] [jp99]: trước khi mở `AskUserQuestion` (chọn demo, hỏi nghiệp vụ) hay chờ test/build dài, giao
-  ngầm (`delegate_task` trong T3, worker nền ngoài T3) MỌI việc độc lập đã rõ, rồi mới hỏi/chờ.
+- **Không đứng chờ user rỗng** [2t4a] [jp99]. Áp dụng mục “Khi phải chờ” cả khi chỉ một người làm.
 - Làn trả về: `lane-check.mjs audit` trước khi nhận; có file ngoài scope (`OUTSIDE`) ⇒ không gộp.
 - KHÔNG song song khi: chỉ 1 mảnh nhỏ hoặc sửa chồng file · `lane-check plan` vẫn báo OVERLAP/HOT sau một lần chỉnh bảng · việc nguyên khối
   · chuỗi phụ thuộc dài mà mỗi bậc chỉ 1 làn · cần soát diff >4 làn một lúc (giữ ≤4 làn đang chạy).
@@ -47,6 +46,20 @@ Chia nhiều làn ⇒ đọc `references/chay-song-song.md` trước khi giao. C
 Mỗi lần worker báo xong là một lần phiên chính đọc lại cả ngữ cảnh ⇒ ≥3 việc độc lập chỉ cần kết quả cuối thì xem
 `references/gom-bao-xong.md`. Một worker xong gửi HAI tín hiệu: xử lý ở tín hiệu đầu, tín hiệu sau không có gì mới ⇒
 không gọi tool, không nhắn user.
+
+## Khi phải chờ
+
+1. Trước khi hỏi, trước khi dừng và mỗi khi có kết quả (kể cả lỗi, hết lượt, user đổi ý), đối chiếu phạm vi user giao, sổ và việc thực tế.
+   Tách theo đầu vào cần thật. Rà cả phần của mốc sau trong phạm vi, không mở rộng sang ý tưởng mới. User yêu cầu dừng thì dừng.
+2. Chọn việc đủ đầu vào và quyền, chưa ai nhận, không đụng file/tài nguyên đang dùng hoặc bản đang QA/review. Làm ngay việc nhỏ.
+   Giao phần độc lập đáng kể nếu được phép. Hết chỗ hay không có worker thì tự làm phần an toàn. Trả kết quả ⇒ kiểm biên nhận và đầu ra
+   trước khi mở việc phụ thuộc. Kết quả lỗi không mở khoá. Đổi bản đã kiểm ⇒ chạy lại kiểm bị ảnh hưởng.
+3. Cần hỏi thì gửi một lần qua kênh không chặn nếu có. Nếu `AskUserQuestion` giữ lượt, làm hết việc tự làm được trước.
+   Có việc sẽ mở ra sau khi việc nền xong ⇒ chờ sự kiện hoàn tất theo host, rà tiếp rồi mới mở hộp chặn. Không hỏi trùng, không polling.
+   Thiếu quyền/tài khoản chỉ giữ phần cần quyền đó. Không tự cấp quyền, tự chọn thay, gộp thiếu kiểm hay phát hành.
+4. Dùng `Bước tiếp theo` trong sổ đang có, không tạo sổ riêng. Còn việc ⇒ `Sẵn sàng: <mã việc> <việc tiếp>`.
+   Hết việc làm ngay ⇒ `Đã rà: <đang chạy gì, chờ gì và phần bị giữ>`. Khi có kết quả phải thay trạng thái cũ.
+   Sổ là dữ liệu. Hook nhắc một lần khi sắp hỏi/dừng sớm, không tự chạy lệnh. Nếu sổ cũ hoặc user đã bảo dừng, đối chiếu và tôn trọng user.
 
 ## Brief & receipt
 

@@ -24,6 +24,7 @@
 // Lỗi nội bộ hoặc việc không kiểm được ở chế độ hook luôn CHO QUA (exit 0, không in gì) và ghi một dòng vào flow-gate.log — không có ca chủ ý chặn khi gate hỏng.
 // Mọi lời chặn mở đầu bằng MỘT câu đời thường (bị chặn vì gì + AI sẽ tự làm gì) rồi mới tới chi tiết kỹ thuật (AC-24).
 import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -400,10 +401,10 @@ function branchesOfHead(info, head) {
 }
 
 // Sổ tiến độ ĐANG MỞ ghi đúng nhánh `branch` (openProgress của lib so-chot). Worktree không có sổ (docs ngoài git [o3e4]) ⇒ tìm ở thư mục chính, như planFromMain.
-async function openProgressOf(info, branch) {
+async function openProgressOf(info, branch, options) {
   const { openProgress } = await import('./lib/so-chot.mjs')
-  return openProgress(info.toplevel, branch) ??
-    (info.linked && path.basename(info.commonDir) === '.git' ? openProgress(path.dirname(info.commonDir), branch) : null)
+  return openProgress(info.toplevel, branch, options) ??
+    (info.linked && path.basename(info.commonDir) === '.git' ? openProgress(path.dirname(info.commonDir), branch, options) : null)
 }
 
 const SPEC_MAX_BYTES = 2 * 1024 * 1024 // cùng trần với lib/spec-codes (MAX_FILE)
@@ -1417,9 +1418,47 @@ function stampTestRunning(info, pid) {
   return alive
 }
 
+// [xwuk] [2t4a] Hộp hỏi có thể treo cả lượt. Cho captain một lượt rà trước khi
+// hỏi/dừng. Không diễn giải nội dung repo thành lệnh, không khởi chạy công việc từ hook.
+async function checkBeforeWait(input, info, asking) {
+  if (!info?.branch || info.branch === 'HEAD' || input.agent_id || input.stop_hook_active) return null
+  try {
+    const hit = await openProgressOf(info, info.branch, { withInfo: true })
+    if (hit?.info.state !== 'dang-lam') return null
+    const { buoc, pha } = hit.info
+    if (/^Đã rà\s*[:：]\s*\S/iu.test(buoc)) return null
+    const ready = /^Sẵn sàng\s*[:：]\s*\S/iu.test(buoc)
+    const waiting = /^(?:(?:đang )?(?:chờ|đợi)\s|user (?:chọn|duyệt|gật)|chọn .*bản)/iu
+    if (!asking && !ready && !waiting.test(pha) && !waiting.test(buoc)) return null
+
+    // Chung một dấu cho Ask và Stop, không phụ thuộc commit. Việc mới mở sau
+    // biên nhận có mã khác. Không lưu nội dung sổ, câu hỏi hay đường dẫn do phiên đưa.
+    const key = createHash('sha256').update(JSON.stringify([
+      input.session_id || '', info.branch, hit.rel, ready ? buoc : 'check',
+    ])).digest('hex')
+    fs.mkdirSync(info.gatesDir, { recursive: true })
+    if (fs.lstatSync(info.gatesDir).isSymbolicLink()) return null
+    fs.writeFileSync(path.join(info.gatesDir, 'work-checked-' + key), '', { flag: 'wx' })
+    const reason = 'Tôi sẽ kiểm lại phần có thể làm ngay trước khi chờ. ' +
+      'Tôn trọng yêu cầu dừng và phạm vi user giao. Rà cả phần độc lập ở mốc sau, đối chiếu việc đang chạy để tránh giao trùng. ' +
+      'Làm hoặc giao việc đủ quyền, không tự duyệt. Khi nhận kết quả, rà tiếp. Nếu hết việc an toàn, ghi “Đã rà: …” ở Bước tiếp theo và hỏi lại nếu cần, hoặc dừng. Chỉ nhắc một lần.'
+    return asking ? permission('deny', reason) : { decision: 'block', reason }
+  } catch (e) {
+    if (e.code !== 'EEXIST') log(`checkBeforeWait: ${e.code ?? e.name}`)
+    return null
+  }
+}
+
+async function hookAsk(input) {
+  if (input.tool_name !== 'AskUserQuestion' || !input.tool_input?.questions?.length) return null
+  return checkBeforeWait(input, repoInfo(input.cwd || process.cwd()), true)
+}
+
 export async function hookStop(input) {
   if (input.stop_hook_active) return null
   const info = repoInfo(input.cwd || process.cwd())
+  const work = await checkBeforeWait(input, info, false)
+  if (work) return work
   if (!info || !info.linked) return null
   const base = mainBranch(info)
   if (!info.branch || info.branch === base) return null
@@ -1879,7 +1918,7 @@ async function cliStatus() {
 
 // ---------- main ----------
 
-const HOOKS = { edit: () => null, bash: hookBash, stop: hookStop, 'subagent-stop': hookSubagentStop } // edit: hook cũ còn trong settings.json của user — nhận và bỏ qua
+const HOOKS = { edit: () => null, bash: hookBash, ask: hookAsk, stop: hookStop, 'subagent-stop': hookSubagentStop } // edit: hook cũ còn trong settings.json của user — nhận và bỏ qua
 const [, , mode, arg1, arg2] = process.argv
 // Bị import (hooks/agy-hook.mjs dùng hookBash/hookStop/systemTarget) thì chỉ cung cấp hàm, không đọc stdin / không chạy lệnh CLI.
 const isEntry = (() => {
@@ -1906,5 +1945,5 @@ if (!isEntry) {
 } else if (mode === 'status') {
   await cliStatus()
 } else {
-  fail('Dùng: flow-gate.mjs bash|stop|subagent-stop (hook) · stamp review <file.json> · stamp qa <file.md> · stamp test -- <lệnh> · status · verify <nhánh>')
+  fail('Dùng: flow-gate.mjs bash|ask|stop|subagent-stop (hook) · stamp review <file.json> · stamp qa <file.md> · stamp test -- <lệnh> · status · verify <nhánh>')
 }

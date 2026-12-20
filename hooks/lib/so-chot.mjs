@@ -425,7 +425,7 @@ export function parseProgress(text) {
 
 // Sổ tiến độ ĐANG MỞ (chưa `xong`) ghi đúng nhánh này, quét MỌI docs/specs/*/progress.md (không giới hạn số thư mục): stat trước, mới nhất
 // đọc trước. Không khớp ⇒ null, không đoán (AC22b). { feature (tên thư mục), file (tuyệt đối), rel, mtimeMs }
-export function openProgress(projectRoot, branch) {
+export function openProgress(projectRoot, branch, { withInfo = false } = {}) {
   if (typeof branch !== 'string' || !branch.trim()) return null
   const root = realRootOf(projectRoot)
   const cands = collectSpecs(root, []).filter((s) => s.progress).sort((a, b) => b.progress.mtimeMs - a.progress.mtimeMs)
@@ -434,7 +434,8 @@ export function openProgress(projectRoot, branch) {
     if (!r) continue
     const info = parseProgress(r.text)
     if (info.state !== 'xong' && info.branches.includes(branch.trim())) {
-      return { feature: s.name, file: s.progress.abs, rel: `${SPECS_REL}/${s.name}/progress.md`, mtimeMs: s.progress.mtimeMs }
+      return { feature: s.name, file: s.progress.abs, rel: `${SPECS_REL}/${s.name}/progress.md`, mtimeMs: s.progress.mtimeMs,
+        ...(withInfo ? { info } : {}) }
     }
   }
   return null

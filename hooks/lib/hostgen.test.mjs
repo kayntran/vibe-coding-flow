@@ -211,7 +211,7 @@ test('TOML: parser độc lập Python stdlib tomllib đọc toàn bộ bản xu
   assert.ok(!Object.hasOwn(parsed.at(-1), 'model'))
 })
 
-test('Claude hooks: đủ 14 command/event/timeout (không còn hook chặn sửa thẳng thư mục chính, chốt 2026-11-08)', () => {
+test('Claude hooks: đủ command/event/timeout (không còn hook chặn sửa thẳng thư mục chính, chốt 2026-11-08)', () => {
   // Bộ hook của install.mjs bản v6 (đã chạy thật) trừ hook edit đã gỡ + nhắc sổ lúc commit. Installer v7 lấy hook từ chính claudeHooks
   // (một nguồn, ADR-0003), nên mốc đối chiếu ghi thẳng ở đây; đổi hook thì sửa cả hai có chủ đích.
   const baseline = [
@@ -228,6 +228,7 @@ test('Claude hooks: đủ 14 command/event/timeout (không còn hook chặn sử
     ['Stop', 'undefined', 'flow-dispatch.mjs stop', 15],
     ['UserPromptSubmit', 'undefined', 'khoa.mjs prompt', 10], // nhắc không in khoá (chốt i0gg)
     ['PreToolUse', '"AskUserQuestion"', 'xem-xa.mjs nhac', 5], // hỏi duyệt giao diện chưa có link xem từ xa (chốt g83i)
+    ['PreToolUse', '"AskUserQuestion"', 'flow-gate.mjs ask', 5],
     ['Stop', 'undefined', 'xem-xa.mjs nhac', 5],
   ].map(([e, m, s, t]) => [null, e, m, s, String(t)])
   const entries = claudeHooks('/tmp/kit with spaces')

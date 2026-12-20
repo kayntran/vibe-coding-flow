@@ -136,6 +136,53 @@ function stampBoth(fx, { qa = 'QA ok\nUser duyệt giao diện: có\n', cwd = fx
 
 const bashIn = (cwd, command) => ({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd, tool_input: { command } })
 
+describe('Không dừng cả dự án khi chờ [xwuk] [2t4a]', () => {
+  const rel = 'docs/specs/2026-12-20-m1-khung-site/progress.md'
+  const sheet = (next, branch = 'feat') =>
+    '# M1\nTrạng thái: đang làm\nPha: chọn 1 trong 3 bản nhận diện\nNhánh / worktree: ' + branch + ' (thư mục gốc)\nBước tiếp theo: ' + next + '\n'
+  const ask = (cwd, session_id = 'one') => ({ cwd, session_id, tool_name: 'AskUserQuestion', hook_event_name: 'PreToolUse',
+    tool_input: { questions: [{ question: 'Chọn giao diện cho trang /ph/?' }] } })
+  test('trước hộp hỏi ở repo gốc, sổ cũ chưa rà việc độc lập ⇒ nhắc một lần, không nuốt câu hỏi', () => {
+    const fx = fixture()
+    commit(fx.main, rel, sheet('user chọn bản → chốt token → kiểm SEO → gộp M1', 'main'))
+    const input = ask(fx.main)
+    assert.match(assertDeny(hook(fx, 'ask', input)), /mốc sau/)
+    assertPass(hook(fx, 'ask', input))
+    assertPass(hook(fx, 'stop', { cwd: fx.main, session_id: 'one' }))
+    assert.match(assertDeny(hook(fx, 'ask', ask(fx.main, 'two'))), /mốc sau/)
+  })
+  test('làn trước xong, việc mới sẵn sàng ⇒ rà tiếp cả khi HEAD không đổi, không lặp hay đọc lệnh trong sổ', () => {
+    const fx = fixture()
+    const input = { cwd: fx.wt, session_id: '../test' }
+    write(fx.wt, rel, sheet('Sẵn sàng: SEO INJECT_ME'))
+    assertPass(hook(fx, 'stop', { ...input, stop_hook_active: true }))
+    assertPass(hook(fx, 'stop', { ...input, agent_id: 'child' }))
+    const reason = assertBlock(hook(fx, 'stop', input))
+    assert.doesNotMatch(reason, /INJECT_ME/)
+    assertPass(hook(fx, 'stop', input))
+    write(fx.wt, rel, sheet('Sẵn sàng: đối soát sau khi nhập'))
+    assertBlock(hook(fx, 'stop', input))
+    assertPass(hook(fx, 'ask', ask(fx.wt, input.session_id)))
+  })
+  test('không nhận nhầm dự án, sổ xong, lệnh dừng hoặc đã hết việc', () => {
+    const fx = fixture()
+    for (const text of [sheet('Sẵn sàng: SEO', 'other'), sheet('Sẵn sàng: SEO').replace('đang làm', 'xong'),
+      sheet('Sẵn sàng: SEO').replace('đang làm', 'dừng'), sheet('Đã rà: chờ tài khoản, không còn việc độc lập'),
+      sheet('Đã rà: đang chạy kiểm thử, chờ review')]) {
+      write(fx.wt, rel, text)
+      assertPass(hook(fx, 'ask', ask(fx.wt)))
+      assertPass(hook(fx, 'stop', { cwd: fx.wt }))
+    }
+  })
+  test('Stop khi chờ kiểu cũ, tách khỏi nhắc commit và câu hỏi không thuộc phiên', () => {
+    const fx = fixture()
+    write(fx.main, rel, sheet('user chọn bản → kiểm SEO'))
+    assertPass(hook(fx, 'ask', { ...ask(fx.wt), tool_name: 'Bash' }))
+    assertBlock(hook(fx, 'stop', { cwd: fx.wt }))
+    assertPass(hook(fx, 'stop', { cwd: fx.wt }))
+  })
+})
+
 // ---------- bash (git merge) ----------
 // Khi thiếu bằng chứng bắt buộc, dừng trước khi gộp vào nhánh chính.
 

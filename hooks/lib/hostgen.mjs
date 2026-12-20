@@ -175,6 +175,7 @@ function entries(kitRoot, codex) {
     ['UserPromptSubmit', undefined, cmd('khoa.mjs', 'prompt', 10)],
     // Hỏi duyệt giao diện mà chưa có link xem từ xa ⇒ chặn một lần, nhắc chạy xem-xa.mjs mo (chốt g83i). Codex không có AskUserQuestion: chỉ Stop.
     ...(codex ? [] : [['PreToolUse', '^AskUserQuestion$', cmd('xem-xa.mjs', 'nhac', 5)]]),
+    ...(codex ? [] : [['PreToolUse', '^AskUserQuestion$', cmd('flow-gate.mjs', 'ask', 5)]]),
     ['Stop', undefined, cmd('xem-xa.mjs', 'nhac', 5)],
   ]
 }

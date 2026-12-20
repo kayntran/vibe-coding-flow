@@ -56,6 +56,9 @@ biến của nền tảng), không bao giờ trong code chạy ở trình duyệ
 không viết giá trị vào code hay câu trả lời.
 
 ## 7. Giao cả app: làm liên tục từng mốc
+Khi một phần phải chờ, rà cả mốc sau theo “Khi phải chờ” của `flow-team`. Tách việc đủ đầu vào, ví dụ kiểm chỉ mục bài nháp
+trong lúc chờ chọn nhận diện. Kiểm trước phần ổn định của mốc hiện tại, bản chọn đổi thì kiểm lại. Giữ nguyên điều kiện tích hợp và nghiệm thu của từng mốc. User chỉ giao một mốc thì giữ đúng mốc đó.
+
 Theo mục "Làm liên tục" của `references/ke-hoach-san-pham.md`: chọn mốc sẵn sàng (phụ thuộc đã xong) → `flow-feature` đúng mức rủi ro
 trên nhánh tính năng, `progress.md` ghi `Mốc: Mx` → kiểm app thật + review theo rủi ro → tự sửa → `flow-gate.mjs verify <nhánh>` đạt rồi
 `flow-merge` → mốc kế, tới hết phạm vi bản đầu; cuối cùng chạy luồng dùng chính xuyên suốt và báo phần chưa kiểm. Bị ngắt/nén ⇒ đọc

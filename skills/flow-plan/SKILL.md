@@ -59,7 +59,8 @@ Chỉ dừng hỏi gộp (AskUserQuestion) khi gặp: **quyết định nghiệp
 
 ## Sổ tiến độ
 
-Mẫu `progress.md` ở `references/plan-format.md`. Cập nhật khi đổi pha hoặc xong làn. **Đang chờ user gật thì ghi rõ trong sổ; sau khi nén phải hỏi lại.** Quyết định mới ghi sổ chốt (`mcp__so-chot__ghi_chot`), không ghi vào `progress.md`.
+Mẫu `progress.md` ở `references/plan-format.md`. Khi đổi pha hoặc xong làn, rà theo “Khi phải chờ” của `flow-team`.
+Ghi phần đang chờ user. Sau nén đối chiếu câu trả lời và việc đang chạy, không hỏi trùng. Quyết định mới ghi sổ chốt (`mcp__so-chot__ghi_chot`).
 
 ## Đọc khi cần
 

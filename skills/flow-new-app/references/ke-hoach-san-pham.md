@@ -38,7 +38,8 @@ Cần trước: <mốc / khoá / quyết định, hoặc "không"> · Mức: Fas
 ## Làm liên tục (user giao cả app / cả bản đầu)
 
 1. **Chọn mốc:** mốc đầu tiên chưa xong mà "Cần trước" đã xong (phần nạp đầu phiên và ROADMAP ghi "kế Mx"). Hai mốc độc lập, không chung
-   file nóng mới chạy song song qua `flow-team`; còn lại tuần tự.
+   file nóng mới chạy song song qua `flow-team`. Nếu chỉ một phần phải chờ, tách phần độc lập đã đủ đầu vào ở các mốc được giao
+   theo “Khi phải chờ” của `flow-team`. Ghi đúng mốc sở hữu kết quả, chưa tính xong mốc khi còn phụ thuộc.
 2. **Lập chi tiết vừa đủ:** `flow-feature` đúng mức của mốc — Fast làm thẳng; Standard một người: một bản chốt gọn; nhiều làn/Critical:
    SPEC + PLAN đủ. Thư mục `docs/specs/<YYYY-MM-DD>-<slug>/`, `progress.md` có `Mốc: Mx` và `Nhánh / worktree:`.
 3. **Làm và kiểm:** code trên nhánh tính năng (không commit code thẳng nhánh chính trong luồng tự làm) → test + chạy app thật + review theo

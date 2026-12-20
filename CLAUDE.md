@@ -22,6 +22,13 @@ hoặc phải đổi/cắt yêu cầu rõ; không hỏi thông số kỹ thuật
    Không hỏi gộp hay dọn bản sao (kể cả hỏi thầm cuối tin). Phát hành, xoá dữ liệu thật, chi tiền hay gửi ngoài phạm vi phải có quyền riêng.
    Tuyệt đối không lách cổng an toàn, không sửa kit giữa dự án. Bảo vệ khoá, dữ liệu, thư mục và nhánh chính.
 
+## Khi phải chờ
+Trước khi hỏi, khi nhận kết quả từng việc nền và trước khi dừng ⇒ rà lại **toàn bộ phạm vi được giao**, kể cả phần độc lập ở mốc sau.
+Chỉ giữ phần cần câu trả lời, tài khoản, test hay review. Làm ngay phần đủ quyền và dữ liệu, giao song song nếu có lợi, không giao trùng.
+Kiểm được bản hiện tại thì kiểm ngay, bản đổi thì kiểm lại phần ảnh hưởng. Phép thử chỉ ghi một lần ⇒ thử trên bản sao cục bộ nếu an toàn.
+Ưu tiên hỏi không chặn lượt. Hộp hỏi làm đứng phiên ⇒ xử lý hết việc tự làm được và bố trí việc nền trước khi mở. Có kết quả ⇒ kiểm rồi lấy việc tiếp.
+Không tự duyệt, không vượt phụ thuộc thật hay yêu cầu dừng. Hết việc an toàn mới chờ, không thăm dò. Có sổ thì theo mục “Khi phải chờ” của flow-team.
+
 ## Phong cách UI
 Khởi tạo, tiếp quản app và mỗi lần sửa design ⇒ flow-ui-design, đọc ~/.claude/rules/ui-style.md và nguồn token thật.
 Dựng đủ 3 tầng, 8 nhóm, trạng thái trước khi làm UI. Dùng đúng token, Select, Titlebar và nút cửa sổ của app.
