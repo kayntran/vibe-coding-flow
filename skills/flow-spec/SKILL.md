@@ -39,8 +39,12 @@ Không hỏi duyệt SPEC hay các chi tiết kỹ thuật/UI tự suy được 
 ## 3. Tối giản sản phẩm & tái sử dụng
 
 - **Tối giản sản phẩm:** bám đúng mục tiêu user giao; **tự bỏ ý tưởng AI thêm**; giữ **một luồng chính**, loại thao tác và lựa chọn thừa, ẩn phần nâng cao (nếu thật sự cần); **không gom tính năng tham khảo** từ app/repo khác.
-- Tái sử dụng theo thứ tự: có sẵn trong dự án → thư viện chuẩn → thư viện/repo licence thoáng → tự viết.
-- Tra kho: `node ~/.claude/hooks/kho.mjs tim <repo> "<từ khoá>"`. Chỉ gọi `researcher` **khi hữu ích** (bí cách làm, cần đối chiếu thư viện/repo lớn, hoặc user đưa link). User đưa repo/link: đọc kỹ một lần, ghi thẻ `kho.mjs moi repo …`. Nguồn đã tra mà không ra gì vẫn ghi lại.
+- Tái sử dụng theo thứ tự: có sẵn trong dự án → thư viện chuẩn/đã cài → repo GitHub licence thoáng → tự viết.
+- **Ba mức tra cứu** (bỏ đoán mò "khi bí"):
+  - *Không tra:* sửa nhỏ Fast, CRUD thường, tiện ích < ~50 dòng đơn giản (không kéo gói rác cho việc nhỏ).
+  - *Tra nhanh (30–60 giây — bắt buộc trước khi thiết kế/tự viết):* đụng năng lực chuyên biệt ngoài CRUD (audio/giọng/AI, thanh toán/licence, auth, editor, PDF/Excel, tìm kiếm, đồng bộ/offline, lịch, biểu đồ, tự cập nhật…) hoặc gặp giới hạn kỹ thuật (thiếu ngôn ngữ/model, chậm). Chạy `node ~/.claude/hooks/kho.mjs tim <repo> "<từ khoá>"`, chưa có thì tìm GitHub/web, đọc code thật 2–3 ứng viên rồi lưu thẻ `kho.mjs moi`.
+  - *Tra sâu (`researcher` đủ bài):* app mới, chọn stack, kiến trúc lớn Critical, hoặc user đưa repo/link lớn.
+- Giữ đúng `docs/STACK.md`, licence hạn chế đi đường `chi-hoc` (chỉ học logic, không chép code). Chọn tự viết năng lực chuyên biệt ⇒ ghi 1 dòng `Tận dụng / Đã tra:` (đã tra gì, vì sao loại). Nguồn đã tra không ra gì vẫn ghi lại.
 
 ## 4. Luồng màn hình
 

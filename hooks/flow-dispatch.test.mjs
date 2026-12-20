@@ -240,10 +240,13 @@ describe('agent: researcher được đính thẻ kho nghiên cứu', () => {
     assertPass(researcher(repoWithCards({ 'pdf-go': CARD() }), ''))
   })
 
-  test('chỉ researcher được đính: agent khác dù brief khớp ⇒ qua im lặng', () => {
+  test('chỉ researcher và code-reviewer (vai chỉ đọc) được đính: vai ghi code/chạy lệnh dù brief khớp ⇒ qua im lặng', () => {
     const fx = repoWithCards({ 'pdf-go': CARD() })
     for (const t of ['recon', 'coder', 'debugger', 'general-purpose', 'qa-tester-x']) assertPass(agent(fx, t, BRIEF_PDF))
     assertPass(agent(fx, 'qa-tester', `${BRIEF_PDF} PORT_BASE=4120`))
+    const revCtx = ctxOf(agent(fx, 'code-reviewer', BRIEF_PDF))
+    assert.match(revCtx, /DỮ LIỆU THAM KHẢO/)
+    assert.match(revCtx, /Dùng maroto/)
   })
 
   test('researcher có lane= không plan= vẫn không bị chặn (cổng làn chỉ dành vai viết code); thẻ vẫn được đính', () => {

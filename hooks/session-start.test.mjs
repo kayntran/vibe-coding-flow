@@ -1826,4 +1826,25 @@ describe('kiểm trần tổng với dữ liệu dài (≤ TOTAL_CAP = 2.400)', 
     assert.ok(ctx.includes('Lõi sản phẩm: Hai người khác ngôn ngữ họp và nghe hiểu nhau bằng giọng nói.'), ctx)
     assert.ok(!ctx.includes('CHUOI_THAN_KHONG_DUOC_LOT'))
   })
+
+  test('docs/research/INDEX.md tồn tại ⇒ báo 1 dòng dẫn đường kho nghiên cứu, không đọc nội dung và bỏ qua junction ngoài repo', () => {
+    const fx = fixture()
+    put(fx, 'docs/research/INDEX.md', '# Kho nghiên cứu\nNOI_DUNG_INDEX_KHONG_DUOC_LOT\n')
+    const ctx = run(fx)
+    assert.ok(ctx.includes('Kho nghiên cứu sẵn có: docs/research/INDEX.md'), ctx)
+    assert.ok(ctx.includes('kho.mjs tim'))
+    assert.ok(!ctx.includes('NOI_DUNG_INDEX_KHONG_DUOC_LOT'))
+
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'res-out-'))
+    try {
+      fs.writeFileSync(path.join(outside, 'INDEX.md'), '# Ngoai repo\n')
+      const fx2 = fixture()
+      fs.mkdirSync(path.join(fx2.repo, 'docs'), { recursive: true })
+      fs.symlinkSync(outside, path.join(fx2.repo, 'docs', 'research'), 'junction')
+      const ctx2 = run(fx2) ?? ''
+      assert.ok(!ctx2.includes('Kho nghiên cứu sẵn có'), ctx2)
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true })
+    }
+  })
 })

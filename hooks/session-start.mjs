@@ -467,6 +467,22 @@ const hasCode = (top) => {
   return CODE_FILES.some(isFile) || isDir('src')
 }
 
+// Kho nghiên cứu của dự án (docs/research/INDEX.md): CHỈ kiểm file thường nằm thật trong docs/research (không symlink/junction, không đọc nội dung),
+// báo 1 dòng dẫn đường để phiên biết dự án đã có thẻ tra cứu sẵn (dự án chưa có ⇒ im lặng).
+function researchIndexNotice(top) {
+  const file = path.join(top, 'docs', 'research', 'INDEX.md')
+  try {
+    const st = fs.lstatSync(file)
+    if (!st.isFile()) return ''
+    const expectedDir = path.join(fs.realpathSync.native(top), 'docs', 'research')
+    if (!inside(expectedDir, fs.realpathSync.native(file))) { logErr('bỏ qua docs/research/INDEX.md có realpath ngoài docs/research'); return '' }
+  } catch (e) {
+    if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') logErr(`kiểm docs/research/INDEX.md lỗi (${errTag(e)})`)
+    return ''
+  }
+  return 'Kho nghiên cứu sẵn có: docs/research/INDEX.md — tra trước bằng `node ~/.claude/hooks/kho.mjs tim <repo> "<từ khoá>"` trước khi thiết kế hay tự viết mới.'
+}
+
 // da-duyet ⇒ CHỈ dẫn đường + luật không hỏi lại / không đổi công nghệ + không đánh đồng tài liệu với đồng ý (KHÔNG nạp lại nội dung tóm tắt);
 // nhap ⇒ một dòng "buổi hỏi đang dở"; thiếu BUSINESS.md mà dự án có code ⇒ một dòng nhắc. Chỉ đọc phần đầu file.
 function businessSection(top) {
@@ -655,7 +671,7 @@ function fitTotal(slots, cap = TOTAL_CAP) {
   let out = active().map((s) => s.text).join('\n\n')
   if (out.length <= cap) return out
   // Co/bỏ theo thứ tự ưu tiên từ thấp tới cao (tránh đụng lang và notices).
-  for (const key of ['chot', 'biz', 'progress', 'share', 'upd', 'mdl', 'due', 'mcp', 'notices', 'lang']) {
+  for (const key of ['chot', 'res', 'biz', 'progress', 'share', 'upd', 'mdl', 'due', 'mcp', 'notices', 'lang']) {
     const slot = slots.find((s) => s.key === key)
     if (!slot || !slot.text) continue
     const others = active().filter((s) => s !== slot).map((s) => s.text)
@@ -691,6 +707,7 @@ try {
     safe('ký tự ẩn', () => hiddenNotice(repo?.top ?? cwd)),
   ].filter(Boolean).join('\n')
   const biz = repo ? safe('bản business/công nghệ', () => businessSection(repo.top)) : ''
+  const res = repo ? safe('kho nghiên cứu', () => researchIndexNotice(repo.top)) : ''
   const mcp = safe('mcp', mcpSection)
   const upd = safe('cập nhật công cụ', updatesSection)
   const mdl = safe('dòng model mới', modelsSection)
@@ -705,7 +722,7 @@ try {
   const fixedLen = joinLen([lang, notices, mcp, due, upd, mdl, share].filter(Boolean))
   const progCap = Math.min(PROGRESS_CAP, Math.max(0, TOTAL_CAP - fixedLen - (fixedLen ? 2 : 0)))
   const progress = repo ? safe('progress', () => progressSection(repo.top, repo.branch, progCap)) : ''
-  const preLen = joinLen([lang, notices, progress, biz, mcp, due, upd, mdl, share].filter(Boolean))
+  const preLen = joinLen([lang, notices, progress, biz, res, mcp, due, upd, mdl, share].filter(Boolean))
   const room = TOTAL_CAP - preLen - (preLen ? 2 : 0)
   // Chỉ gọi excerpt khi room >= MIN_CHOT (excerpt coi budget <= 0 là mặc định 6.500!).
   const chot = repo && room >= MIN_CHOT ? safe('so-chot', () => excerpt(repo.top, { branch: repo.branch, budget: room })) : ''
@@ -714,6 +731,7 @@ try {
     { key: 'notices', text: notices },
     { key: 'progress', text: progress },
     { key: 'biz', text: biz },
+    { key: 'res', text: res },
     { key: 'chot', text: chot },
     { key: 'mcp', text: mcp },
     { key: 'due', text: due },

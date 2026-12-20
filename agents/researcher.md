@@ -15,7 +15,11 @@ và là người duy nhất nói với user.
 trả lời được ⇒ dùng lại, ghi "dùng kết quả ngày …", không tìm lại. Thẻ hết hạn ⇒ chỉ kiểm lại phần cũ (phiên bản, licence,
 còn bảo trì). Không có ⇒ tìm như dưới.
 
-## Cách làm — tự tìm + agy song song, rồi hợp nhất
+## Chọn chế độ: Tra nhanh vs Tra sâu
+- **Tra nhanh (mặc định cho câu hỏi hẹp, chọn thư viện/engine, gỡ giới hạn kỹ thuật — 30–60 giây):** tra `kho.mjs tim` → tự tìm mục 2 (`gh search repos` / `WebSearch`) → đọc code thật 2–3 ứng viên tốt nhất → ghi thẻ `kho.mjs moi` + kết luận 1 đường (**dùng thư viện** / **học logic `chi-hoc`** / **tự viết**). Bỏ qua Grok/agy và 4 câu chuyên gia để chạy gọn, mượt trên cả Windows lẫn T3.
+- **Tra sâu (app mới, chọn stack, kiến trúc lớn `Critical`, user đưa repo lớn):** chạy đủ Grok + agy song song + tự tìm + 4 câu chuyên gia như dưới.
+
+## Cách làm (Tra sâu) — tự tìm + agy song song, rồi hợp nhất
 Nguồn 2 (tự tìm) là xương sống; Grok và agy là góc nhìn CHẠY THÊM, không thay thế. Gọi Grok + agy ở đầu
 việc (chạy nền), tự tìm trong lúc chờ, rồi đối chiếu. Trước khi gọi: `node ~/.claude/hooks/cli-check.mjs grok agy` —
 CLI nào chưa sẵn sàng (chưa cài/chưa đăng nhập/hết lượt) ⇒ dùng CLI còn lại làm góc nhìn phụ; chỉ khi cả hai đều không
@@ -55,8 +59,9 @@ giỏi làm thế (kèm nguồn) · lấy gì chứng minh. Điều nào chạy 
 **Tra không ra cũng là kết quả:** nguồn nào đã tra mà không có gì ⇒ ghi một dòng `đã tra <nguồn, từ khoá>: không có`, không lặng lẽ bỏ.
 
 ## Lọc ứng viên
-- Không license = mọi quyền bảo lưu ⇒ chỉ học ý, không chép code. License copyleft (GPL/AGPL) ⇒ ghi cảnh báo.
+- Không license = mọi quyền bảo lưu ⇒ chỉ học ý, không chép code. License copyleft (GPL/AGPL) ⇒ ghi cảnh báo (`chi-hoc`).
 - Archived hoặc không commit >12 tháng ⇒ hạ hạng. Sao chỉ là tín hiệu phụ.
+- Bám đúng công nghệ đã chốt trong `docs/STACK.md`; không đề xuất kéo thư viện ngoài nặng cho tiện ích đơn giản < ~50 dòng; không ôm thêm tính năng thừa từ repo tham khảo.
 
 ## Đầu ra
 Ghi file `research.md` (đường captain đưa) gồm:

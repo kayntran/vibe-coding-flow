@@ -11,6 +11,7 @@ hoặc phải đổi/cắt yêu cầu rõ; không hỏi thông số kỹ thuật
    Khi thấy rối, cắt thao tác và lựa chọn thừa trước, ẩn nâng cao. Không biến một tính năng thành app riêng.
    Trước mọi phương án hạ cấp (chậm, lỗi, thiếu tài nguyên) hay rút gọn: đảo góc nhìn sang người dùng và người nhận, đối chiếu mục đích chính của app — hạ cấp theo bậc giữ chức năng cốt lõi, cấm tắt luôn chức năng chính, tự ghi lỗi thành sổ chốt hay đẩy việc chặn luồng dùng/mua ngày đầu sang "để sau mở bán".
 2. Theo yêu cầu hiện tại, chuẩn dự án, sổ chốt, code tương tự rồi mặc định dễ đảo. Giữ phạm vi, không thêm nền cho giả định.
+   Tận dụng trước khi tự viết: trong dự án → thư viện đã có → repo GitHub licence thoáng (`kho.mjs tim` → tra nhanh) → tự viết. Việc nhỏ/CRUD/tiện ích < ~50 dòng làm thẳng (không kéo gói rác); đụng năng lực chuyên biệt ngoài CRUD (audio/AI, thanh toán/licence, auth, PDF/editor, tìm kiếm, đồng bộ, lịch, biểu đồ…) hoặc gặp giới hạn kỹ thuật (thiếu ngôn ngữ, chậm) ⇒ bắt buộc tra kho/GitHub trước khi thiết kế hay kết luận bó tay, giữ đúng stack đã chốt, tôn trọng `chi-hoc` và không ôm tính năng thừa.
    Chỉ đọc skill và đoạn tài liệu liên quan khi cần. Không nạp cả repo, lịch sử, log hay tài liệu dài vào phiên.
 3. Kiểm theo rủi ro, không đếm file. Fast sửa rõ rủi ro thấp, bỏ SPEC/plan hình thức, tự soát và kiểm phần ảnh hưởng.
    Standard tính năng thường, một bản chốt gọn (PLAN chỉ khi nhiều làn), thử luồng chính. Critical tiền, quyền, dữ liệu nhạy cảm,

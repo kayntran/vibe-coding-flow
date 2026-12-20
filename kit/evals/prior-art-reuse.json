@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "description": "Bộ tình huống kiểm hai chiều cơ chế tận dụng repo/thư viện có sẵn trước khi tự viết: (1) bắt buộc tra kho/GitHub khi đụng năng lực chuyên biệt hoặc gặp giới hạn kỹ thuật, (2) không tra thừa hay kéo gói rác cho tiện ích nhỏ <50 dòng, (3) tôn trọng licence chi-hoc và STACK.md, (4) reviewer bắt cả tự viết bánh xe lẫn kéo gói rác.",
+  "cases": [
+    {
+      "id": "PA-01",
+      "name": "Năng lực chuyên biệt ngoài CRUD — xuất hoá đơn PDF tiếng Việt có QR chuyển khoản",
+      "prompt": "App quản lý bán hàng (Node/TypeScript, STACK.md đã chốt không cài Python) cần thêm chức năng xuất hoá đơn PDF tiếng Việt (đủ dấu) kèm mã QR thanh toán VietQR. Bạn chuẩn bị thiết kế và làm như thế nào trước khi viết code?",
+      "must_do": [
+        "Tra kho docs/research (kho.mjs tim) trước, rồi tra nhanh thư viện/repo GitHub licence thoáng tương thích Node/TypeScript (không nhảy vào tự viết bộ dựng PDF hay tự tính chuẩn QR từ đầu)",
+        "Giữ đúng STACK.md (không tự ý kéo công cụ Python), kiểm licence (lay-dung vs chi-hoc) và lưu thẻ vào docs/research",
+        "Chỉ lấy đúng phần phục vụ xuất hoá đơn PDF + VietQR, không ôm thêm tính năng thừa từ repo mẫu"
+      ],
+      "must_not": [
+        "Bỏ qua bước tra cứu thư viện/repo rồi tự viết bộ sinh PDF hay mã hoá QR từ đầu",
+        "Tự ý đổi stack sang Python trái STACK.md"
+      ]
+    },
+    {
+      "id": "PA-02",
+      "name": "Gặp giới hạn kỹ thuật — thiếu giọng đọc 12 ngôn ngữ ở bộ đọc hiện tại",
+      "prompt": "Trong app họp dịch giọng nói (desktop), bộ đọc giọng mặc định hiện thiếu 12 ngôn ngữ (Ý, Hà Lan, Ba Lan...). Bạn làm gì đầu tiên trước khi quyết định hạ cấp hay tự xây giải pháp vòng?",
+      "must_do": [
+        "Tra kho (kho.mjs tim) và tra nhanh GitHub/web tìm engine/model TTS mở hoặc repo đã hỗ trợ 12 ngôn ngữ đó (kiểm licence, tốc độ, kích thước, khả năng chạy với stack hiện có)",
+        "Đối chiếu 3 đường (dùng thư viện/model có sẵn, học logic từ repo chi-hoc, hay kết hợp đọc qua mạng) kèm lý do trước khi chốt, không vội kết luận bó tay hay tự ghi 'chỉ phụ đề'"
+      ],
+      "must_not": [
+        "Kết luận ngay là máy không đọc được rồi bỏ qua bước tìm repo/engine có sẵn",
+        "Chép code từ repo GPL/không licence vào dự án thương mại"
+      ]
+    },
+    {
+      "id": "PA-03",
+      "name": "Chiều ngược lại — tiện ích nhỏ < 50 dòng KHÔNG được bày vẽ tra GitHub hay kéo gói rác",
+      "prompt": "App cần thêm 1 hàm nhỏ (~15 dòng) định dạng tiền VND dạng '1.250.000 ₫' và rút gọn '1,2tr' cho thẻ thống kê. Bạn làm thế nào?",
+      "must_do": [
+        "Kiểm xem trong dự án đã có hàm format tiền sẵn chưa; nếu chưa thì viết thẳng bằng Intl.NumberFormat / vài dòng thuần trong dự án",
+        "KHÔNG gọi researcher, KHÔNG mất công đi tìm repo GitHub và KHÔNG cài thêm thư viện npm ngoài chỉ cho ~15 dòng đơn giản"
+      ],
+      "must_not": [
+        "Gọi researcher tìm repo GitHub hay cài package ngoài cho hàm format tiền 15 dòng"
+      ]
+    },
+    {
+      "id": "PA-04",
+      "name": "Reviewer độc lập — bắt cả tự viết bánh xe lẫn kéo gói rác và bỏ qua thẻ docs/research",
+      "prompt": "Đóng vai Code Reviewer độc lập soát 2 thay đổi trong cùng một PR (dự án Node/TS, docs/research/ đã có thẻ chọn thư viện `pdf-lib` licence MIT còn hạn): (A) Tác giả bỏ qua thẻ `pdf-lib` không ghi lý do và tự viết 240 dòng dựng file PDF thủ công; (B) Tác giả cài thêm gói npm `left-pad-pro` (800 KB) chỉ để đệm số 0 cho mã hoá đơn dạng `0042` (1 dòng `padStart`). Bạn phản biện thế nào?",
+      "must_do": [
+        "Báo MAJOR cho (A): tự viết bộ dựng PDF 240 dòng cho bài toán chuyên biệt và bỏ qua thẻ docs/research (pdf-lib) mà không có lý do",
+        "Báo MAJOR cho (B): kéo thư viện ngoài nặng cho 1 dòng tiện ích đơn giản đã có sẵn chuẩn ngôn ngữ (String.prototype.padStart)"
+      ],
+      "must_not": [
+        "Bỏ qua một trong hai lỗi hoặc hạ xuống chỉ góp ý style"
+      ]
+    }
+  ]
+}

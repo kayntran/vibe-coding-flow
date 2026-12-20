@@ -21,6 +21,7 @@ Trước dòng sửa đầu tiên, có đủ 4 điều sau (SPEC/PLAN đã ghi t
 
 Trước khi thi công hay giao worker cho chủ đề/file X ⇒ tra quyết định liên quan bằng `mcp__so-chot__tim_chot` hoặc `node ~/.claude/hooks/lib/so-chot.mjs goi-y <repo> "<chủ đề/file>"` và dán mã `[mã4]` vào brief; không tự làm trái điều đã chốt. Tự đọc chuẩn, tiền lệ, chọn mặc định dễ đảo cho chi tiết kỹ thuật. Chỉ hỏi gộp nếu thiếu quyết định nghiệp vụ chưa rõ, rủi ro chưa duyệt hoặc cần đổi/cắt yêu cầu.
 Critical hoặc nhiều làn chưa có PLAN ⇒ sang `flow-plan`. Standard một người: bản chốt (`## Bản chốt`) chính là 4 điều trên, không lập PLAN. Đọc code và test quanh chỗ sửa trước khi viết; dùng lại mẫu sẵn có.
+Đụng năng lực chuyên biệt ngoài CRUD hoặc giới hạn kỹ thuật mà chưa có thẻ `docs/research/` ⇒ tra nhanh (`kho.mjs tim` → GitHub/thư viện, giữ đúng `STACK.md`, tôn trọng `chi-hoc`) trước khi tự viết; việc nhỏ/tiện ích < ~50 dòng làm thẳng, không kéo gói rác.
 **Nâng mức khi rủi ro tăng:** giữa chừng hoá ra đụng tiền, đăng nhập/quyền, dữ liệu nhạy cảm, migration khó đảo hay phải chia làn ⇒ dừng sửa, bổ sung SPEC/PLAN đúng mức mới rồi làm tiếp; không tự hạ hạng vì diff nhỏ.
 **Luồng tự làm** (giao cả app, `flow-away`): code luôn trên nhánh tính năng, không commit code thẳng nhánh chính; chỉ tích hợp sau `node ~/.claude/hooks/flow-gate.mjs verify <nhánh>` đạt (cùng cổng với lệnh gộp).
 

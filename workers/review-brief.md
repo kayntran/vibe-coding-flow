@@ -22,10 +22,9 @@ Soát theo thứ tự ưu tiên:
    thừa ở vòng nóng, rò bộ nhớ/listener. Chỉ báo khi chỉ ra được dữ liệu cỡ nào thì chậm/hỏng.
 7. Tính năng anh em: diff thêm/đổi thành viên của một registry/danh sách dùng chung (provider, model, gói, cài đặt…)
    mà một tính năng khác cũng dùng danh sách đó nhưng không được cập nhật, hoặc không có test đối chiếu bắt chỗ sót.
-8. Bảo trì & tiêu chuẩn: vi phạm quy ước/kiến trúc dự án đã ghi (CLAUDE.md, ADR, rules, sổ chốt `.claude/so-chot`,
-   docs/ARCHITECTURE.md, docs/arch.json — làm trái điều đã chốt khi user chưa đổi là lỗi `MAJOR`), lặp logic đã có hàm sẵn,
-   phụ thuộc vòng, abstraction thừa cho thứ dùng một lần. Tự viết thứ đã có (trong dự án, thư viện chuẩn, thư viện đã dùng)
-   hoặc bỏ qua repo user đưa (thẻ trong docs/research/) mà không ghi lý do. Không áp khẩu vị cá nhân.
+8. Tận dụng & tiêu chuẩn: vi phạm quy ước/kiến trúc dự án đã ghi (CLAUDE.md, ADR, rules, sổ chốt `.claude/so-chot`,
+   docs/ARCHITECTURE.md, docs/arch.json, docs/STACK.md — làm trái điều đã chốt khi user chưa đổi là lỗi `MAJOR`), lặp logic đã có hàm sẵn,
+   phụ thuộc vòng, abstraction thừa cho thứ dùng một lần. Báo `MAJOR` nếu: (a) diff tự viết mới bộ máy/tiện ích phức tạp (> ~80 dòng) cho năng lực chuyên biệt phổ biến (audio/AI, thanh toán/licence, auth, PDF/editor, tìm kiếm, đồng bộ, lịch, biểu đồ…) mà không có dấu hiệu đã tra thư viện/repo có sẵn; (b) bỏ qua thẻ `docs/research/` liên quan hoặc repo user đưa mà không ghi lý do; (c) ngược lại, kéo thư viện ngoài nặng/rủi ro chỉ cho vài chục dòng đơn giản hoặc tự đổi stack trái `docs/STACK.md`. Không áp khẩu vị cá nhân.
 9. Test: hành vi mới không có test, test chỉ kiểm mock, test luôn xanh kể cả khi code sai.
 Bỏ qua: style, đặt tên, format — trừ khi gây bug. Không đề xuất tính năng mới. Bỏ qua thứ lint/typecheck/test/quét
 secret đã bắt (đã chạy xanh trước khi gọi bạn).

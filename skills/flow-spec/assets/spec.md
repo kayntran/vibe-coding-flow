@@ -10,6 +10,7 @@
 - Kết quả: <xong thì người dùng làm được gì>
 - Ràng buộc: <thứ phải giữ: hợp đồng, dữ liệu, chuẩn đã chốt [mã4]>
 - Không làm: <thứ gần đó nhưng ngoài phạm vi>
+- Tận dụng / Đã tra: <dùng sẵn trong dự án | thư viện X (MIT) | học logic Y (chi-hoc) | tự viết vì đã tra A, B nhưng …>  ← ghi khi đụng năng lực chuyên biệt hoặc giới hạn kỹ thuật
 - AC-01: KHI <tình huống> THÌ HỆ THỐNG PHẢI <hành vi> — `<lệnh hoặc hành động>` → <kết quả mong đợi>
 - P-01: <ai> <thấy|sửa|xoá> <gì>            ← chỉ khi đụng quyền; không đụng: "- Quyền: không áp dụng — <lý do>" hoặc bỏ
 #### <Tên màn>                                ← chỉ khi có màn/trạng thái mới: bảng | mã | khi | thấy gì | làm được gì | như dạng đủ
@@ -31,4 +32,5 @@ Giữ tiêu đề `## Bạn duyệt` + 6 mục `###` (định dạng ADR-0006).
 ### Phí phát sinh
 ### Ai thấy/sửa được dữ liệu gì   ← - P-01: <ai> <thấy|sửa|xoá> <gì> · hoặc "Không áp dụng — <lý do>" (P-nn cũng duy nhất toàn dự án)
 ## Kỹ thuật
+- Tận dụng / Đã tra: <thẻ docs/research/, thư viện/repo đã chọn hoặc lý do tự viết nếu đụng năng lực chuyên biệt>
 ```

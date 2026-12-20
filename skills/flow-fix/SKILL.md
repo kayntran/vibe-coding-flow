@@ -13,6 +13,7 @@ description: Tìm nguyên nhân gốc rồi sửa lỗi kỹ thuật. Dùng khi 
   chưa có) · công cụ (CLI/AI ngoài hỏng, hết lượt, bản cũ: `cli-check.mjs`, `updates.mjs`) · tài nguyên (hết RAM/ổ đĩa, quá giờ, mạng).
   Chỉ lỗi code đi mục 2–3; loại khác sửa chỗ đó hoặc đổi công cụ/máy (`may-phu`) rồi chạy lại đúng lệnh hỏng, không đổi code.
 - **Tra giải pháp đã lưu:** `node ~/.claude/hooks/solutions.mjs tim <projectRoot> <từ khoá lỗi>`; trùng ⇒ làm theo "cách tránh" và `solutions.mjs gap`.
+- **Gặp giới hạn kỹ thuật của thư viện/model hiện tại** (thiếu ngôn ngữ, chậm, lỗi OS): tra nhanh `kho.mjs tim` rồi GitHub/web tìm engine hoặc repo licence thoáng giải sẵn bài đó trước khi kết luận bó tay hay tự vá vòng (giữ đúng `STACK.md`).
 - **Treo, đứt giữa chừng, việc dở:** lệnh nền có hạn giờ, không hỏi (chống treo của `flow-team`). Lấy lại bằng `progress.md` + `git log` +
   `flow-gate.mjs status` (dòng `lần chạy test:` đếm số lượt, đỏ liên tiếp); bộ test đang chạy thì `stamp test` từ chối chạy trùng ⇒ chờ kết quả.
   Lỗi môi trường/công cụ thử lại tối đa 2 lần, mỗi lần đổi một thứ; vẫn không tiến triển ⇒ đổi cách hoặc dừng ở ranh giới quyền và báo.
