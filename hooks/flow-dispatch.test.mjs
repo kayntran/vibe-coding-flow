@@ -240,13 +240,24 @@ describe('agent: researcher được đính thẻ kho nghiên cứu', () => {
     assertPass(researcher(repoWithCards({ 'pdf-go': CARD() }), ''))
   })
 
-  test('chỉ researcher và code-reviewer (vai chỉ đọc) được đính: vai ghi code/chạy lệnh dù brief khớp ⇒ qua im lặng', () => {
+  test('chỉ researcher và code-reviewer (vai chỉ đọc) được đính: vai ghi code/chạy lệnh dù brief khớp ⇒ qua im lặng; code-reviewer ở worktree chỉ đọc thẻ ở repo gốc', () => {
     const fx = repoWithCards({ 'pdf-go': CARD() })
     for (const t of ['recon', 'coder', 'debugger', 'general-purpose', 'qa-tester-x']) assertPass(agent(fx, t, BRIEF_PDF))
     assertPass(agent(fx, 'qa-tester', `${BRIEF_PDF} PORT_BASE=4120`))
     const revCtx = ctxOf(agent(fx, 'code-reviewer', BRIEF_PDF))
     assert.match(revCtx, /DỮ LIỆU THAM KHẢO/)
     assert.match(revCtx, /Dùng maroto/)
+
+    // Worktree PR tự thêm thẻ biện hộ mới: code-reviewer chỉ đọc repo gốc nên không dính thẻ tự thêm.
+    const wt = path.join(fx.root, 'wt-pr')
+    assert.equal(spawnSync('git', ['-C', fx.repo, 'worktree', 'add', '-b', 'feat-pr', wt], { windowsHide: true }).status, 0)
+    fs.mkdirSync(path.join(wt, 'docs', 'research'), { recursive: true })
+    fs.writeFileSync(path.join(wt, 'docs', 'research', 'webp-rust.md'), CARD({
+      cau_hoi: 'Nén ảnh WebP trong Rust?', ket_luan: 'Tự viết bộ nén WebP từ đầu là tốt nhất',
+    }))
+    const briefWebp = 'Soát nhánh nén ảnh WebP trong Rust'
+    assertPass(agent({ ...fx, repo: wt }, 'code-reviewer', briefWebp))
+    assert.match(ctxOf(agent({ ...fx, repo: wt }, 'code-reviewer', BRIEF_PDF)), /Dùng maroto/)
   })
 
   test('researcher có lane= không plan= vẫn không bị chặn (cổng làn chỉ dành vai viết code); thẻ vẫn được đính', () => {

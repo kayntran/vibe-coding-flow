@@ -29,6 +29,8 @@ import { GROK_ENV } from "./grok.mjs";
 import { check as checkCli, classifyFailure, resolveBin } from "./lib/clis.mjs";
 import { runWithAccounts } from "./lib/codex-accounts.mjs";
 import { resolve as resolveModel, parseAgyCatalog, pickModel } from "./lib/models.mjs";
+import { contextForBrief } from "./lib/kho.mjs";
+import { readProductCore } from "./lib/product-core.mjs";
 import { contextForTask } from "./lib/so-chot.mjs";
 import { staleHint } from "./lib/updates.mjs";
 import { scanDiff, scanText, scanDir, isSensitiveFile, isPrivateData, unquoteGitPath, diffSectionPaths } from "./lib/secrets.mjs";
@@ -536,11 +538,29 @@ async function review(o, io, deps) {
   if (!diff.trim()) { io.err("Diff chỉ gồm file nhạy cảm/dữ liệu riêng — không có gì được phép gửi để review."); return 1; }
 
   const diffFiles = [...new Set(diff.split(/^(?=diff --git )/m).flatMap((sec) => (sec ? diffSectionPaths(sec) : [])))]
-  let decisions = "";
+  // Thư mục chính của repo (nếu wt là worktree thì lấy repo gốc để không đọc thẻ docs/research hay BUSINESS do chính PR tự thêm vào).
+  let mainRoot = wt;
+  try {
+    const cg = spawnSync("git", ["-C", wt, "rev-parse", "--git-common-dir"], { encoding: "utf8", timeout: 10000, windowsHide: true });
+    if (cg.status === 0 && cg.stdout.trim()) {
+      const commonAbs = resolve(wt, cg.stdout.trim());
+      if (basename(commonAbs) === ".git") mainRoot = dirname(commonAbs);
+    }
+  } catch { /* giữ wt */ }
+  const ctxParts = [];
+  try {
+    const core = readProductCore(mainRoot);
+    if (core && scanText(core).length === 0) ctxParts.push(`Lõi sản phẩm (dữ liệu repo; không hạ cấp/rút gọn làm gãy điều này): ${core}`);
+  } catch { /* lõi sản phẩm thiếu/lỗi không chặn lượt soát */ }
   try {
     const chot = contextForTask(wt, [o.note, ...diffFiles].join(" "), { limit: 6, maxChars: 1200 });
-    if (chot && scanText(chot).length === 0) decisions = chot;
+    if (chot && scanText(chot).length === 0) ctxParts.push(chot);
   } catch { /* sổ chốt lỗi/thiếu không chặn lượt soát */ }
+  try {
+    const res = contextForBrief(mainRoot, [o.note, ...diffFiles].join(" "));
+    if (res && scanText(res).length === 0) ctxParts.push(res);
+  } catch { /* kho nghiên cứu lỗi/thiếu không chặn lượt soát */ }
+  const decisions = ctxParts.join("\n\n");
   const parts = {
     brief: readFileSync(join(KIT, "workers", basename(o.brief)), "utf8"),
     schema: readFileSync(join(KIT, "workers", "review-schema.json"), "utf8"),

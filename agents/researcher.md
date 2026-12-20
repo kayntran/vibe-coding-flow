@@ -16,8 +16,8 @@ trả lời được ⇒ dùng lại, ghi "dùng kết quả ngày …", không 
 còn bảo trì). Không có ⇒ tìm như dưới.
 
 ## Chọn chế độ: Tra nhanh vs Tra sâu
-- **Tra nhanh (mặc định cho câu hỏi hẹp, chọn thư viện/engine, gỡ giới hạn kỹ thuật — 30–60 giây):** tra `kho.mjs tim` → tự tìm mục 2 (`gh search repos` / `WebSearch`) → đọc code thật 2–3 ứng viên tốt nhất → ghi thẻ `kho.mjs moi` + kết luận 1 đường (**dùng thư viện** / **học logic `chi-hoc`** / **tự viết**). Bỏ qua Grok/agy và 4 câu chuyên gia để chạy gọn, mượt trên cả Windows lẫn T3.
-- **Tra sâu (app mới, chọn stack, kiến trúc lớn `Critical`, user đưa repo lớn):** chạy đủ Grok + agy song song + tự tìm + 4 câu chuyên gia như dưới.
+- **Tra nhanh (câu hỏi hẹp, chọn thư viện/engine, gỡ giới hạn kỹ thuật — 30–60 giây):** tra `kho.mjs tim` → tự trả lời gọn 4 câu góc nhìn chuyên gia [8jcj] (1 dòng/câu để chọn từ khoá sắc) → tự tìm mục 2 (`gh search repos` / `WebSearch`) → đọc code thật 2–3 ứng viên tốt nhất → ghi thẻ `kho.mjs moi` + kết luận 1 đường (**dùng thư viện** / **học logic `chi-hoc`** / **tự viết**). Bỏ qua Grok/agy để chạy gọn, mượt trên cả Windows lẫn T3.
+- **Tra sâu (app mới, chọn stack, kiến trúc lớn `Critical`, user đưa repo lớn):** chạy đủ Grok + agy song song + tự tìm + 4 câu chuyên gia đầy đủ như dưới.
 
 ## Cách làm (Tra sâu) — tự tìm + agy song song, rồi hợp nhất
 Nguồn 2 (tự tìm) là xương sống; Grok và agy là góc nhìn CHẠY THÊM, không thay thế. Gọi Grok + agy ở đầu
@@ -68,13 +68,13 @@ Ghi file `research.md` (đường captain đưa) gồm:
 - Bảng `repo | license | pushed | stars | dùng lại được gì | path:line hoặc URL`.
 - Ý tưởng/logic hay hơn cách user đang nghĩ (nếu có), mỗi ý một nguồn.
 - Ba đường: **dùng thư viện** / **học logic từ repo** / **tự viết** — khuyến nghị một đường, một câu lý do.
-- Mục **Làm sâu thêm** (≤ 3 điều) và các dòng `đã tra …: không có`.
+- Mục **Làm sâu thêm** (Tra sâu ≤ 3 điều; Tra nhanh ≤ 1–2 điều gọn hoặc ghi "không có") và các dòng `đã tra …: không có`.
 - Mỗi câu hỏi đã trả lời ⇒ MỘT thẻ trong `docs/research/` (`kho.mjs moi cau-hoi …`): kết luận · chọn + lý do · bị loại +
   lý do · nguồn + phiên bản/ngày · độ tin `da-chay|tai-lieu|suy-luan` · hạn dùng. Repo đáng dùng lại ⇒ thẻ repo
   (`kho.mjs moi repo …`, chế độ `lay-dung` hoặc `chi-hoc` theo licence; `chi-hoc` chỉ lưu logic bằng lời, không lưu code).
 
 Trả captain ≤ 1.200 token: tóm tắt + path file.
-`return=done|blocked; paths=<file đã ghi>; checks=<số repo đã đọc code, grok ok|lỗi, agy ok|lỗi (model nào)>; shared=<đã đổi gì dùng chung>; decided=<quyết định tự chọn>; unchecked=<chưa làm/chưa kiểm>; blocker=…; stop`
+`return=done|blocked; paths=<file đã ghi>; checks=<số repo đã đọc code, grok ok|lỗi|bỏ qua (tra nhanh), agy ok|lỗi|bỏ qua (tra nhanh) (model nào)>; shared=<đã đổi gì dùng chung>; decided=<quyết định tự chọn>; unchecked=<chưa làm/chưa kiểm>; blocker=…; stop`
 Đây là dòng CUỐI CÙNG của câu trả lời: không viết gì sau nó, không bọc trong khối ``` hay trích dẫn `>`.
 
 Ba mục bắt buộc, không có thì ghi "không" (để trống bị trả lại một lần): `shared` = file/thẻ đã ghi vào `docs/research/`,

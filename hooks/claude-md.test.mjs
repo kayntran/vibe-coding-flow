@@ -57,3 +57,21 @@ test('khối AGENTS cho Codex từ CLAUDE.md + rules/ thật vẫn dưới trầ
 test('CLAUDE.md không ghi cứng số phiên bản model (dùng tên dòng + models.mjs)', () => {
   assert.doesNotMatch(text, /gpt-\d|claude-(opus|sonnet|haiku)-\d|gemini-\d/i)
 })
+
+test('luật tư duy sản phẩm và tận dụng repo có sẵn còn đủ ở CLAUDE.md, review-brief.md và kit/evals/', () => {
+  for (const must of ['đảo góc nhìn', 'người nhận', 'phần chưa kiểm', 'Tận dụng trước khi tự viết', 'kho.mjs tim', 'chi-hoc']) {
+    assert.ok(text.includes(must), `CLAUDE.md thiếu "${must}"`)
+  }
+  const brief = fs.readFileSync(path.join(ROOT, 'workers', 'review-brief.md'), 'utf8')
+  assert.match(brief, /0\. Tư duy sản phẩm/)
+  assert.match(brief, /8\. Tận dụng/)
+  for (const file of ['product-thinking.json', 'prior-art-reuse.json']) {
+    const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'kit', 'evals', file), 'utf8'))
+    assert.ok(Array.isArray(data.cases) && data.cases.length >= 4, `${file} cần ≥ 4 tình huống`)
+    for (const c of data.cases) {
+      assert.ok(c.id && c.prompt && Array.isArray(c.must_do) && c.must_do.length > 0 && Array.isArray(c.must_not) && c.must_not.length > 0, `${file} thiếu trường ở ${c.id}`)
+    }
+  }
+  const pa = JSON.parse(fs.readFileSync(path.join(ROOT, 'kit', 'evals', 'prior-art-reuse.json'), 'utf8'))
+  assert.ok(pa.cases.some((c) => /50 dòng|gói rác/i.test(`${c.name} ${c.prompt}`)), 'prior-art-reuse.json phải có ca chiều ngược lại chống kéo gói rác')
+})

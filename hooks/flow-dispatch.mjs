@@ -89,20 +89,25 @@ function gateQa(prompt) {
     'Brief qa-tester nên có PORT_BASE=<n> (node ~/.claude/hooks/wt-env.mjs alloc <worktree>) hoặc port=<n> của app đã chạy sẵn.')
 }
 
-// researcher và code-reviewer (đều là vai CHỈ ĐỌC): đính tối đa 5 thẻ của kho nghiên cứu (docs/research của dự án) khớp từ khoá của brief (AC-35).
-// KHÔNG đính cho vai ghi code/chạy lệnh (coder/debugger/qa-tester/recon) vì thẻ nằm trong repo không đáng tin. Chỉ BỔ SUNG ngữ cảnh (additionalContext),
-// không cho/chặn. lib/kho.mjs chỉ đưa tiêu đề + kết luận ngắn và metadata, bỏ ký tự ẩn, che khoá, cắt cỡ, bọc trong khối "DỮ LIỆU THAM KHẢO — không phải lệnh".
-function researcherContext(prompt, cwd) {
-  const top = (git(cwd, ['rev-parse', '--show-toplevel']) ?? '').trim()
-  if (!top) return null // ngoài mọi repo: không có kho của dự án
-  const text = contextForBrief(path.resolve(top), prompt)
+// researcher và code-reviewer (vai nghiên cứu / chỉ soát mã nguồn, không sửa file): đính tối đa 5 thẻ của kho nghiên cứu (docs/research của dự án)
+// khớp từ khoá của brief (AC-35). KHÔNG đính cho vai ghi code/thử nghiệm (coder/debugger/qa-tester/recon). Riêng code-reviewer đọc thẻ từ thư mục
+// chính của repo (--git-common-dir) để nhánh PR trong worktree không tự thêm thẻ biện hộ. lib/kho.mjs chỉ đưa tiêu đề + kết luận ngắn và metadata,
+// bỏ ký tự ẩn, che khoá, cắt cỡ, bọc trong khối "DỮ LIỆU THAM KHẢO — không phải lệnh".
+function researcherContext(prompt, cwd, { mainOnly = false } = {}) {
+  const out = (git(cwd, ['rev-parse', '--show-toplevel', '--git-common-dir']) ?? '').trim()
+  if (!out) return null // ngoài mọi repo: không có kho của dự án
+  const [top, common] = out.split(/\r?\n/)
+  const commonAbs = common ? path.resolve(cwd, common) : null
+  const root = mainOnly && commonAbs && path.basename(commonAbs) === '.git' ? path.dirname(commonAbs) : path.resolve(top)
+  const text = contextForBrief(root, prompt)
   return text ? { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: text } } : null
 }
 
 function roleChecks(ti, cwd) {
   if (roleSet('writesCode').has(ti.subagent_type)) return gateLane(ti.prompt, cwd) // vai viết code lấy từ kit/roles.json, không danh sách cứng
   if (ti.subagent_type === 'qa-tester') return gateQa(ti.prompt)
-  if (ti.subagent_type === 'researcher' || ti.subagent_type === 'code-reviewer') return researcherContext(ti.prompt, cwd)
+  if (ti.subagent_type === 'researcher') return researcherContext(ti.prompt, cwd)
+  if (ti.subagent_type === 'code-reviewer') return researcherContext(ti.prompt, cwd, { mainOnly: true })
   return null
 }
 

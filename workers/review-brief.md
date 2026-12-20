@@ -29,8 +29,8 @@ Soát theo thứ tự ưu tiên:
 Bỏ qua: style, đặt tên, format — trừ khi gây bug. Không đề xuất tính năng mới. Bỏ qua thứ lint/typecheck/test/quét
 secret đã bắt (đã chạy xanh trước khi gọi bạn).
 
-Phạm vi đọc: CHỈ diff + hàm/chỗ gọi trực tiếp tới phần bị đổi (và hàm phần bị đổi gọi tới). Không khám phá phần
-khác của repo. Diff < 200 dòng ⇒ tối đa 5 finding.
+Phạm vi đọc: CHỈ diff + hàm/chỗ gọi trực tiếp tới phần bị đổi (và hàm phần bị đổi gọi tới) + thẻ `docs/research/` liên quan
+(hoặc `docs/research/INDEX.md` nếu có, để kiểm mục 8). Không khám phá phần khác của repo. Diff < 200 dòng ⇒ tối đa 5 finding.
 
 Đầu ra — TỐI ĐA 10 finding, xếp nặng → nhẹ, mỗi finding đúng khuôn:
 
