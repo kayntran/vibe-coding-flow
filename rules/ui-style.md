@@ -22,6 +22,9 @@ AI hay thêm chữ giải thích khắp nơi ⇒ app rối. Mặc định ngư�
 - **Ô chọn luôn theo giao diện app, không dùng ô mặc định của trình duyệt:** không `<select>` trần, không `NativeSelect`; tái dùng
   `Select` sẵn có của app hoặc shadcn `Select` (app không có sẵn thì dựng MỘT thành phần `Select` chung, đủ bàn phím) cho mọi chỗ.
   `<select>` ẩn của thư viện (`aria-hidden`, `sr-only`/1px) để đồng bộ form không bị cấm.
+- **Thứ mở ra từ nút thì tự đóng** (menu, danh sách thả xuống, khung nhỏ nổi trên trang): bấm ra ngoài, Esc, Tab ra ngoài, bấm lại nút,
+  chọn xong. Dùng thành phần của app hoặc shadcn; phải tự viết thì MỘT đoạn dùng chung cho cả app, không viết lẻ từng menu, không đóng
+  bằng `onBlur` hay `click` ở `document` (kẹt trên Safari, iPhone). Bảng chuẩn, mẫu code: `flow-ui-design/references/overlays.md`.
 - **Thanh tiêu đề và nút cửa sổ (app desktop/cửa sổ có design riêng):** đọc cấu hình cửa sổ và tái dùng `Titlebar` + bộ nút cửa sổ
   (thu nhỏ, phóng to/khôi phục, đóng) có sẵn của app; KHÔNG tự bật lại titlebar/frame mặc định (native) của hệ điều hành hay thay
   khung tự làm bằng native; KHÔNG gắn thêm `Titlebar` hoặc bộ nút cửa sổ thứ hai ở màn con gây trùng thanh tiêu đề. App web thường

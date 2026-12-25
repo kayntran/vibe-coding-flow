@@ -831,14 +831,15 @@ test('ui-token chạy THẬT bằng ast-grep: bắt màu/cỡ gõ cứng (Tailwi
 
 // Luật chung con trỏ bàn tay + ô chọn theo giao diện app: chạy chung lượt ui-token; cursor-default bắt CẢ components/ui (shadcn đặt ở đó),
 // native-select bỏ qua file gốc trong components/ui nhưng bắt chỗ app import NativeSelect.
-test('ui-native-select + ui-cursor-default chạy THẬT bằng ast-grep: fixture đỏ bị bắt đủ, xanh không; components/ui xử lý đúng', { skip: AST_GREP ? false : 'máy không có ast-grep/sg' }, () => {
+test('ui-native-select + ui-cursor-default + ui-menu-blur-close chạy THẬT bằng ast-grep: fixture đỏ bị bắt đủ, xanh không; components/ui xử lý đúng', { skip: AST_GREP ? false : 'máy không có ast-grep/sg' }, () => {
   const read = (id, f) => fs.readFileSync(path.join(RULES_DIR, 'ui', 'fixtures', id, f), 'utf8')
-  for (const id of ['ui-native-select', 'ui-cursor-default']) {
+  for (const id of ['ui-native-select', 'ui-cursor-default', 'ui-menu-blur-close']) {
     assert.deepEqual(fs.readdirSync(path.join(RULES_DIR, 'ui', 'fixtures', id)).sort(), ['bad.tsx', 'good.tsx'])
     assert.deepEqual(yamlLiteProblems(fs.readFileSync(path.join(RULES_DIR, 'ui', 'rules', `${id}.yml`), 'utf8')), [])
   }
   const work = project({
     'src/features/a/sel-bad.tsx': read('ui-native-select', 'bad.tsx'), 'src/features/a/sel-good.tsx': read('ui-native-select', 'good.tsx'),
+    'src/features/a/blur-bad.tsx': read('ui-menu-blur-close', 'bad.tsx'), 'src/features/a/blur-good.tsx': read('ui-menu-blur-close', 'good.tsx'),
     'src/features/a/cur-bad.tsx': read('ui-cursor-default', 'bad.tsx'), 'src/features/a/cur-good.tsx': read('ui-cursor-default', 'good.tsx'),
     'src/components/ui/native-select.tsx': 'export function NativeSelect() { return <select /> }\n',
     'src/components/ui/dropdown-menu.tsx': "export const cls = 'relative flex cursor-default select-none'\n",
@@ -852,6 +853,8 @@ test('ui-native-select + ui-cursor-default chạy THẬT bằng ast-grep: fixtur
   assert.equal(count('ui-native-select', 'sel-good.tsx'), 0)
   assert.equal(count('ui-cursor-default', 'cur-bad.tsx'), 2)
   assert.equal(count('ui-cursor-default', 'cur-good.tsx'), 0)
+  assert.equal(count('ui-menu-blur-close', 'blur-bad.tsx'), 3, 'đóng thẳng, qua setTimeout, đặt về null')
+  assert.equal(count('ui-menu-blur-close', 'blur-good.tsx'), 0, 'onBlur của ô nhập không phải đóng menu')
   assert.equal(count('ui-native-select', 'components/ui/native-select.tsx'), 0, 'file gốc shadcn không bị bắt')
   assert.equal(count('ui-cursor-default', 'components/ui/dropdown-menu.tsx'), 1, 'cursor-default của shadcn bị bắt')
 })

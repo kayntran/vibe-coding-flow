@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // ui-check.mjs — máy kiểm giao diện (AC-18). Mở app ĐANG CHẠY bằng Playwright của chính dự án, duyệt từng màn ở hai khổ (rộng 1280,
 // hẹp 390), chạy luật của lib/ui-rules.mjs (mỗi màn một nút chính · nút chỉ hình · nhãn mơ hồ · hộp thoại lúc mở · nút thiếu tên ·
-// chỗ bấm được thiếu con trỏ bàn tay · ô chọn mặc định của trình duyệt · trùng thanh tiêu đề tự làm · trùng bộ nút cửa sổ).
+// chỗ bấm được thiếu con trỏ bàn tay · ô chọn mặc định của trình duyệt · trùng thanh tiêu đề tự làm · trùng bộ nút cửa sổ), rồi BẤM THỬ
+// từng menu (lib/ui-menus.mjs): mở ra mà bấm ra ngoài / nhấn Esc không đóng là lỗi. Chỉ mở rồi đóng menu, không bấm mục nào bên trong.
 //
 //   node ui-check.mjs [--dir <dự án>] [--url <địa chỉ>] [--baseline] [--json]
 //
@@ -26,6 +27,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { probeMenus } from './lib/ui-menus.mjs'
 import { audit, collectScript, countKeys, keyOf, overBaseline } from './lib/ui-rules.mjs'
 
 export const CONFIG_FILE = '.claude/ui.json'
@@ -35,6 +37,7 @@ const START_TIMEOUT_MS = 60_000
 const POLL_MS = 300
 const NAV_TIMEOUT_MS = 30_000
 const IDLE_TIMEOUT_MS = 5_000
+const MENU_BUDGET_MS = 90_000 // trần cho phần bấm thử menu của CẢ lượt (flow-check dừng ui-check sau 300 s); hết giờ ⇒ ghi "Chưa kiểm"
 const TAIL_CHARS = 4000
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
 // Chờ hai khung hình để React vẽ xong sau lúc tải (không sleep cố định).
@@ -289,16 +292,22 @@ async function visit(page, url, target) {
   }
 }
 
-async function auditAll(browser, cfg) {
+async function auditAll(browser, cfg, menuBudgetMs) {
   const findings = []
+  const menus = { checked: 0, untested: [] }
+  let menuLeft = menuBudgetMs
   for (const vp of VIEWPORTS) {
     const context = await browser.newContext({ viewport: vp })
+    const seen = new Set() // menu ở khung chung (đầu trang, thanh bên) đã thử ở khổ này
     try {
       for (const t of cfg.targets) {
         const page = await context.newPage()
         try {
           const snap = await visit(page, `${cfg.url}${t.label}`, t)
-          for (const f of audit(snap, { route: t.label, viewport: vp.width, whitelistIcons: cfg.whitelistIcons })) findings.push({ ...f, route: t.label, viewport: vp.width, s: t.s })
+          const judge = (shot) => {
+            for (const f of audit(shot, { route: t.label, viewport: vp.width, whitelistIcons: cfg.whitelistIcons })) findings.push({ ...f, route: t.label, viewport: vp.width, s: t.s })
+          }
+          judge(snap)
           // Mã S trong ui.json mà trang không có phần tử data-s đó ⇒ đang kiểm nhầm trạng thái (hoặc app đã bỏ trạng thái đã duyệt).
           for (const code of t.codes) {
             if (await page.evaluate((s) => !!document.querySelector(`[data-s="${CSS.escape(s)}"]`), code)) continue
@@ -309,6 +318,24 @@ async function auditAll(browser, cfg) {
               route: t.label, viewport: vp.width, s: t.s,
             })
           }
+          // Bấm thử menu SAU CÙNG: bấm làm màn đổi, các phép đo ở trên phải xong trước.
+          const t0 = Date.now()
+          try {
+            const reset = async () => {
+              // Qua trang trắng: địa chỉ có "#…" mà goto lại chính nó thì trình duyệt không tải lại. Không chờ "mạng yên" như lần đầu:
+              // app có kết nối treo thì mỗi lần mở lại mất thêm 5 s.
+              await page.goto('about:blank')
+              await page.goto(`${cfg.url}${t.label}`, { waitUntil: 'load', timeout: NAV_TIMEOUT_MS })
+              await page.evaluate(SETTLE_SCRIPT)
+            }
+            const probe = await probeMenus(page, { reset, seen, deadline: t0 + menuLeft })
+            menus.checked += probe.menus.length
+            if (probe.untested.length) menus.untested.push(`Màn ${t.label}, ${vpText([vp.width])}: chưa bấm thử ${probe.untested.length} menu (${probe.untested.slice(0, 3).join(', ')}${probe.untested.length > 3 ? '…' : ''})`)
+            judge({ menus: probe.menus })
+          } catch (e) {
+            menus.untested.push(`Màn ${t.label}, ${vpText([vp.width])}: chưa bấm thử hết menu (${firstLine(e.message).slice(0, 120)})`)
+          }
+          menuLeft -= Date.now() - t0
         } finally {
           await page.close()
         }
@@ -317,7 +344,7 @@ async function auditAll(browser, cfg) {
       await context.close()
     }
   }
-  return findings
+  return { findings, menus }
 }
 
 // --- báo cáo ----------------------------------------------------------------------------------------------------------------------------------
@@ -332,7 +359,7 @@ const vpText = (widths) => {
 const plain = (f) => ({ rule: f.rule, key: f.key, route: f.route, viewport: f.viewport, s: f.s ?? null, severity: f.severity, msg: f.msg, fix: f.fix })
 
 // Nêu vị trí lỗi ("Nút nào:" cho nút/chỗ bấm; "Chỗ nào:" cho ô chọn/thanh tiêu đề/cụm nút cửa sổ) ngay sau lời báo để tìm ra trong code.
-const HINT_PREFIX = { 'duplicate-titlebar': 'Chỗ nào', 'duplicate-window-controls': 'Chỗ nào', 'native-select': 'Chỗ nào' }
+const HINT_PREFIX = { 'duplicate-titlebar': 'Chỗ nào', 'duplicate-window-controls': 'Chỗ nào', 'native-select': 'Chỗ nào', 'menu-stuck': 'Nút mở' }
 const hintText = (f) => {
   const list = f.hints?.length ? f.hints : f.hint ? [f.hint] : []
   return list.length ? ` ${HINT_PREFIX[f.rule] ?? 'Nút nào'}: ${list.join('; ')}.` : ''
@@ -351,13 +378,13 @@ function mergeViewports(list, extraOf = () => '') {
   return [...groups.values()].map((g) => ({ ...g, where: `Màn ${g.route}${g.s ? ` (${g.s})` : ''}, ${vpText([...new Set(g.widths)].sort((a, b) => b - a))}` }))
 }
 
-function report(cfg, findings, baselineCounts, json) {
+function report(cfg, findings, menus, baselineCounts, json) {
   const { blocking, inBaseline } = overBaseline(findings, baselineCounts)
   const warns = findings.filter((f) => f.severity === 'warn')
   const checked = `${cfg.targets.length} màn ở 2 khổ (${VIEWPORTS.map((v) => v.width).join(', ')})`
   const code = blocking.length ? 1 : 0
   if (json) {
-    const data = { ok: code === 0, code, checked: { screens: cfg.targets.map((t) => t.label), viewports: VIEWPORTS.map((v) => v.width) }, baseline: baselineCounts !== null, inBaseline, blocking: blocking.map((f) => ({ ...plain(f), count: f.count, allowed: f.allowed, extra: f.extra })), warnings: warns.map(plain) }
+    const data = { ok: code === 0, code, checked: { screens: cfg.targets.map((t) => t.label), viewports: VIEWPORTS.map((v) => v.width) }, menus, baseline: baselineCounts !== null, inBaseline, blocking: blocking.map((f) => ({ ...plain(f), count: f.count, allowed: f.allowed, extra: f.extra })), warnings: warns.map(plain) }
     return { lines: [JSON.stringify(data)], errLines: [], code }
   }
   const lines = []
@@ -378,6 +405,8 @@ function report(cfg, findings, baselineCounts, json) {
     for (const r of warnRows.slice(0, 10)) lines.push(`  - ${r.where}: ${r.text}`)
     if (warnRows.length > 10) lines.push(`  … và ${warnRows.length - 10} cảnh báo nữa`)
   }
+  if (menus.checked) lines.push(`Đã bấm thử ${menus.checked} lượt menu (mở, bấm ra ngoài, Esc).`)
+  lines.push(...menus.untested.map((u) => `Chưa kiểm: ${u} — mở app bấm tay.`))
   return { lines, errLines: [], code }
 }
 
@@ -405,7 +434,7 @@ export async function run(argv, io = {}) {
     }
 
     const reused = await ensureServer(cfg, dir, io, holder)
-    const findings = await auditAll(browser, cfg)
+    const { findings, menus } = await auditAll(browser, cfg, io.menuBudgetMs ?? MENU_BUDGET_MS)
     // App đang chạy sẵn có thể là bản cũ/của việc khác ⇒ nói rõ để kết quả không bị hiểu nhầm.
     const reuseNote = reused && !json ? [`Dùng app đang chạy sẵn ở ${cfg.url} (không tự bật).`] : []
 
@@ -418,7 +447,7 @@ export async function run(argv, io = {}) {
         : [`Đã chốt mốc giao diện: ${total} lỗi cũ → ${BASELINE_FILE}. Từ giờ chỉ lỗi MỚI (hoặc thêm lỗi cùng loại) mới chặn.`, ...reuseNote]
       return { lines, errLines: [], code: 0 }
     }
-    const r = report(cfg, findings, baselineCounts, json)
+    const r = report(cfg, findings, menus, baselineCounts, json)
     r.lines.push(...reuseNote)
     return r
   } catch (e) {

@@ -8,6 +8,7 @@
 //                                selects: [{ label, hint }],                   ô chọn mặc định của trình duyệt (<select>) người dùng nhìn thấy
 //                                titlebars: [{ hint }],                        thanh tiêu đề tự làm của app (không suy đoán chrome OS từ DOM)
 //                                windowControls: [{ hint }] }                  cụm nút điều khiển cửa sổ (thu nhỏ, phóng to, đóng)
+//                            menus: [{ label, hint, sure, outside, esc, unfocused }] do lib/ui-menus.mjs bấm thử rồi thêm vào (collectScript chỉ nhìn, không bấm),
 //                            text = chữ NGƯỜI DÙNG NHÌN THẤY (chữ sr-only 1px và chữ trong phần tử display:none không tính);
 //                            name = tên đọc được (aria-label > aria-labelledby > chữ > alt/<title> svg > title); primary = [data-primary]
 //                            hoặc class `bg-primary` không kèm data-variant khác "default" (mẫu shadcn); dialogButtons = số nút CÓ CHỮ
@@ -16,12 +17,12 @@
 //   keyOf / countKeys / overBaseline   khoá + đếm + so mốc (app cũ: chỉ đỏ khi số lỗi của MỘT khoá vượt số đã chốt)
 //
 // Luật (severity "error" chặn; "warn" chỉ nhắc): primary-many · icon-only · vague-label · dialog-on-load · no-name · cursor-pointer ·
-// native-select · duplicate-titlebar · duplicate-window-controls · long-label(warn).
+// native-select · menu-stuck (warn khi chưa chắc là menu) · duplicate-titlebar · duplicate-window-controls · long-label(warn).
 // Giới hạn: ui-check chỉ đọc DOM trình duyệt (không suy đoán khung OS từ DOM và không ép app không có custom titlebar phải dựng thanh riêng).
 
 export const RULES = [
   'primary-many', 'icon-only', 'vague-label', 'dialog-on-load', 'no-name',
-  'cursor-pointer', 'native-select', 'duplicate-titlebar', 'duplicate-window-controls', 'long-label',
+  'cursor-pointer', 'native-select', 'menu-stuck', 'duplicate-titlebar', 'duplicate-window-controls', 'long-label',
 ]
 
 // Tên (đã bỏ dấu, chữ thường) được phép đứng một mình không kèm chữ: nhà · in · tìm kiếm (research-journey §7) · đóng (X) (sổ chốt [2e0j]). Mở rộng: ui.json whitelistIcons.
@@ -403,6 +404,21 @@ export function audit(snapshot, opts = {}) {
     add('native-select', label, `Ô chọn${label ? ` ${q(label)}` : ''} đang dùng kiểu mặc định của trình duyệt — mỗi máy một kiểu, lệch hẳn với giao diện app.`,
       'Đọc chuẩn giao diện của app và tái dùng thành phần Select chung sẵn có (hoặc shadcn Select); không dùng <select> trần hay NativeSelect.',
       'error', label ? '' : clean(sel?.hint).slice(0, 160))
+  }
+  // Menu mở ra rồi kẹt: chỉ tính cách đóng đã thử và KHÔNG đóng (false); null = không thử được thì không kết luận.
+  // Chỉ có aria-expanded, phần mở ra không phải menu/danh sách ⇒ có thể là khung cố ý giữ mở (chat, ghi chú): nhắc, không chặn.
+  for (const m of Array.isArray(snapshot?.menus) ? snapshot.menus : []) {
+    const stuck = [
+      m?.outside === false && 'bấm ra ngoài',
+      m?.esc === false && 'nhấn Esc',
+      m?.unfocused === false && 'bấm ra ngoài trên Safari (Mac, iPhone)',
+    ].filter(Boolean)
+    if (!stuck.length) continue
+    const label = clean(m.label)
+    const sure = m.sure !== false
+    add('menu-stuck', label, `${sure ? 'Menu' : 'Khung mở từ nút'}${label ? ` ${q(label)}` : ''} mở ra rồi mà ${stuck.join(' và ')} thì không đóng — nó nằm che nội dung cho tới khi bấm lại đúng cái nút.`,
+      'Dùng menu / ô chọn chung của app (shadcn, hoặc `popover` của trình duyệt); phải tự viết thì gắn MỘT đoạn đóng dùng chung cho cả app, không đóng bằng onBlur (mẫu và lý do: skills/flow-ui-design/references/overlays.md của kit). Khung cố ý giữ mở (chat trợ giúp, ghi chú) thì KHÔNG sửa cách đóng, khai data-keep-open trên khung đó.',
+      sure ? 'error' : 'warn', clean(m.hint).slice(0, 160))
   }
   const titlebars = Array.isArray(snapshot?.titlebars) ? snapshot.titlebars : []
   if (titlebars.length >= 2) {

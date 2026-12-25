@@ -71,4 +71,5 @@ Mỗi dòng: `màn, cỡ, trạng thái | thấy gì | ảnh | hướng sửa`. 
 
 - `references/tokens.md` — khi dựng hoặc thêm token (chế độ Làm, bước 0 và 2), hoặc soát màn dùng sai tầng token
 - `references/defaults.md` — khi sổ chốt, token trong code và lời user đều không nói về màu, chữ, khoảng cách…
+- `references/overlays.md` — khi thêm/sửa menu, danh sách thả xuống, khung nhỏ, hộp thoại (đóng khi nào, mẫu dùng chung, bẫy Safari)
 - `references/checklist.md` — khi soát (chế độ Soát, bước 2)

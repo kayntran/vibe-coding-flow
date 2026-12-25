@@ -1,0 +1,34 @@
+id: ui-menu-blur-close
+language: Tsx
+severity: error
+message: "Menu tự viết đóng bằng onBlur của nút: trên Safari và app Mac sẽ kẹt mở"
+note: |
+  Luật chung: thứ mở ra từ nút thì bấm ra ngoài phải đóng. Safari trên Mac và app Mac (Tauri, Wails) không đưa focus vào nút khi bấm
+  chuột nên nút không bao giờ "blur": menu mở ra rồi kẹt, trong khi Windows vẫn chạy đúng.
+  Sửa: dùng DropdownMenu / Select / Popover của shadcn; phải tự viết thì gọi đoạn đóng dùng chung của app (nghe pointerdown ở document).
+  Mẫu: skills/flow-ui-design/references/overlays.md của kit. Ô nhập có nhận focus trên Safari nên luật không bắt onBlur của ô nhập.
+rule:
+  kind: jsx_attribute
+  all:
+    - regex: '^onBlur\s*='
+    - has:
+        kind: call_expression
+        stopBy: end
+        regex: '^set(?:\w*(?:Open|Menu|Dropdown|Popover|Expanded|Popup)\w*)\(\s*(?:false|null)\s*\)$'
+    - inside:
+        any:
+          - kind: jsx_opening_element
+          - kind: jsx_self_closing_element
+        has:
+          field: name
+          regex: '^(?:button|summary|\w*Button|\w*Trigger)$'
+ignores:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - '**/build/**'
+  - '**/.next/**'
+  - '**/out/**'
+  - '**/kit/rules/**/fixtures/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/*.stories.*'

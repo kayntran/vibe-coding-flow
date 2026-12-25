@@ -41,7 +41,7 @@ const pathOf = (url) => new URL(url).pathname + new URL(url).search
 
 // snap(url, width) → mảng nút của trang đó. Ghi lại mọi lần mở trang để test kiểm "mở đủ route × khổ".
 // present(url, s) → trang có phần tử data-s="s" không (mặc định có).
-function fakePw({ snap = () => [], fullSnap = null, status = 200, gotoError = null, launchError = null, onGoto = null, readError = null, present = () => true } = {}) {
+function fakePw({ snap = () => [], fullSnap = null, status = 200, gotoError = null, launchError = null, onGoto = null, readError = null, present = () => true, menu = null } = {}) {
   const log = { launches: 0, contexts: [], visits: [], browserClosed: 0 }
   const makePage = (width) => ({
     async goto(url) {
@@ -53,12 +53,16 @@ function fakePw({ snap = () => [], fullSnap = null, status = 200, gotoError = nu
     async waitForLoadState() {},
     async evaluate(script, arg) {
       if (typeof script === 'function') return present(log.visits.at(-1).url, arg) // kiểm có data-s không
-      if (script !== collectScript) return undefined // đoạn chờ khung hình
+      if (menu && script.startsWith('window.__uiMenus.')) return menu(script.slice('window.__uiMenus.'.length), log)
+      if (script !== collectScript) return undefined // đoạn chờ khung hình, đoạn cài máy bấm thử menu
       if (readError) throw new Error(readError)
       const url = log.visits.at(-1).url
       if (fullSnap) return fullSnap(url, width)
       return { route: pathOf(url), viewport: width, dialogsOnLoad: 0, buttons: snap(url, width) }
     },
+    url: () => 'http://localhost/',
+    mouse: { async move() {}, async click(x, y) { log.press = y } },
+    keyboard: { async press(key) { log.press = key } },
     async close() {},
   })
   const browser = {
@@ -403,6 +407,41 @@ describe('duyệt và kiểm', () => {
   test('app đang chạy sẵn ⇒ nói rõ là dùng app có sẵn', async () => {
     const r = await run(['--dir', project(CFG)], answering(fakePw()))
     assert.match(out(r), /Dùng app đang chạy sẵn ở http:\/\/localhost:5173/)
+  })
+})
+
+describe('bấm thử menu (luật menu-stuck)', () => {
+  // Một menu "EN": mở bằng nút, `closes` nói cách nào đóng được
+  const menuEN = (closes) => (call, log) => {
+    if (call === 'list()') return [{ label: 'EN', hint: '<summary.lang>', sure: true, shell: '' }]
+    if (call === 'aim(0)') { log.press = null; return { x: 5, y: 1 } }
+    if (call === 'poke(0)') { log.press = 1; return undefined }
+    if (call === 'settle(0)') return { sure: true }
+    if (call === 'outside(0)') return { x: 5, y: 99 }
+    if (call !== 'isOpen(0)') return undefined
+    return log.press === 1 || (log.press !== null && !closes.includes(log.press))
+  }
+  const one = { url: 'http://localhost:5173', routes: ['/'] }
+
+  test('mở ra bấm ngoài không đóng ⇒ exit 1, một dòng cho cả hai khổ, chỉ ra nút và tài liệu sửa', async () => {
+    const r = await run(['--dir', project(one)], answering(fakePw({ menu: menuEN(['Escape']) })))
+    assert.equal(r.code, 1)
+    assert.match(out(r), /1 lỗi chặn/)
+    assert.match(out(r), /khổ rộng và hẹp \(1280, 390\): Menu "EN" mở ra rồi mà bấm ra ngoài thì không đóng.*Nút mở: <summary\.lang>/)
+    assert.match(out(r), /overlays\.md/)
+  })
+  test('đóng đủ cách ⇒ đạt và nói đã bấm thử bao nhiêu; --json có mục menus', async () => {
+    const dir = project(one)
+    const io = () => answering(fakePw({ menu: menuEN(['Escape', 99]) }))
+    const r = await run(['--dir', dir], io())
+    assert.equal(r.code, 0)
+    assert.match(out(r), /Đã bấm thử 2 lượt menu/)
+    assert.deepEqual(JSON.parse(out(await run(['--dir', dir, '--json'], io()))).menus, { checked: 2, untested: [] })
+  })
+  test('bấm thử giữa chừng hỏng (trang tự chuyển) ⇒ không làm hỏng cả lượt, nhưng nói rõ phần chưa kiểm', async () => {
+    const r = await run(['--dir', project(one)], answering(fakePw({ menu: () => { throw new Error('Execution context was destroyed') } })))
+    assert.equal(r.code, 0)
+    assert.match(out(r), /Chưa kiểm: Màn \/, khổ rộng 1280: chưa bấm thử hết menu/)
   })
 })
 
