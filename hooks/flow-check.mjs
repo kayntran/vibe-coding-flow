@@ -368,12 +368,24 @@ function remoteCodeProblems(root, { maxFiles = 3000, maxBytes = 2 * 1024 * 1024 
 
 const ESLINT_CONFIG = /^(?:eslint\.config\.(?:js|mjs|cjs|ts|mts|cts)|\.eslintrc(?:\..+)?)$/
 
+// Kết luận khi máy quét khoá có phát hiện (bản build, log bài thử). Chỉ có chỗ chưa quét được (quá lớn, không đọc được) ⇒ vẫn KHÔNG ĐẠT nhưng nói đúng chuyện, kèm
+// unscanned: true cho cổng phát hành: chưa thấy khoá nào thì đừng bảo đi đổi khoá.
+function secretVerdict(found, { where, hint, unscannedFix, prefix = '', notes = [] }) {
+  const missed = found.filter((f) => f.unscanned)
+  const real = found.filter((f) => !f.unscanned)
+  // Khoá thật xếp trước; bảng chỉ in DETAIL_LINES dòng nên cắt sẵn, chừa chỗ cho ghi chú.
+  const shown = [...real, ...missed].slice(0, DETAIL_LINES - notes.length)
+  const detail = [...shown.map((f) => `${prefix}${f.file}${f.line ? `:${f.line}` : ''} ${f.name}${f.value ? ` (${f.value})` : ''}`), ...notes]
+  if (real.length) return { status: 'fail', message: `${found.length} chỗ nghi lộ khoá hoặc không quét được trong ${where}`, detail, fix: hint }
+  return { status: 'fail', unscanned: true, message: `chưa thấy khoá nào nhưng còn ${missed.length} chỗ chưa quét được trong ${where}`, detail, fix: `Không cần đổi khoá. ${unscannedFix}` }
+}
+
 export const INTERNALS = {
   // Bản build (dist/ build/ .next/ out/ .output/) không được lộ khoá bí mật. Chưa build ⇒ chưa kiểm được ⇒ 'missing', không phải đạt.
   // Extension (WXT, Plasmo, tự dựng): bản build ở dist/, build/ hoặc .output/<trình duyệt>/ — có thể có vài nơi cùng lúc (bản cũ còn sót) ⇒ quét bản MỚI nhất, nói rõ bản cũ nào bị bỏ qua.
   // Extension thuần chưa có bước build: chính thư mục chứa manifest.json là thứ đem đóng gói ⇒ quét thư mục đó. Chưa có gì để quét ⇒ rơi xuống nhánh chung bên dưới (THIẾU + dặn build).
   'secret-scan-build': async ({ dir, checker, ctx }) => {
-    const lines = (found, prefix = '') => found.slice(0, 20).map((f) => `${prefix}${f.file}${f.line ? `:${f.line}` : ''} ${f.name}${f.value ? ` (${f.value})` : ''}`)
+    const verdict = (found, where, more) => secretVerdict(found, { where, hint: checker.hint, unscannedFix: 'File quá lớn: chia nhỏ hoặc bỏ khỏi bản build; không đọc được: sửa quyền đọc. Rồi kiểm lại.', ...more })
     if (ctx?.stacks?.includes('extension')) {
       const builds = extensionBuilds(dir)
       const shipDir = builds.length ? null : findManifest(dir)?.dir
@@ -383,31 +395,21 @@ export const INTERNALS = {
         const found = scanDir(builds.length ? path.join(dir, ...rel.split('/')) : shipDir)
         const notes = builds.length > 1 ? [`bỏ qua bản build cũ hơn (không quét): ${builds.slice(1).map((b) => b.rel).join(', ')}`] : []
         if (!found.length) return { status: 'pass', message: `${where} không lộ khoá bí mật`, detail: notes }
-        return { status: 'fail', message: `${found.length} chỗ nghi lộ khoá hoặc không quét được trong ${where}`, detail: [...lines(found, rel === '.' ? '' : `${rel}/`), ...notes], fix: checker.hint }
+        return verdict(found, where, { prefix: rel === '.' ? '' : `${rel}/`, notes })
       }
     }
     if (!hasBuildDir(dir)) return { status: 'missing', message: 'Chưa có thư mục build (dist/, build/, .next/, out/, .output/) để quét khoá', fix: 'Chạy lệnh build của dự án (vd npm run build) rồi chạy lại.' }
     const found = scanDir(dir, { build: true })
     if (!found.length) return { status: 'pass', message: 'bản build không lộ khoá bí mật' }
-    return {
-      status: 'fail',
-      message: `${found.length} chỗ nghi lộ khoá hoặc không quét được trong bản build`,
-      detail: lines(found),
-      fix: checker.hint,
-    }
+    return verdict(found, 'bản build')
   },
 
   // AC-30: log bài thử (test-results/, playwright-report/, *.log — lib/log-scan.mjs) không được chứa thứ giống bí mật. Không có log nào ⇒ không áp dụng (quiet), không phải "đạt giả".
   'log-scan': async ({ dir, checker }) => {
     const r = scanLogs(dir)
-    if (!r.files) return { status: 'skip', quiet: true, message: 'chưa có log bài thử (test-results/, playwright-report/, *.log) để quét' }
+    if (!r.files && !r.findings.length) return { status: 'skip', quiet: true, message: 'chưa có log bài thử (test-results/, playwright-report/, *.log) để quét' }
     if (!r.findings.length) return { status: 'pass', message: `${r.files} file log bài thử (${r.sources.join(', ')}) không lộ bí mật` }
-    return {
-      status: 'fail',
-      message: `${r.findings.length} chỗ log bài thử nghi lộ bí mật hoặc không quét được`,
-      detail: r.findings.slice(0, 20).map((f) => `${f.file}${f.line ? `:${f.line}` : ''} ${f.name}${f.value ? ` (${f.value})` : ''}`),
-      fix: checker.hint,
-    }
+    return secretVerdict(r.findings, { where: 'log bài thử', hint: checker.hint, unscannedFix: 'File log quá lớn hoặc quá nhiều: xoá log cũ, cho bài thử ghi ít lại; không đọc được: sửa quyền đọc. Rồi chạy lại.' })
   },
 
   // Thêm extensionPermProblems (lib/app-safety.mjs): host_permissions phủ mọi trang. Luôn kiểm cả wxt.config.* ở gốc dự án bên cạnh manifest (build cũ không che cấu hình mới); chưa có manifest.json mà wxt.config.* đã khai quyền rộng ⇒ báo luôn, không đợi build.

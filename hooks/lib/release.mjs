@@ -54,6 +54,7 @@ const SECRET_RES = [
   /\bsb_(?:secret|publishable)_[A-Za-z0-9_-]+/g,
   /\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi,
   /\b(?:sk|pk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{16,}/g,
+  /AKIA[0-9A-Z]{16}/g,
   /\b[A-Za-z0-9_-]{40,}\b/g,
   /\b[\w.+-]+@[\w-]+\.[\w.-]+\b/g,
 ]
@@ -370,6 +371,10 @@ function checkSecretBuild({ dir, run, hooksDir }, out) {
     if (x.status === 'skip') { out.notes.push('Bước quét khoá trong bản build không áp dụng cho dự án này.'); continue }
     if (x.status === 'missing') {
       out.blockers.push({ code: 'secret-build', text: 'Chưa build nên chưa kiểm được khoá bí mật trong bản build — build rồi kiểm lại.' })
+    } else if (x.unscanned || !x.detail?.length) {
+      // Chưa quét hết, hoặc máy kiểm hỏng giữa chừng (không chỉ ra chỗ nào): vẫn chặn, nhưng không được nói là lộ khoá (AI sẽ đi đổi khoá oan)
+      const what = (x.detail?.length ? x.detail.slice(0, 3) : [x.message ?? '']).map((t) => scrub(String(t))).join('; ')
+      out.blockers.push({ code: 'secret-build-unscanned', text: `Chưa quét hết bản build để tìm khoá bí mật${what ? ` (${what})` : ''} — chưa thấy khoá nào, không cần đổi khoá; xử lý chỗ vừa nêu (file quá lớn thì chia nhỏ hoặc bỏ khỏi bản build) rồi chạy lại.` })
     } else {
       const files = [...new Set((x.detail ?? []).map((d) => String(d).split(/[\s:]/)[0]).filter(Boolean))].slice(0, 3)
       out.blockers.push({ code: 'secret-build', text: `Bản build đang chứa thứ giống khoá bí mật${files.length ? ` (${files.join(', ')})` : ''} — gỡ khoá khỏi code chạy ở trình duyệt, đổi khoá đã lộ, build lại.` })

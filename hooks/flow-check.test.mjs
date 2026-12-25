@@ -396,6 +396,25 @@ test('secret-scan-build: có khoá trong dist/ ⇒ fail, không in lại khoá; 
   assert.equal((await runChecks({ dir: nested, checkers: c })).results[0].status, 'fail', 'Wails: frontend/dist cũng được quét')
 })
 
+test('secret-scan-build: chỉ có file chưa quét được ⇒ vẫn fail nhưng nói "chưa thấy khoá", không dặn đổi khoá; lẫn khoá thật ⇒ báo khoá trước', async () => {
+  const c = [{ id: 'secret-build', stack: 'web', title: 'Quét bản build', internal: 'secret-scan-build', hint: 'Xoá khoá khỏi code client.', required: true }]
+  const dir = project({ 'package.json': '{}', 'dist/a-lon.json': 'a'.repeat(9000), 'dist/index.html': '<p>ok</p>' })
+  fs.truncateSync(path.join(dir, 'dist/a-lon.json'), 101 * 1024 * 1024) // file thưa: đầu là chữ, vượt trần 100 MB
+  const only = (await runChecks({ dir, checkers: c })).results[0]
+  assert.equal(only.status, 'fail', 'chưa quét được không bao giờ là đạt')
+  assert.equal(only.unscanned, true)
+  assert.match(only.message, /chưa thấy khoá nào.*1 chỗ chưa quét được/)
+  assert.deepEqual(only.detail, ['dist/a-lon.json quá lớn, chưa quét'])
+  assert.match(only.fix, /Không cần đổi khoá/)
+  assert.doesNotMatch(only.fix, /Xoá khoá/)
+  for (let i = 0; i < 12; i++) fs.writeFileSync(path.join(dir, `dist/z${i}.js`), `const k="${FAKE_SECRET}"`)
+  const mixed = (await runChecks({ dir, checkers: c })).results[0]
+  assert.equal(mixed.status, 'fail')
+  assert.equal(mixed.unscanned, undefined)
+  assert.equal(mixed.fix, 'Xoá khoá khỏi code client.')
+  assert.ok(mixed.detail.length > 1 && mixed.detail.every((l) => /^dist\/z\d+\.js:1 stripe/.test(l)), JSON.stringify(mixed.detail))
+})
+
 test('mv3Problems: manifest_version != 3, quyền quá rộng/nhạy cảm, unsafe-eval, mã từ xa trong CSP', () => {
   const good = { manifest_version: 3, name: 'x', permissions: ['storage', 'activeTab'], host_permissions: ['https://api.example.com/*'], content_security_policy: { extension_pages: "script-src 'self'; object-src 'self'" } }
   assert.deepEqual(mv3Problems(good), [])
@@ -2243,6 +2262,17 @@ test('log-secrets: không có log bài thử ⇒ KHÔNG hiện dòng nào và kh
   assert.ok(!JSON.stringify(bad).includes(FAKE_SECRET))
   assert.equal(exitCode(rep), 1)
   assert.match(bad.fix, /safeLog/)
+})
+
+test('log-secrets: chỉ có file log chưa quét được ⇒ vẫn KHÔNG ĐẠT nhưng nói "chưa thấy khoá", không dặn đổi khoá', async () => {
+  const dir = project({ 'package.json': '{}', 'e2e/server.log': 'GET / 200\n'.repeat(900), 'test-results/a.txt': 'ok' })
+  fs.truncateSync(path.join(dir, 'e2e/server.log'), 51 * 1024 * 1024) // file thưa: đầu là chữ, vượt trần 50 MB của log
+  const r = await first(dir, 'log-secrets')
+  assert.equal(r.status, 'fail', JSON.stringify(r))
+  assert.equal(r.unscanned, true)
+  assert.match(r.message, /chưa thấy khoá nào.*1 chỗ chưa quét được trong log bài thử/)
+  assert.deepEqual(r.detail, ['e2e/server.log quá lớn, chưa quét'])
+  assert.match(r.fix, /^Không cần đổi khoá/)
 })
 
 test('log-secrets: khoá công khai (JWT role anon) trong log không bị báo; node_modules và thư mục build không bị quét', async () => {

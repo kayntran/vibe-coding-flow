@@ -67,7 +67,7 @@ describe('findLogs', () => {
   })
 
   test('không có log nào ⇒ rỗng; vượt maxFiles ⇒ truncated (không im lặng cắt)', () => {
-    assert.deepEqual(findLogs(project({ 'src/a.ts': 'x' })), { files: [], sources: [], truncated: false })
+    assert.deepEqual(findLogs(project({ 'src/a.ts': 'x' })), { files: [], sources: [], truncated: false, unreadable: [] })
     const d = project({ 'test-results/1.txt': 'x', 'test-results/2.txt': 'x', 'test-results/3.txt': 'x' })
     const r = findLogs(d, { maxFiles: 2 })
     assert.equal(r.files.length, 2)
@@ -114,10 +114,23 @@ describe('scanLogs', () => {
   test('file log quá lớn / vượt maxFiles KHÔNG bị coi là sạch', () => {
     const d = project({ 'big.log': 'a'.repeat(5000), 'test-results/1.txt': 'x', 'test-results/2.txt': 'x' })
     const big = scanLogs(d, { maxFileBytes: 1000 })
-    assert.deepEqual(big.findings.map((f) => [f.file, f.line]), [['big.log', null]])
+    assert.deepEqual(big.findings.map((f) => [f.file, f.line, f.unscanned]), [['big.log', null, true]])
     assert.match(big.findings[0].name, /quá lớn/)
     const many = scanLogs(d, { maxFiles: 2 })
-    assert.ok(many.findings.some((f) => f.file === '.' && /quá 2 file log/.test(f.name)))
+    assert.ok(many.findings.some((f) => f.file === '.' && f.unscanned && /quá 2 file log/.test(f.name)))
+  })
+
+  test('thư mục kết quả bài thử không liệt kê được ⇒ báo chưa quét; thư mục khác của dự án không liệt kê được thì bỏ qua', (t) => {
+    const d = project({ 'test-results/a/1.txt': 'x', 'test-results/b.txt': 'x', 'pgdata/x.txt': 'x', 'run.log': 'x' })
+    const real = fs.readdirSync
+    let deny = [path.join(d, 'test-results', 'a'), path.join(d, 'pgdata')]
+    t.mock.method(fs, 'readdirSync', (p, ...o) => {
+      if (deny.includes(path.resolve(p))) throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
+      return real(p, ...o)
+    })
+    assert.deepEqual(scanLogs(d), { files: 2, sources: ['test-results/', '1 file *.log'], findings: [{ file: 'test-results/a', line: null, name: 'không đọc được (EACCES)', value: null, unscanned: true }] })
+    deny = [path.join(d, 'test-results')]
+    assert.deepEqual(scanLogs(d).findings.map((f) => [f.file, f.unscanned]), [['test-results', true]])
   })
 
   test('file nhị phân trong test-results (ảnh, zip trace) bỏ qua, không làm đỏ giả', () => {

@@ -10,7 +10,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   SECRET_PATTERNS, KNOWN_FALSE_POSITIVES, ALLOW_MARK,
-  BUILD_DIRS, isSensitiveFile, isPrivateData, scanLine, scanText, scanPatch, scanDiff, scanDir, scanFiles, extensionBuilds, scanHidden, scanHiddenPaths, unquoteGitPath,
+  BUILD_DIRS, SCAN_PIECE, isSensitiveFile, isPrivateData, scanLine, scanText, scanPatch, scanDiff, scanDir, scanFiles, extensionBuilds, scanHidden, scanHiddenPaths, unquoteGitPath,
 } from './secrets.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -241,6 +241,69 @@ describe('mẫu mới (AC-11)', () => {
     scanLine(blob)
     scanLine(`x="${JWT_SERVICE}";` + blob)
     assert.ok(Date.now() - t0 < 5000, `quét chậm: ${Date.now() - t0} ms`)
+  })
+})
+
+// Dòng dài: quét cả dòng một lần. Chuỗi liền quá dài làm V8 tràn ngăn xếp regex ⇒ riêng mẫu đó quét tiếp theo khúc SCAN_PIECE.
+describe('dòng rất dài (sitemap một dòng, bundle nén, dữ liệu nhúng)', () => {
+  const P = SCAN_PIECE
+  const LOCAL_DB = 'postgres://' + 'postgres:postgres@localhost:5432/app'
+  const REAL_DB = 'postgres://' + 'postgres:postgres@db.example.com:5432/app'
+  // Mỗi mồi là một chuỗi liền 9 khúc khiến đúng mẫu đó tràn ngăn xếp ngay từ đầu dòng; s đặt ở vị trí at (sau mồi).
+  const JWT_BAIT = 'eyJ' + 'a'.repeat(9 * P)
+  const URL_BAIT = 'http://' + 'u:' + 'a'.repeat(9 * P)
+  const after = (bait, at, s) => bait + ' '.repeat(at - bait.length) + s + ' '.repeat(3 * P)
+
+  test('mồi thật sự làm regex tràn ngăn xếp (không thì các bài dưới chẳng kiểm được gì)', () => {
+    const re = (name) => SECRET_PATTERNS.find(([n]) => n === name)[1]
+    assert.throws(() => re('jwt').exec(JWT_BAIT), RangeError)
+    assert.throws(() => re('url-credential').exec(URL_BAIT), RangeError)
+  })
+
+  test('khoá nằm trước, sau và vắt ngang ranh giới khúc đều thấy đúng một lần, đúng vị trí', () => {
+    for (const at of [10 * P - 200, 10 * P - 20, 10 * P - 1, 10 * P, 10 * P + 1, 11 * P - 5]) {
+      const len = JWT_SERVICE.length
+      assert.deepEqual(scanLine(after(JWT_BAIT, at, JWT_SERVICE)), [{ name: 'jwt-service-role', index: at, end: at + len, value: 'eyJh…' }], `khoá quản trị tại ${at}`)
+      assert.deepEqual(scanLine(after(JWT_BAIT, at, JWT_ANON)), [], `khoá anon tại ${at}`)
+      assert.deepEqual(names(scanLine(after(URL_BAIT, at, REAL_DB))), ['url-credential'], `DB thật tại ${at}`)
+      assert.deepEqual(scanLine(after(URL_BAIT, at, LOCAL_DB)), [], `DB cục bộ tại ${at}`)
+    }
+  })
+
+  test('ký tự đứng ngay trước ranh giới khúc vẫn được xét (địa chỉ bắt đầu từ chữ đứng trước, không phải từ ranh giới)', () => {
+    const at = 10 * P
+    assert.deepEqual(scanLine(after(URL_BAIT, at - 1, '=' + REAL_DB)).map((h) => h.index), [at])
+    assert.deepEqual(scanLine(after(URL_BAIT, at - 1, 'x' + REAL_DB)).map((h) => h.index), [at - 1])
+  })
+
+  test('chuỗi được miễn đứng trước không che khoá thật đứng sau; mỗi mẫu vẫn báo một lần', () => {
+    const tail = ` "${JWT_ANON}"` + '.'.repeat(2 * P) + `"${JWT_SERVICE}"` + '.'.repeat(P) + `"${JWT_USER}"`
+    assert.deepEqual(names(scanLine(tail)), ['jwt-service-role'], 'quét một lần')
+    assert.deepEqual(names(scanLine(JWT_BAIT + tail)), ['jwt-service-role'], 'quét theo khúc')
+  })
+
+  test('phép gán bị đệm hàng trăm nghìn dấu cách vẫn thấy, dù nằm ở đâu trên dòng dài', () => {
+    const assign = 'twilio_auth_token' + ' '.repeat(300_000) + '= ' + 'a1'.repeat(16)
+    for (const at of [0, P - 100_000, 2 * P - 20]) assert.deepEqual(names(scanLine('.'.repeat(at) + assign + '.'.repeat(3 * P))), ['twilio'], `tại ${at}`)
+  })
+
+  test('URL mẫu cục bộ: xét đúng phần đuôi thật của dòng, dài mấy cũng được', () => {
+    assert.deepEqual(scanLine(LOCAL_DB + ' '.repeat(3 * P) + ';'), [], 'sau rất nhiều dấu cách là dấu chấm phẩy: vẫn là chuỗi mẫu')
+    assert.deepEqual(names(scanLine(LOCAL_DB + ' '.repeat(3 * P) + '@db.example.com/x')), ['url-credential'], 'sau dấu cách nối tiếp @host thật')
+    assert.deepEqual(names(scanLine(LOCAL_DB + 'a'.repeat(3 * P) + '@db.example.com/x')), ['url-credential'])
+    assert.deepEqual(scanLine(`"${LOCAL_DB}" ` + 'x'.repeat(12 * P)), [], 'bundle một dòng 12 MB phía sau không làm sập')
+    assert.deepEqual(names(scanLine(`"${LOCAL_DB}" ` + 'x'.repeat(12 * P) + ` "${GHP}"`)), ['github'])
+  })
+
+  test('chuỗi liền không ngắt dài 12 MB và URL mẫu dính hàng trăm nghìn dấu nháy quét xong nhanh', () => {
+    const t0 = Date.now()
+    assert.deepEqual(scanLine(LOCAL_DB + '`'.repeat(400_000)), []) // luật miễn trừ cũ thử lại từ từng dấu nháy: treo hàng phút
+    assert.deepEqual(names(scanLine(LOCAL_DB + '`'.repeat(400_000) + 'x')), ['url-credential'])
+    const run = 'a'.repeat(12 * P)
+    assert.deepEqual(names(scanLine('sk-' + run)), ['openai'])
+    assert.deepEqual(scanLine(run), [])
+    assert.deepEqual(names(scanLine('eyJ' + run + GHP)), ['github'])
+    assert.ok(Date.now() - t0 < 10_000, `mất ${Date.now() - t0} ms`)
   })
 })
 
@@ -476,7 +539,7 @@ describe('unquoteGitPath (đường dẫn C-quote của git)', () => {
 })
 
 describe('scanDir (bản build)', () => {
-  test('build:true chỉ quét dist/ build/ .next/ out/; mã nguồn không bị quét; node_modules, .git, .next/cache bỏ qua', () => {
+  test('build:true chỉ quét dist/ build/ .next/ out/; mã nguồn không bị quét; node_modules, .git, .next/cache, .next/dev/cache bỏ qua', () => {
     const r = tmp()
     put(r, 'dist/assets/app.js', `var s="${JWT_SERVICE}";\nvar a="${JWT_ANON}"\n`)
     put(r, 'build/static/main.js', `x="${STRIPE_LIVE}"`)
@@ -486,6 +549,8 @@ describe('scanDir (bản build)', () => {
     put(r, 'src/server.js', `k="${GHP}"`)
     put(r, 'node_modules/pkg/dist/i.js', `k="${GHP}"`)
     put(r, '.next/cache/webpack/x.js', `k="${GHP}"`)
+    put(r, '.next/dev/cache/turbopack/x.js', `k="${GHP}"`)
+    assert.deepEqual(scanDir(path.join(r, '.next'), { outbound: true }).filter((x) => x.file.includes('cache/')).map((x) => x.file).sort(), ['cache/webpack/x.js', 'dev/cache/turbopack/x.js'], 'gửi ra ngoài thì quét cả bộ nhớ đệm')
     put(r, '.git/dist/y.js', `k="${GHP}"`)
     const f = scanDir(r, { build: true })
     assert.deepEqual(f.map((x) => `${x.file}:${x.line}:${x.name}`).sort(), [
@@ -533,8 +598,72 @@ describe('scanDir (bản build)', () => {
     const r = tmp()
     put(r, 'dist/big.js', 'a'.repeat(5000))
     const f = scanDir(r, { build: true, maxFileBytes: 1000 })
-    assert.deepEqual(f.map((x) => [x.file, x.line]), [['dist/big.js', null]])
+    assert.deepEqual(f.map((x) => [x.file, x.line, x.unscanned]), [['dist/big.js', null, true]])
     assert.match(f[0].name, /quá lớn/)
+    fs.rmSync(r, { recursive: true, force: true })
+  })
+  test('bản build có file chữ hơn 10 MB (sitemap.xml) được quét tới byte cuối; gửi ra ngoài vẫn giữ trần 10 MB', () => {
+    const r = tmp()
+    const url = '<url><loc>https://example.com/sk/guide/</loc></url>\n'
+    const sitemap = url.repeat(Math.ceil((12 * 1024 * 1024) / url.length))
+    put(r, 'dist/sitemap.xml', sitemap)
+    assert.deepEqual(scanDir(r, { build: true }), [])
+    assert.deepEqual(scanDir(r), [], 'thư mục extension tự dựng cũng quét được')
+    const out = scanDir(r, { outbound: true })
+    assert.deepEqual(out.map((x) => [x.file, x.unscanned]), [['dist/sitemap.xml', true]])
+    put(r, 'dist/sitemap.xml', `${sitemap}k="${GHP}"`)
+    const f = scanDir(r, { build: true })
+    assert.deepEqual(f, [{ file: 'dist/sitemap.xml', line: sitemap.split('\n').length, name: 'github', value: 'ghp_…' }])
+    fs.rmSync(r, { recursive: true, force: true })
+  })
+  test('file lớn toàn dòng ngắn không ngốn bộ nhớ theo số dòng (heap 64 MB vẫn quét xong 20 triệu dòng)', () => {
+    const r = tmp()
+    put(r, 'dist/dong.txt', Buffer.concat([Buffer.alloc(20 * 1024 * 1024, 10), Buffer.from(`k="${GHP}"`)]))
+    const p = spawnSync(process.execPath, ['--max-old-space-size=64', CLI, '--build', '--json', r], { encoding: 'utf8', windowsHide: true })
+    assert.equal(p.status, 1, p.stderr)
+    assert.deepEqual(JSON.parse(p.stdout).findings, [{ file: 'dist/dong.txt', line: 20 * 1024 * 1024 + 1, name: 'github', value: 'ghp_…' }])
+    fs.rmSync(r, { recursive: true, force: true })
+  })
+  test('thư mục chỉ có tên na ná .next (dấu \\ là chữ thường trên macOS/Linux) không được miễn', { skip: process.platform === 'win32' }, () => {
+    const r = tmp()
+    fs.mkdirSync(`${r}/dist/x\\.next/cache`, { recursive: true })
+    fs.writeFileSync(`${r}/dist/x\\.next/cache/a.js`, `k="${GHP}"`)
+    assert.deepEqual(names(scanDir(r, { build: true })), ['github'])
+    fs.rmSync(r, { recursive: true, force: true })
+  })
+  test('nhị phân không quét được ruột: file nhỏ bỏ qua, quá 10 MB phải báo chưa quét (có thể là gói mã như app.asar)', () => {
+    const r = tmp()
+    const f = put(r, 'dist/app.asar', Buffer.from([4, 0, 0, 0, 7]))
+    fs.truncateSync(f, 10 * 1024 * 1024)
+    assert.deepEqual(scanDir(r, { build: true }), [])
+    fs.truncateSync(f, 10 * 1024 * 1024 + 1)
+    const big = [{ file: 'dist/app.asar', line: null, name: 'nhị phân quá lớn, chưa quét', value: null, unscanned: true }]
+    assert.deepEqual(scanDir(r, { build: true }), big)
+    assert.deepEqual(scanFiles(r, ['dist/app.asar']), big)
+    assert.deepEqual(scanFiles(r, ['dist/app.asar'], { maxFileBytes: 50 * 1024 * 1024 }), [], 'người gọi đặt trần thì theo đúng trần đó')
+    fs.rmSync(r, { recursive: true, force: true })
+  })
+  test('gói cài đặt (.dmg, .msi…) bỏ qua như .exe, .zip', () => {
+    const r = tmp()
+    for (const n of ['App.dmg', 'App.msi', 'App.AppImage']) fs.truncateSync(put(r, `dist/${n}`, 'x'), 101 * 1024 * 1024)
+    assert.deepEqual(scanDir(r, { build: true }), [])
+    fs.rmSync(r, { recursive: true, force: true })
+  })
+  test('thư mục con không liệt kê được ⇒ báo chưa quét rồi quét tiếp phần còn lại; thư mục gốc thì ném lỗi', (t) => {
+    const r = tmp()
+    put(r, 'dist/kin/a.js', 'x')
+    put(r, 'dist/z.js', `k="${GHP}"`)
+    const real = fs.readdirSync
+    let deny = path.join(r, 'dist', 'kin')
+    t.mock.method(fs, 'readdirSync', (p, ...o) => {
+      if (path.resolve(p) === deny) throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
+      return real(p, ...o)
+    })
+    assert.deepEqual(scanDir(r, { build: true }).map((x) => [x.file, x.name, x.unscanned]), [['dist/kin', 'không đọc được (EACCES)', true], ['dist/z.js', 'github', undefined]])
+    assert.deepEqual(scanHiddenPaths([r]).errors, [{ file: path.join(r, 'dist', 'kin'), error: 'không đọc được (EACCES)' }])
+    deny = path.resolve(r)
+    assert.throws(() => scanDir(r, { build: true }), /EACCES/)
+    t.mock.restoreAll()
     fs.rmSync(r, { recursive: true, force: true })
   })
   test('build:false quét cả cây (trừ node_modules/.git); outbound:true còn báo dữ liệu riêng + liên kết tượng trưng', (t) => {

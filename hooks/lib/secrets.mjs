@@ -7,15 +7,16 @@
 // isPrivateData / scanHidden + scanHiddenPaths (ký tự ẩn trong file luật).
 //
 // Quy ước đầu ra: finding.value luôn đã che (4 ký tự đầu + …), không bao giờ là giá trị đầy đủ. Finding không gắn với một dòng cụ thể
-// (file nhạy cảm, không quét được…) có line = null. "Không quét được" ⇒ báo, không bao giờ coi là sạch.
+// (file nhạy cảm, không quét được…) có line = null. "Không quét được" ⇒ báo, không bao giờ coi là sạch; finding đó có unscanned: true để người gọi nói đúng
+// chuyện (chưa kiểm được, KHÔNG phải thấy khoá ⇒ đừng bảo đi đổi khoá).
 //
 // Export:
 //   scanLine(text)                      → [{ name, index, end, value }]
 //   scanText(text, { allow })           → [{ line, name, index, end, value }]          (line từ 1; allow:true ⇒ bỏ dòng có ALLOW_MARK)
 //   scanPatch(patch)                    → { findings: [{ file, line, name, value }], allowed: Set<file> }   (git diff -U0 --no-prefix, chỉ dòng THÊM)
 //   scanDiff(diff, { projectCfg, allow })→ [{ file, line, name, value, removed }]       (diff bất kỳ; CẢ dòng xoá; kèm file nhạy cảm/dữ liệu riêng)
-//   scanDir(dir, { build, outbound, projectCfg, maxFileBytes, maxFiles }) → [{ file, line, name, value }]
-//   scanFiles(root, files, { maxFileBytes }) → [{ file, line, name, value }]     quét đúng danh sách file (đường dẫn tương đối, dấu /), cùng luật đọc với scanDir; dùng cho log bài thử (lib/log-scan.mjs)
+//   scanDir(dir, { build, outbound, projectCfg, maxFileBytes, maxFiles }) → [{ file, line, name, value[, unscanned: true] }]
+//   scanFiles(root, files, { maxFileBytes }) → [{ file, line, name, value[, unscanned: true] }]     quét đúng danh sách file (đường dẫn tương đối, dấu /), cùng luật đọc với scanDir; dùng cho log bài thử (lib/log-scan.mjs)
 //   extensionBuilds(dir)                → [{ rel, mtimeMs }]   bản build của extension (dist/, build/, .output/<trình duyệt>/), MỚI nhất trước
 //   unquoteGitPath(s)                   → đường dẫn git bọc nháy C-quote ("a\"b", \\, \t, \ooo bát phân UTF-8) giải ra tên thật
 //   diffSectionPaths(section)           → mọi đường dẫn (đã giải nháy) mà MỘT mục `diff --git` đụng tới (tiêu đề, ---/+++, rename|copy)
@@ -71,14 +72,20 @@ const LOCAL_AUTHORITY = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|::1)(?::\
 const SAMPLE_PASSWORDS = new Set(['postgres', 'password', 'pass', 'test', 'example', 'secret', 'changeme', 'root', 'admin', 'user', 'dev'])
 // URL chỉ được kết thúc ở dấu cách hoặc hết dòng: tab/CR/FF/VT bị WHATWG xoá rồi nối tiếp ⇒ không miễn; sau dấu cách mà phần kế bắt đầu như
 // đoạn nối host/query (. , & ? @ / : =) ⇒ không miễn; dấu phẩy/chấm phẩy đóng ở cuối chỉ được bỏ khi phía sau hết dòng (danh sách host).
+// Phần đuôi có thể dài hàng chục MB (bundle một dòng) ⇒ chỉ tìm từng ký tự, không để regex nuốt cả đuôi (tràn ngăn xếp).
 const safeUrlRest = (after) => {
-  const [, token, sep, next] = /^([^ \t\r\n\f\v]*)([ \t\r\n\f\v]?)(.*)$/s.exec(after)
-  if (sep && sep !== ' ') return null
-  if (/^ *[.,&?@/:=]/.test(next)) return null
-  const tail = /["'`)}>,;]*$/.exec(token)[0]
-  if (/[,;]/.test(tail) && next.trim()) return null
-  const rest = token.slice(0, token.length - tail.length)
-  if (!/^[A-Za-z0-9._~:/?&=[\]-]*$/.test(rest) || /[?&][^=&]*(?:host|user|pass|port|service)/i.test(rest)) return null
+  const stop = after.search(/[ \t\r\n\f\v]/)
+  if (stop >= 0 && after[stop] !== ' ') return null
+  const token = stop < 0 ? after : after.slice(0, stop)
+  const next = stop < 0 ? '' : after.slice(stop + 1)
+  const first = next.search(/[^ ]/)
+  if (first >= 0 && '.,&?@/:='.includes(next[first])) return null
+  let end = token.length
+  while (end > 0 && '"\'`)}>,;'.includes(token[end - 1])) end--
+  if (/[,;]/.test(token.slice(end)) && /\S/.test(next)) return null
+  const rest = token.slice(0, end)
+  if (/[^A-Za-z0-9._~:/?&=[\]-]/.test(rest)) return null
+  if (rest.split(/[?&]/).slice(1).some((q) => /host|user|pass|port|service/i.test(q.split('=', 1)[0]))) return null
   return rest
 }
 const isLocalSampleUrl = (m, rest) =>
@@ -175,13 +182,35 @@ export function isPrivateData(file, projectCfg) {
 // Bản có cờ g của từng mẫu: duyệt MỌI khớp trên dòng (khớp đầu là ví dụ/anon không được che khớp thật đứng sau, vd bundle có cả khoá anon lẫn service_role).
 const GLOBAL_PATTERNS = SECRET_PATTERNS.map(([name, re]) => [name, new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`)])
 
+// Khớp kế tiếp của một mẫu, tính từ vị trí at (null = hết). Chuỗi liền không ngắt từ khoảng 5 MB (hex/base64 nhúng, source map trong bundle) làm V8 tràn ngăn xếp
+// regex (RangeError) ⇒ mẫu đó quét tiếp theo khúc, mỗi khúc nhìn thêm một khúc phía sau: chỉ khớp dài hơn SCAN_PIECE mới có thể sót, không khoá nào dài vậy.
+export const SCAN_PIECE = 1024 * 1024
+function execFrom(re, text, at) {
+  re.lastIndex = at
+  try {
+    return re.exec(text)
+  } catch (e) {
+    if (!(e instanceof RangeError)) throw e
+  }
+  for (let from = at; from < text.length; from += SCAN_PIECE) {
+    const base = Math.max(0, from - 1) // các mẫu chỉ nhìn lại một ký tự đứng trước
+    re.lastIndex = from - base
+    const m = re.exec(text.slice(base, from + 2 * SCAN_PIECE))
+    if (m && base + m.index < from + SCAN_PIECE) { // khớp bắt đầu ở khúc sau thì để khúc sau xét, lúc đó thấy đủ đuôi
+      m.index += base
+      return m
+    }
+  }
+  return null
+}
+
 // Các khớp secret trong một dòng: [{ name, index, end, value }] với value đã che (4 ký tự đầu + …). Mỗi mẫu lấy khớp hợp lệ đầu tiên.
 export function scanLine(text) {
   const hits = []
   for (const [name, re] of GLOBAL_PATTERNS) {
-    re.lastIndex = 0
-    for (let m; (m = re.exec(text)); ) {
+    for (let m, at = 0; (m = execFrom(re, text, at)); ) {
       const end = m.index + m[0].length
+      at = end
       if (isKnownFalsePositive(name, m[0], text.slice(end))) continue
       if (hits.some((h) => m.index < h.end && h.index < end)) continue // cùng một token đã được mẫu khác báo (sk-ant-… vs openai)
       hits.push({ name: reportName(name, m[0]), index: m.index, end, value: `${m[0].slice(0, 4)}…` })
@@ -194,10 +223,14 @@ export function scanLine(text) {
 // Văn bản nhiều dòng. Mặc định KHÔNG tôn trọng ALLOW_MARK (dùng cho thứ sắp gửi ra ngoài); allow:true ⇒ bỏ dòng có dấu (như cổng commit).
 export function scanText(text, { allow = false } = {}) {
   const out = []
-  const lines = String(text).split(/\r?\n/)
-  for (let i = 0; i < lines.length; i++) {
-    if (allow && lines[i].includes(ALLOW_MARK)) continue
-    for (const h of scanLine(lines[i])) out.push({ line: i + 1, ...h })
+  const s = String(text)
+  // Cắt từng dòng một (cùng nghĩa với split(/\r?\n/)) để file lớn nhiều dòng ngắn không thành một mảng hàng chục triệu phần tử.
+  for (let from = 0, line = 1; from <= s.length; line++) {
+    const nl = s.indexOf('\n', from)
+    const l = nl < 0 ? s.slice(from) : s.slice(from, nl > from && s[nl - 1] === '\r' ? nl - 1 : nl)
+    from = nl < 0 ? s.length + 1 : nl + 1
+    if (!l || (allow && l.includes(ALLOW_MARK))) continue
+    for (const h of scanLine(l)) out.push({ line, ...h })
   }
   return out
 }
@@ -345,7 +378,7 @@ export function scanDiff(diff, { projectCfg, allow = false } = {}) {
 // .output = WXT (.output/chrome-mv3…) và Nuxt/Nitro; trước đây thiếu nên bản build của extension WXT lọt khỏi máy kiểm.
 export const BUILD_DIRS = ['dist', 'build', '.next', 'out', '.output']
 const SKIP_DIRS = new Set(['.git', 'node_modules'])
-const BINARY_EXT = /\.(?:png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|otf|eot|mp[34]|webm|mov|zip|gz|br|tgz|7z|wasm|pdf|exe|dll|so|dylib)$/i
+const BINARY_EXT = /\.(?:png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|otf|eot|mp[34]|webm|mov|zip|gz|br|tgz|7z|wasm|pdf|exe|dll|so|dylib|dmg|msi|deb|rpm|appimage)$/i
 const isBinary = (buf) => buf.subarray(0, 8000).includes(0)
 
 // File có byte NUL mà thật ra là văn bản UTF-16 (Windows/PowerShell hay ghi kiểu này) → chuỗi đã giải mã; không giống UTF-16 → null.
@@ -384,14 +417,24 @@ function textViews(buf) {
   return views
 }
 
-// Duyệt cây thư mục (không đi theo liên kết tượng trưng). visit(abs, rel, entryKind) với entryKind 'file' | 'symlink'. Trả false khi quá maxFiles.
+// Duyệt cây thư mục (không đi theo liên kết tượng trưng). visit(abs, rel, entryKind, lỗi) với entryKind 'file' | 'symlink' | 'unreadable' (thư mục con không liệt kê
+// được: báo rồi duyệt tiếp phần còn lại; thư mục gốc thì ném lỗi). Trả false khi quá maxFiles.
 function walk(root, { build, maxFiles }, visit) {
   let count = 0
   const rec = (abs, rel, inBuild) => {
-    for (const e of fs.readdirSync(abs, { withFileTypes: true })) {
+    let entries
+    try {
+      entries = fs.readdirSync(abs, { withFileTypes: true })
+    } catch (e) {
+      if (!rel) throw e
+      visit(abs, rel, 'unreadable', e)
+      return true
+    }
+    for (const e of entries) {
       if (e.isDirectory()) {
         if (SKIP_DIRS.has(e.name)) continue
-        if (e.name === 'cache' && path.basename(abs) === '.next') continue // bộ nhớ đệm webpack của Next, hàng trăm MB, không phải bản phát hành
+        // bộ nhớ đệm của Next (.next/cache, .next/dev/cache): hàng trăm MB, không phải bản phát hành. Chỉ bỏ khi quét bản build; thứ sắp gửi ra ngoài thì quét hết.
+        if (build && e.name === 'cache' && path.basename(path.basename(abs) === 'dev' ? path.dirname(abs) : abs) === '.next') continue
         if (!rec(path.join(abs, e.name), rel ? `${rel}/${e.name}` : e.name, inBuild || BUILD_DIRS.includes(e.name))) return false
       } else if (e.isFile() || e.isSymbolicLink()) {
         if (build && !inBuild) continue
@@ -404,21 +447,32 @@ function walk(root, { build, maxFiles }, visit) {
   return rec(root, '', BUILD_DIRS.includes(path.basename(path.resolve(root))))
 }
 
+// Trần cỡ file mặc định. Trên máy mình: file chữ 100 MB (sitemap.xml được phép tới 50 MB, dữ liệu JSON, source map, trang dựng sẵn của Next); nhị phân 10 MB vì không
+// quét được ruột, lớn hơn thì phải báo (có thể là gói mã như app.asar). Gửi ra ngoài: 10 MB, khớp MAX_FILE_BYTES của review-ext. Người gọi đưa maxFileBytes ⇒ dùng số đó.
+const TEXT_MAX_BYTES = 100 * 1024 * 1024
+const BASE_MAX_BYTES = 10 * 1024 * 1024
+const limits = (maxFileBytes, outbound) => ({ maxFileBytes: maxFileBytes ?? (outbound ? BASE_MAX_BYTES : TEXT_MAX_BYTES), maxBinaryBytes: maxFileBytes ?? BASE_MAX_BYTES })
+const UNSCANNED = { unscanned: true }
+
 // Quét MỘT file (đã chắc là file thường) rồi đẩy phát hiện vào findings. Dùng chung cho scanDir và scanFiles để hai đường đọc file y hệt nhau.
-function scanFileInto(findings, abs, rel, { outbound, projectCfg, maxFileBytes }) {
-  const note = (file, name) => findings.push({ file, line: null, name, value: null })
+function scanFileInto(findings, abs, rel, { outbound, projectCfg, maxFileBytes, maxBinaryBytes }) {
+  const note = (file, name, more) => findings.push({ file, line: null, name, value: null, ...more })
   if (isSensitiveFile(rel)) note(rel, 'file nhạy cảm')
   else if (outbound && isPrivateData(rel, projectCfg)) note(rel, 'dữ liệu riêng')
   if (BINARY_EXT.test(rel) && !outbound) return // outbound không tin đuôi file: tên .png mà ruột là chữ vẫn phải quét
   let buf
   try {
-    if (fs.statSync(abs).size > maxFileBytes) return note(rel, 'quá lớn, chưa quét')
+    if (fs.statSync(abs).size > maxFileBytes) return note(rel, 'quá lớn, chưa quét', UNSCANNED)
     buf = fs.readFileSync(abs)
   } catch (e) {
-    return note(rel, `không đọc được (${e.code ?? 'lỗi'})`)
+    return note(rel, `không đọc được (${e.code ?? 'lỗi'})`, UNSCANNED)
   }
   const views = textViews(buf)
-  if (views === null) { if (outbound) note(rel, 'binary'); return } // outbound: không quét được ⇒ báo để người gọi loại file khỏi thứ gửi đi
+  if (views === null) {
+    if (outbound) note(rel, 'binary') // không quét được ⇒ báo để người gọi loại file khỏi thứ gửi đi
+    else if (buf.length > maxBinaryBytes) note(rel, 'nhị phân quá lớn, chưa quét', UNSCANNED)
+    return
+  }
   const seen = new Set() // cùng một khoá thấy ở nhiều bản đọc ⇒ báo một lần
   for (const text of views) {
     for (const h of scanText(text)) {
@@ -434,24 +488,25 @@ function scanFileInto(findings, abs, rel, { outbound, projectCfg, maxFileBytes }
 // outbound:true ⇒ kiểm một thư mục sắp đưa cho bên ngoài: báo thêm file dữ liệu riêng (isPrivateData + projectCfg) và liên kết tượng trưng (có thể trỏ ra ngoài).
 // File nhạy cảm luôn được báo. File quá lớn / không đọc được ⇒ báo (line = null), không coi là sạch. Thư mục gốc không đọc được ⇒ ném lỗi.
 // File có byte NUL: quét CẢ bản giải UTF-16 (BOM hoặc NUL xen kẽ) LẪN bản thô (UTF-8 và bản bỏ NUL) rồi gộp phát hiện — file trộn mã hoá không
-// được lọt; không phải UTF-16 ⇒ outbound báo name 'binary' (line = null, review-ext loại file khỏi workspace), chế độ thường/build bỏ qua.
+// được lọt; không phải UTF-16 ⇒ outbound báo name 'binary' (line = null, review-ext loại file khỏi workspace), chế độ thường/build bỏ qua file nhỏ, file lớn báo chưa quét.
 // outbound cũng quét file đuôi ảnh/nén (BINARY_EXT) thay vì tin đuôi.
-export function scanDir(dir, { build = false, outbound = false, projectCfg, maxFileBytes = 10 * 1024 * 1024, maxFiles = 50000 } = {}) {
+export function scanDir(dir, { build = false, outbound = false, projectCfg, maxFileBytes, maxFiles = 50000 } = {}) {
   const findings = []
-  const note = (file, name) => findings.push({ file, line: null, name, value: null })
-  const complete = walk(dir, { build, maxFiles }, (abs, rel, kind) => {
+  const note = (file, name, more) => findings.push({ file, line: null, name, value: null, ...more })
+  const complete = walk(dir, { build, maxFiles }, (abs, rel, kind, err) => {
     if (kind === 'symlink') { if (outbound) note(rel, 'liên kết tượng trưng (không quét)'); return }
-    scanFileInto(findings, abs, rel, { outbound, projectCfg, maxFileBytes })
+    if (kind === 'unreadable') return note(rel, `không đọc được (${err.code ?? 'lỗi'})`, UNSCANNED)
+    scanFileInto(findings, abs, rel, { outbound, projectCfg, ...limits(maxFileBytes, outbound) })
   })
-  if (!complete) note('.', `quá ${maxFiles} file, chưa quét hết`)
+  if (!complete) note('.', `quá ${maxFiles} file, chưa quét hết`, UNSCANNED)
   return findings
 }
 
 // Quét đúng danh sách file `files` (đường dẫn tương đối tính từ root, dấu /) — file không tồn tại / không đọc được ⇒ báo (không coi là sạch). Không đi theo liên kết:
-// người gọi (log-scan) chỉ đưa file thường. Dùng chế độ thường của scanDir (ảnh/nén theo đuôi bỏ qua, nhị phân thật bỏ qua).
-export function scanFiles(root, files, { maxFileBytes = 10 * 1024 * 1024 } = {}) {
+// người gọi (log-scan) chỉ đưa file thường. Dùng chế độ thường của scanDir (ảnh/nén theo đuôi bỏ qua, nhị phân thật bỏ qua, quá lớn thì báo).
+export function scanFiles(root, files, { maxFileBytes } = {}) {
   const findings = []
-  for (const rel of files) scanFileInto(findings, path.join(root, ...rel.split('/')), rel, { outbound: false, maxFileBytes })
+  for (const rel of files) scanFileInto(findings, path.join(root, ...rel.split('/')), rel, { outbound: false, ...limits(maxFileBytes) })
   return findings
 }
 
@@ -556,7 +611,10 @@ export function scanHiddenPaths(paths, { maxFileBytes = 5 * 1024 * 1024, maxFile
     try { st = fs.statSync(p) } catch (e) { fail(p, e); continue }
     if (!st.isDirectory()) { one(p, p); continue }
     try {
-      const complete = walk(p, { build: false, maxFiles }, (abs, rel, kind) => { if (kind === 'file') one(abs, path.join(p, rel)) })
+      const complete = walk(p, { build: false, maxFiles }, (abs, rel, kind, err) => {
+        if (kind === 'file') one(abs, path.join(p, rel))
+        else if (kind === 'unreadable') fail(path.join(p, rel), err)
+      })
       if (!complete) errors.push({ file: p, error: `quá ${maxFiles} file, chưa quét hết` })
     } catch (e) {
       fail(p, e)
