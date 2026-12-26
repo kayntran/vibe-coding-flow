@@ -7,8 +7,8 @@ node ~/.claude/hooks/worker-run.mjs --vai planner --wt "<repo>" --brief "<brief-
 node ~/.claude/hooks/worker-run.mjs --vai plan-reviewer --wt "<repo>" --brief "<brief-soát>"
 ```
 
-- `planner`: Gemini 4 Neon → Opus 5.5 (người điều phối tự viết). Hết bậc ⇒ captain tự viết.
-- `plan-reviewer`: GPT-6.2 Astra → Gemini 4 Hydrogen → Opus 5.5.
+- `planner`: Gemini 4 Neon → Sonnet 5.6 (người điều phối tự viết). Hết bậc ⇒ captain tự viết.
+- `plan-reviewer`: GPT-6.2 Astra → Gemini 4 Hydrogen → Sonnet 5.6.
 - Xem bậc qua `node ~/.claude/hooks/models.mjs chain <vai>`; lỗi, hết lượt hoặc kết quả không đạt ⇒ sang bậc kế (`--bac n`).
   Exit 4 ⇒ gọi Agent Claude theo dòng in ra, ghi rõ model. Nếu hết bậc soát, captain tự đối chiếu và ghi phần chưa có soát độc lập.
 

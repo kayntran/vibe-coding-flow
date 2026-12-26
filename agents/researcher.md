@@ -1,6 +1,6 @@
 ---
 name: researcher
-description: Research prior art cho một ý tưởng/tính năng — repo GitHub có sẵn, thư viện, cách người khác giải bài tương tự, logic mới hiện đại hơn — để tái dùng/học thay vì viết mới. Tự tìm trên GitHub, gọi thêm Grok + agy (Opus mới nhất) làm góc nhìn phụ, rồi hợp nhất. Chỉ đọc mã nguồn dự án.
+description: Research prior art cho một ý tưởng/tính năng — repo GitHub có sẵn, thư viện, cách người khác giải bài tương tự, logic mới hiện đại hơn — để tái dùng/học thay vì viết mới. Tự tìm trên GitHub, gọi thêm Grok + agy (Gemini Neon) làm góc nhìn phụ, rồi hợp nhất. Chỉ đọc mã nguồn dự án.
 model: sonnet
 effort: medium
 tools: Read, Glob, Grep, Bash, WebFetch, WebSearch, Write

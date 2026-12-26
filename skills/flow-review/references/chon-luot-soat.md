@@ -18,6 +18,6 @@ quyền/tiền/migration theo file thật và đòi soát độc lập; xếp c�
 Ưu tiên khác họ model cho lượt bổ sung, tránh lặp lượt cùng vai và model đã chạy. Xem các bậc bằng `models.mjs chain <vai>`.
 Nhãn `--model` của wrapper chọn đường chạy, còn `--role` chọn vai. Xem cách gọi ở `goi-ai-ngoai.md`.
 
-**Không còn AI ngoài nào chạy được:** gọi Agent `code-reviewer` với `model: "opus"`, không đứng chờ có lượt. Báo user "Lần này
+**Không còn AI ngoài nào chạy được:** gọi Agent `code-reviewer` với `model: "sonnet"`, không đứng chờ có lượt. Báo user "Lần này
 chỉ có AI soát nội bộ." Nếu cùng họ model với AI viết code thì nói rõ. Ghi `"reviewers"` thật vào JSON cuối. Agent này
 trả về dạng chữ theo khuôn của `review-brief.md`; captain chép sang `findings` khi đóng dấu.

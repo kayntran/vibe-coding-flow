@@ -37,7 +37,7 @@ Captain quyết từ `git diff --stat main...HEAD` diff là thường hay **nh�
 `reviewer` qua `review-ext.mjs`: **Codex GPT-6.2 Sol → Gemini 4 Hydrogen → Grok 4.7 (Grok riêng)**. Lỗi, hết giờ, hết lượt
 hoặc không ra JSON ⇒ sang bậc kế chưa dùng. Wrapper chỉ có Grok qua Cursor ⇒ bỏ bậc Grok theo bảng đã chốt.
 
-Hết bậc ngoài ⇒ Agent `code-reviewer` với `model: "opus"`. Báo user là chỉ có AI soát nội bộ. Nhánh nhạy cảm vẫn có lượt bảo mật
+Hết bậc ngoài ⇒ Agent `code-reviewer` với `model: "sonnet"`. Báo user là chỉ có AI soát nội bộ. Nhánh nhạy cảm vẫn có lượt bảo mật
 và lượt bổ sung theo rủi ro. Định nghĩa, bảng lượt và câu báo: `references/chon-luot-soat.md`.
 
 ## 3. Gọi model: gửi sạch và hỏi trung lập

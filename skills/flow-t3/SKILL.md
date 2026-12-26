@@ -15,12 +15,11 @@ User hay ra lệnh từ điện thoại ⇒ báo cáo, câu hỏi ngắn, đọc
 
 1. Vai theo `flow-team`. Vai giao AI ngoài (`coder*`, `reviewer`, `security-reviewer`, `researcher`, `recon`, `test-runner`, `debugger`)
    BẮT BUỘC lấy bước bằng `node ~/.claude/hooks/t3.mjs giao <vai> --lan <n>` (làn 1, 2, 3…) rồi `delegate_task`: làn lẻ bên chính, làn chẵn
-   bên còn lại (Codex ⇄ Gemini); tài khoản tự xoay theo làn, bỏ tài khoản đang hết lượt. Không tự mở Agent Claude thay, trừ khi user
+   nhà khác theo bảng vai (kể cả Factory cho việc nhỏ và test); tài khoản tự xoay theo làn, bỏ tài khoản đang hết lượt. Không tự mở Agent Claude thay, trừ khi user
    chỉ định Claude hoặc đã hết sạch bước ngoài.
 2. `delegate_task` với `target` = `buoc[0].target`; `isolation: "shared"` cho vai chỉ đọc và làn viết có `scope=` không giao nhau (người
    điều phối kiểm và commit chung); `"worktree"` chỉ khi sửa chồng file, đụng build/dev-server/DB/cài gói hoặc user đòi nhánh/PR riêng —
-   xong dọn ngay. `role` hợp việc (implementation, review, research, test), `title` ≤ 6 chữ. Bước Claude có `note` ⇒ thay `model` bằng id
-   mới nhất của dòng đó trong `orchestrator_capabilities`. Không đặt `runtimeMode` (user chọn cho AI phụ chạy toàn quyền).
+   xong dọn ngay. `role` hợp việc (implementation, review, research, test), `title` ≤ 6 chữ. Worker Claude dùng `claude-sonnet-5-6`, kể cả UI và luồng con. Đối chiếu đúng model với `orchestrator_capabilities` trước khi giao. Không đặt `runtimeMode` (user chọn cho AI phụ chạy toàn quyền).
 3. Trước khi giao chủ đề/file X ⇒ tra sổ chốt (`mcp__so-chot__tim_chot` hoặc `node ~/.claude/hooks/lib/so-chot.mjs goi-y <repo> "<X>"`),
    dán mã `[mã4]` vào brief. `task` = brief theo `flow-team` (`assets/brief-receipt.md`), mở đầu: "Việc người điều phối giao cho bạn (luồng
    con). Không gộp, không push, không xoá nhánh, không phát hành." Làn worktree thêm: "Xong thì commit trên nhánh của bạn; biên nhận ghi

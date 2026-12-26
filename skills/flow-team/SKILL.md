@@ -21,7 +21,7 @@ Vai nào, giao khi nào, không giao gì, model nào ⇒ `references/chon-worker
 - Chọn model theo bảng chia việc và model user chỉ định. Có lịch sử ⇒ xem thêm `node ~/.claude/hooks/chi-phi.mjs goi-y <vai>` (đạt đã đánh dấu,
   token, thời gian; thiếu dữ liệu thì nó nói thiếu): chỉ là gợi ý, không đổi cấu hình, không ép đổi model đã chỉ định.
   Xong lượt ⇒ `chi-phi.mjs dat <id> co|khong` để lần sau so được.
-- Gọi Agent luôn ghi `model` theo vai và bậc. Với `Explore`, `Plan`, `general-purpose` ghi `model: "haiku"`; cần dự phòng ⇒
+- Gọi Agent luôn ghi `model` theo vai và bậc. Với `Explore`, `Plan`, `general-purpose` ghi `model: "sonnet"`; cần dự phòng ⇒
   Hydrogen qua `worker-run.mjs --vai explore` (`--bac 2`, xem lệnh đầy đủ ở bảng vai).
 
 Captain tự làm: tìm kiếm "X ở đâu" bằng MỘT lệnh `rg` nhiều path + nhiều `-e` (worker tìm kiếm tốn 30–45K token và

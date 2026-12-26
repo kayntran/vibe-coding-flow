@@ -1,7 +1,7 @@
 ---
 name: coder-mini
 description: Việc nhỏ đội chính không cần phụ trách — mini project độc lập (script, trang tĩnh, công cụ nhỏ), tính năng cỡ S 1–2 file có mẫu sẵn, sửa nhanh có test tái hiện, chạy lệnh theo brief rõ. KHÔNG làm logic mới phức tạp, schema, đồng thời, bảo mật, UI có thiết kế.
-model: haiku
+model: sonnet
 effort: high
 tools: Read, Glob, Grep, Edit, Write, Bash
 color: gray

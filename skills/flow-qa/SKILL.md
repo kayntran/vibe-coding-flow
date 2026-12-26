@@ -76,6 +76,7 @@ chỉ thay bằng `User duyệt giao diện: có (<ngày>, <xem gì>)` sau khi d
 ## 4. Báo cáo và đóng dấu
 
 Báo cáo ghi: commit đã kiểm · mã AC từng mục · `Nơi chạy:` (máy ảo Devin <os> (<id>) / máy user — lý do) · **phần chưa kiểm và vì sao**. Không có mục nào chưa kiểm thì ghi rõ.
+Lệnh thử riêng dùng `node ~/.claude/hooks/don.mjs --chay "lệnh"`, tự dọn dữ liệu trong `FLOW_TMP` khi thoát. Lưu bằng chứng ngoài thư mục đó.
 Có hồ sơ tính năng thì lưu ở `docs/specs/<tính năng>/notes/qa-report.md`, còn lại dùng thư mục tạm.
 
 Hết bug ⇒ trong worktree: `node ~/.claude/hooks/flow-gate.mjs stamp qa <scratchpad>/qa/qa-report.md`

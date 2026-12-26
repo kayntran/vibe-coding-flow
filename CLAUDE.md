@@ -22,6 +22,12 @@ hoặc phải đổi/cắt yêu cầu rõ; không hỏi thông số kỹ thuật
    Không hỏi gộp hay dọn bản sao (kể cả hỏi thầm cuối tin). Phát hành, xoá dữ liệu thật, chi tiền hay gửi ngoài phạm vi phải có quyền riêng.
    Tuyệt đối không lách cổng an toàn, không sửa kit giữa dự án. Bảo vệ khoá, dữ liệu, thư mục và nhánh chính.
 
+## Khi chạy thử và giao việc
+- `flow-gate.mjs stamp test` tự dọn tệp tạm. Lệnh thử riêng chạy qua `node ~/.claude/hooks/don.mjs --chay "lệnh"`.
+  Dùng `FLOW_TMP` trong tiến trình con cho dữ liệu thử, lưu báo cáo cần giữ bên ngoài. Xong việc nào dọn ngay thư mục tạm riêng của việc đó bằng `don.mjs`, kể cả không gộp code. Giữ dữ liệu thật, đồ dùng chung và phiên đang chạy.
+- Worker Claude, kể cả UI, review và workflow lồng nhau, dùng Sonnet 5.6 (`claude-sonnet-5-6`). Không gọi Opus dự phòng.
+  Các nhà khác theo bảng vai. Trong T3, làn chẵn việc nhỏ và chạy test có thêm GLM Flash và DeepSeek Flash qua Factory.
+
 ## Khi phải chờ
 Trước khi hỏi, khi nhận kết quả từng việc nền và trước khi dừng ⇒ rà lại **toàn bộ phạm vi được giao**, kể cả phần độc lập ở mốc sau.
 Chỉ giữ phần cần câu trả lời, tài khoản, test hay review. Làm ngay phần đủ quyền và dữ liệu, giao song song nếu có lợi, không giao trùng.
@@ -46,4 +52,4 @@ Sửa nhỏ làm thẳng, chuẩn sẵn 1 bản, chưa rõ hướng 2–3, nhậ
   Quyết định ghi sổ chốt; trước khi làm hay soát chủ đề X, tra sổ chốt (`tim_chot` / `so-chot.mjs goi-y`) để thật sự áp dụng. Ý tưởng phụ ghi docs/IDEAS.md. Không trộn việc khác. Báo cáo dài chỉ đưa bản xem mở được.
 - CLI ngoài ⇒ cli-check.mjs trước, chưa sẵn sàng thì sang AI ngoài kế còn dùng được, hết sạch mới worker native nếu được phép.
   Tôn trọng model user chỉ định. Model theo models.mjs, cập nhật qua updates.mjs. Không tự đổi nền đã chốt.
-  Trong T3, vai giao AI ngoài đi qua `t3.mjs giao <vai> --lan N` + delegate_task (Codex ⇄ Gemini), không tự thay bằng Agent Claude; hết lượt ⇒ `t3.mjs het-luot` rồi sang bước kế.
+  Trong T3, vai giao AI ngoài đi qua `t3.mjs giao <vai> --lan N` + delegate_task (Codex, Gemini, Factory), không tự thay bằng Agent Claude; hết lượt ⇒ `t3.mjs het-luot` rồi sang bước kế.

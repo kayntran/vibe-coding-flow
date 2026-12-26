@@ -1,6 +1,7 @@
 // don: dọn thư mục có kiểm tra trước, thay cho lệnh xoá đệ quy (bị flow-gate + mod chan-nguy-hiem chặn, và làm app bật hộp hỏi) [psic].
 //   node ~/.claude/hooks/don.mjs <đường dẫn>…     mỗi đường dẫn in một dòng "đã dọn" / "từ chối: lý do"; có từ chối ⇒ exit 1.
 //   node ~/.claude/hooks/don.mjs --quet [--thu] [--ngay <n>] [--tu <mốc ms>]   quét đồ tạm cũ không ai đụng (xem cuối file) [12e1].
+//   node ~/.claude/hooks/don.mjs --chay "lệnh"   thư mục tạm riêng, dọn khi lệnh kết thúc.
 //   node ~/.claude/hooks/don.mjs --worktrees [repo] [--thu] [--tuoi <phut>] [--tat-ca]   tự dọn worktree phụ sạch đã gộp trong .claude/worktrees và ~/.t3/worktrees (mặc định ≥ 30 phút không hoạt động; giữ file .env/DB bị ignore).
 // Chỉ dọn 4 loại, còn lại từ chối:
 //   1. Bên trong thư mục tạm: thư mục tạm hệ thống, <ổ đĩa>:\tmp, /tmp (không phải chính thư mục tạm), và không chứa repo git độc lập.
@@ -588,6 +589,30 @@ export function don(raw, opts = {}) {
   return { ok: true, line: `đã dọn: ${raw}` }
 }
 
+// Chỉ sở hữu thư mục vừa tạo. Không suy ra đường dẫn cần xoá từ tên dự án, đầu ra lệnh hay biến do tiến trình con ghi.
+export async function withTestTemp(run, { root = os.tmpdir(), warn = console.warn } = {}) {
+  const parent = fs.realpathSync.native(root)
+  const dir = fs.mkdtempSync(path.join(parent, 'flow-test-'))
+  const original = fs.lstatSync(dir, { bigint: true })
+  try {
+    return await run({ ...process.env, TEMP: dir, TMP: dir, TMPDIR: dir, FLOW_TMP: dir })
+  } finally {
+    try {
+      const current = fs.lstatSync(dir, { bigint: true })
+      if (!current.isDirectory() || current.isSymbolicLink() || current.dev !== original.dev ||
+          current.ino !== original.ino || !same(fs.realpathSync.native(dir), dir)) {
+        warn(`Giữ thư mục tạm đã đổi đích: ${dir}`)
+      } else if (holdsRepo(dir)) {
+        warn(`Giữ thư mục tạm có repo hoặc không đọc được: ${dir}`)
+      } else {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 })
+      }
+    } catch (e) {
+      if (e.code !== 'ENOENT') warn(`Chưa dọn được ${dir} (${e.code ?? 'lỗi'})`)
+    }
+  }
+}
+
 // ---------- quét đồ tạm cũ [12e1] ----------
 //   node ~/.claude/hooks/don.mjs --quet [--thu] [--ngay <n>] [--tu <mốc ms>]
 // Mỗi mục NGAY DƯỚI thư mục tạm của AI (<ổ đĩa>:\tmp) mà suốt <n> ngày (mặc định 7) không có gì bên trong được sửa ⇒ dọn; --thu chỉ liệt kê.
@@ -1015,10 +1040,19 @@ function cliWorktrees(args) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2)
   if (args.length === 0) {
-    console.error('Dùng: node ~/.claude/hooks/don.mjs <đường dẫn>…   |   --quet [--thu] [--ngay <n>] [--tu <mốc ms>]   |   --worktrees [repo] [--thu] [--tuoi <phut>]')
+    console.error('Dùng: node ~/.claude/hooks/don.mjs <đường dẫn>…   |   --chay "lệnh"   |   --quet [--thu] [--ngay <n>] [--tu <mốc ms>]   |   --worktrees [repo] [--thu] [--tuoi <phut>]')
     process.exitCode = 2
   }
-  if (args[0] === '--quet') {
+  if (args[0] === '--chay') {
+    const [, cmd] = args
+    if (!cmd?.trim() || args.length !== 2) { console.error('Dùng: don.mjs --chay "lệnh"'); process.exitCode = 2 }
+    else process.exitCode = await withTestTemp((env) => {
+      const r = spawnSync(cmd, { env, shell: true, windowsHide: true, stdio: 'inherit' })
+      if (r.error) console.error(r.error.message)
+      return r.status ?? 1
+    })
+    args.length = 0
+  } else if (args[0] === '--quet') {
     cliQuet(args.slice(1))
     args.length = 0
   } else if (args[0] === '--worktrees') {

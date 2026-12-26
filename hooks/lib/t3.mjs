@@ -92,7 +92,8 @@ export function spentUntil(state, instanceId, model = null, now = Date.now(), { 
     if (!isEntry(v) || v.until <= now) continue
     const e = splitKey(k)
     if (e.instanceId !== instanceId) continue
-    if (e.model !== null && (model === null || !sameModel(e.model, model, pickLatest))) continue
+    if (e.model !== null && (model === null || !(sameModel(e.model, model, pickLatest) ||
+      (CLAUDE_LINE.test(e.model) && sameModel(model, e.model, true))))) continue
     until = Math.max(until, v.until)
   }
   return until
@@ -156,6 +157,7 @@ function stepTarget(step, wanted = {}, agyModels = {}) {
   const line = step.host === 'droid' && wanted.droid ? wanted.droid : step.line
   const effort = step.effort ?? null
   if (step.host === 'codex') return step.model ? { driver: 'codex', model: step.model, effort, label: `Codex ${step.model}` } : null // máy chưa có danh sách model Codex
+  if (step.host === 'claude' && step.line === 'sonnet') return { driver: 'claudeAgent', model: 'claude-sonnet-5-6', effort, label: 'Claude Sonnet 5.6' }
   if (step.host === 'claude') return { driver: 'claudeAgent', model: `claude-${step.line}`, effort, label: `Claude ${step.line}`, pickLatest: true }
   if ((step.host === 'agy' || step.host === 'droid') && /^(hydrogen|neon|carbon)$/.test(line)) {
     const model = step.host === 'agy' && step.model ? step.model.replace(EFFORT_SUFFIX, '') : agyModels[line] ?? `gemini-4-${line}`

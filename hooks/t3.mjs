@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Giao việc cho AI phụ trong T3 Code [445w][c2sg] (skill flow-t3): in sẵn `target` cho delegate_task theo bảng chia việc, không đoán.
 //   node ~/.claude/hooks/t3.mjs giao <vai> [--lan n] [--bac n]
-//     --lan n   số thứ tự làn chạy song song (1, 2, 3…): làn lẻ = bên chính của vai, làn chẵn = bên còn lại (Codex ⇄ Gemini), tài khoản xoay theo làn
+//     --lan n   số thứ tự làn chạy song song (1, 2, 3…): làn lẻ = bên chính của vai, làn chẵn = nhà khác theo vai (Codex, Gemini, Factory), tài khoản xoay theo làn
 //     --bac n   bỏ n bậc đầu của thang (đã thử và hỏng)
 // In JSON: { vai, lan, buoc: [{ label, target, note?, others?, fallback?, spentUntil? }] } — gọi delegate_task với buoc[0].target, mặc định
 // isolation "shared" (chỉ "worktree" khi sửa chồng file/build); bước đó lỗi / hết lượt / không gọi được ⇒ buoc[1]… (Claude luôn cuối).

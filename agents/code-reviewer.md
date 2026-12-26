@@ -1,7 +1,7 @@
 ---
 name: code-reviewer
 description: Soát nội bộ — dùng khi Codex, Grok và Gemini Flash (skill flow-review) đều lỗi hoặc hết lượt; captain báo user rõ là chỉ có soát nội bộ. Review diff trước khi gộp + security audit. Chỉ đọc, tối đa 10 finding xếp theo mức nghiêm trọng, mỗi finding một path:line.
-model: opus
+model: sonnet
 effort: low
 tools: Read, Glob, Grep, Bash
 color: red

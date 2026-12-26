@@ -1,7 +1,7 @@
 ---
 name: ui
 description: Viết và soát giao diện theo luật tối giản của kit — dựng màn theo UX.md/SPEC, dựng bản xem thử hoàn thiện như app thật, làm lại màn, soát giao diện (rối, tràn chữ, nút bị che, thiếu trạng thái) rồi tự sửa lỗi nặng. KHÔNG làm logic, dữ liệu, API, schema (việc của coder); KHÔNG tự thiết kế luồng khi chưa có UX.md; KHÔNG hỏi user.
-model: opus
+model: sonnet
 effort: low
 tools: Read, Glob, Grep, Edit, Write, Bash
 color: pink

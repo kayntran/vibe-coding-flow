@@ -99,7 +99,7 @@
       "writesCode": false,
       "receipt": false,
       "audit": false,
-      "chain": ["agy:neon", "codex:astra", "claude:opus"]
+      "chain": ["agy:neon", "codex:astra", "claude:sonnet"]
     },
     "planner": {
       "desc": "viết kế hoạch từng làn từ SPEC và thiết kế (chỉ đọc, gọi qua wrapper)",
@@ -107,7 +107,7 @@
       "writesCode": false,
       "receipt": false,
       "audit": false,
-      "chain": ["agy:neon", "claude:opus"]
+      "chain": ["agy:neon", "claude:sonnet"]
     },
     "plan-reviewer": {
       "desc": "soát kế hoạch kỹ thuật bằng model khác dòng [69u6]",
@@ -115,7 +115,7 @@
       "writesCode": false,
       "receipt": false,
       "audit": false,
-      "chain": ["codex:astra", "agy:hydrogen", "claude:opus"]
+      "chain": ["codex:astra", "agy:hydrogen", "claude:sonnet"]
     },
     "ui": {
       "desc": "viết giao diện theo flow-ux, flow-ui-demo, flow-ui-design",
@@ -123,7 +123,7 @@
       "receipt": true,
       "receipt3": true,
       "audit": true,
-      "chain": ["claude:opus", "agy:neon"]
+      "chain": ["claude:sonnet", "agy:neon"]
     },
     "coder": {
       "desc": "viết code logic khó, dữ liệu, bảo mật, sửa bug đã khoanh vùng",
@@ -147,14 +147,14 @@
       "receipt": true,
       "receipt3": true,
       "audit": true,
-      "chain": ["codex:luna", "claude:haiku"]
+      "chain": ["codex:luna", "droid:glmflash", "claude:sonnet"]
     },
     "test-runner": {
       "desc": "chạy test và báo xanh/đỏ",
       "writesCode": false,
       "receipt": true,
       "audit": false,
-      "chain": ["codex:luna", "claude:haiku"]
+      "chain": ["codex:luna", "droid:deepseekflash", "claude:sonnet"]
     },
     "qa-tester": {
       "desc": "chạy thử app như người dùng thật, chụp ảnh, ghi báo cáo",
@@ -187,7 +187,7 @@
       "writesCode": false,
       "receipt": false,
       "audit": false,
-      "chain": ["codex:sol", "droid:sol", "claude:opus"]
+      "chain": ["codex:sol", "droid:sol", "claude:sonnet"]
     },
     "sensitive-reviewer": {
       "desc": "lượt review thêm khi đụng tiền, đăng nhập, dữ liệu [csb8]; cũng là model dự phòng khi plan-reviewer hết lượt ⇒ cùng hạng mạnh nhưng hai bậc là hai dòng khác nhau",
@@ -203,7 +203,7 @@
       "receipt": true,
       "receipt3": true,
       "audit": false,
-      "chain": ["claude:opus"]
+      "chain": ["claude:sonnet"]
     },
     "health": {
       "desc": "đọc thô repo cho khám sức khoẻ app [si7x]",
@@ -220,7 +220,7 @@
       "writesCode": false,
       "receipt": false,
       "audit": false,
-      "chain": ["claude:haiku", "agy:hydrogen"]
+      "chain": ["claude:sonnet", "agy:hydrogen"]
     }
   }
 }

@@ -1,7 +1,7 @@
 ---
 name: test-runner
 description: Chạy lệnh kiểm của dự án (vet, test, typecheck, lint) và trả về CHỈ phần đỏ — tên test, path:line, dòng lỗi. Không sửa code. Dùng để output test dài không lọt vào context captain.
-model: haiku
+model: sonnet
 effort: high
 maxTurns: 15
 tools: Read, Glob, Grep, Bash

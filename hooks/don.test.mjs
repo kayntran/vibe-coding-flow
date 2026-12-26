@@ -5,9 +5,52 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { classify, don, matchesPathInText, quet, removeWorktreeDir, selectHolderPids, sweepWorktrees } from './don.mjs'
+import { classify, don, matchesPathInText, quet, removeWorktreeDir, selectHolderPids, sweepWorktrees, withTestTemp } from './don.mjs'
 
 const tmp = () => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'don-')))
+test('từng lượt có TEMP riêng, kết thúc hoặc ném lỗi đều dọn, không xoá lượt khác', async (t) => {
+  const root = tmp()
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const keep = path.join(root, 'evidence')
+  fs.writeFileSync(keep, 'ok')
+  assert.equal(await withTestTemp(async (env) => {
+    assert.equal(env.FLOW_TMP, env.TEMP)
+    assert.equal(env.TMP, env.TMPDIR)
+    fs.writeFileSync(path.join(env.TEMP, 'log'), 'temp')
+    await assert.rejects(withTestTemp((child) => {
+      assert.notEqual(child.TMP, env.TEMP)
+      throw Error('test failure')
+    }, { root }), /test failure/)
+    assert.ok(fs.existsSync(env.TEMP))
+    return 7
+  }, { root }), 7)
+  assert.deepEqual(fs.readdirSync(root), ['evidence'])
+})
+test('giữ repo và thư mục bị đổi đích trong khi chạy test', async (t) => {
+  const root = tmp()
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const warnings = []
+  const opts = { root, warn: x => warnings.push(x) }
+  const saved = path.join(root, 'saved')
+  await withTestTemp(({ TEMP }) => {
+    fs.renameSync(TEMP, saved)
+    fs.symlinkSync(saved, TEMP, 'junction')
+  }, opts)
+  assert.ok(fs.existsSync(saved))
+  const repo = await withTestTemp(({ TEMP }) => {
+    fs.mkdirSync(path.join(TEMP, '.git'))
+    return TEMP
+  }, opts)
+  assert.ok(fs.existsSync(repo))
+  assert.equal(warnings.length, 2)
+})
+test('--chay giữ mã thoát của lệnh, dọn cả khi lệnh lỗi', () => {
+  const script = fileURLToPath(new URL('./don.mjs', import.meta.url))
+  const r = spawnSync(process.execPath, [script, '--chay', 'node -e "console.log(require(\'os\').tmpdir());process.exit(9)"'], { windowsHide: true, encoding: 'utf8' })
+  assert.equal(r.status, 9, r.stderr)
+  assert.match(path.basename(r.stdout.trim()), /^flow-test-/)
+  assert.ok(!fs.existsSync(r.stdout.trim()))
+})
 const git = (dir, ...a) => {
   const r = spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8', windowsHide: true })
   assert.equal(r.status, 0, r.stderr)

@@ -46,17 +46,17 @@ const ids = (r) => r.map((b) => `${b.target.providerInstanceId}:${b.target.model
 
 test('coder: làn lẻ Codex trước, làn chẵn Gemini Hydrogen trước (bảng xin droid:hydrogen ⇒ Antigravity), Claude luôn cuối, bỏ bậc trùng', () => {
   const w = { droid: 'hydrogen' }
-  assert.deepEqual(ids(laneTargets(CODER, P, 1, w)), ['codex:gpt-6.2-sol', 'ag1:gemini-4-hydrogen', 'cl1:claude-sonnet'])
-  assert.deepEqual(ids(laneTargets(CODER, P, 2, w)), ['ag2:gemini-4-hydrogen', 'codex:gpt-6.2-sol', 'cl1:claude-sonnet'])
-  assert.deepEqual(ids(laneTargets(CODER, P, 4, w)), ['ag1:gemini-4-hydrogen', 'codex:gpt-6.2-sol', 'cl1:claude-sonnet']) // xoay 3 tài khoản
+  assert.deepEqual(ids(laneTargets(CODER, P, 1, w)), ['codex:gpt-6.2-sol', 'ag1:gemini-4-hydrogen', 'cl1:claude-sonnet-5-6'])
+  assert.deepEqual(ids(laneTargets(CODER, P, 2, w)), ['ag2:gemini-4-hydrogen', 'codex:gpt-6.2-sol', 'cl1:claude-sonnet-5-6'])
+  assert.deepEqual(ids(laneTargets(CODER, P, 4, w)), ['ag1:gemini-4-hydrogen', 'codex:gpt-6.2-sol', 'cl1:claude-sonnet-5-6']) // xoay 3 tài khoản
   const first = laneTargets(CODER, P, 1, w)[0]
   assert.deepEqual(first.target.options, { reasoningEffort: 'medium' })
-  assert.match(laneTargets(CODER, P, 1, w)[2].note, /orchestrator_capabilities/)
+  assert.equal(laneTargets(CODER, P, 1, w)[2].note, undefined)
 })
 
 test('không có dòng bảng xin ⇒ Factory dòng khác qua acpRegistry; thiếu tài khoản T3 ⇒ bỏ bước đó', () => {
-  assert.deepEqual(ids(laneTargets(CODER, P, 1)), ['codex:gpt-6.2-sol', 'acpRegistry_factory_droid:gpt-6.1-sol', 'cl1:claude-sonnet'])
-  assert.deepEqual(ids(laneTargets(CODER, P.filter((p) => p.driver !== 'codex'), 1, { droid: 'hydrogen' })), ['ag1:gemini-4-hydrogen', 'cl1:claude-sonnet'])
+  assert.deepEqual(ids(laneTargets(CODER, P, 1)), ['codex:gpt-6.2-sol', 'acpRegistry_factory_droid:gpt-6.1-sol', 'cl1:claude-sonnet-5-6'])
+  assert.deepEqual(ids(laneTargets(CODER, P.filter((p) => p.driver !== 'codex'), 1, { droid: 'hydrogen' })), ['ag1:gemini-4-hydrogen', 'cl1:claude-sonnet-5-6'])
 })
 
 test('mức suy nghĩ đúng khoá của từng nhà cung cấp; bậc skip không phải droid (grok) bị bỏ', () => {
@@ -71,12 +71,12 @@ test('mức suy nghĩ đúng khoá của từng nhà cung cấp; bậc skip khô
 test('giao(): dùng dòng bảng xin của vai và --bac bỏ bậc đầu', () => {
   const roles = { roles: { coder: { chain: ['codex:sol', 'droid:hydrogen', 'claude:sonnet'] } } }
   const r = giao('coder', { lan: 1, bac: 2, roles, steps: CODER, providers: P, spent: {} }) // spent tường minh: không đọc sổ thật của máy
-  assert.deepEqual(ids(r.buoc), ['ag1:gemini-4-hydrogen', 'cl1:claude-sonnet'])
+  assert.deepEqual(ids(r.buoc), ['ag1:gemini-4-hydrogen', 'cl1:claude-sonnet-5-6'])
 })
 
 test('soát [Gemini]: Codex chưa có model ⇒ bỏ; agy bậc skip (giới hạn CLI) vẫn giao trong T3; vai chính Claude giữ thứ tự bảng', () => {
   const noModel = [{ bac: 0, host: 'codex', line: 'sol', effort: 'medium', model: null, runner: 'codex' }, ...CODER.slice(3)]
-  assert.deepEqual(ids(laneTargets(noModel, P, 1)), ['cl1:claude-sonnet'])
+  assert.deepEqual(ids(laneTargets(noModel, P, 1)), ['cl1:claude-sonnet-5-6'])
   const agyWrite = [{ bac: 0, host: 'agy', line: 'hydrogen', effort: 'medium', model: 'gemini-4-hydrogen-medium', runner: 'skip' }]
   assert.deepEqual(ids(laneTargets(agyWrite, P, 1)), ['ag1:gemini-4-hydrogen'])
   const explore = [
@@ -168,7 +168,7 @@ test('laneTargets: xoay làn chỉ trong tài khoản còn lượt; others chỉ
   const w = { droid: 'hydrogen' }
   const spent = { ag2: { until: NOW + H } }
   const r2 = laneTargets(CODER, P, 2, w, { spent, now: NOW })
-  assert.deepEqual(ids(r2), ['ag3:gemini-4-hydrogen', 'codex:gpt-6.2-sol', 'cl1:claude-sonnet'], 'làn 2 xoay trong [ag1, ag3]')
+  assert.deepEqual(ids(r2), ['ag3:gemini-4-hydrogen', 'codex:gpt-6.2-sol', 'cl1:claude-sonnet-5-6'], 'làn 2 xoay trong [ag1, ag3]')
   assert.deepEqual(r2[0].others, ['ag1'])
   assert.equal(r2[0].spentUntil, undefined)
   assert.deepEqual(ids(laneTargets(CODER, P, 1, w, { spent, now: NOW })).slice(0, 2), ['codex:gpt-6.2-sol', 'ag1:gemini-4-hydrogen'])
@@ -182,13 +182,13 @@ test('laneTargets: bước hết sạch tài khoản xuống sau mọi bước c
   const w = { droid: 'hydrogen' }
   const spent = { codex: { until: NOW + 2 * H }, ag1: { until: NOW + 3 * H }, ag2: { until: NOW + H }, ag3: { until: NOW + 5 * H } }
   const r = laneTargets(CODER, P, 1, w, { spent, now: NOW })
-  assert.deepEqual(ids(r), ['cl1:claude-sonnet', 'ag2:gemini-4-hydrogen', 'codex:gpt-6.2-sol'])
+  assert.deepEqual(ids(r), ['cl1:claude-sonnet-5-6', 'ag2:gemini-4-hydrogen', 'codex:gpt-6.2-sol'])
   assert.equal(r[0].spentUntil, undefined)
   assert.equal(r[1].spentUntil, new Date(NOW + H).toISOString(), 'tài khoản Gemini mở lại sớm nhất')
   assert.equal(r[2].spentUntil, new Date(NOW + 2 * H).toISOString())
   assert.equal(r[1].others, undefined)
   const onlyModel = laneTargets(CODER, P, 1, w, { spent: { 'codex|gpt-6.2-sol': { until: NOW + H } }, now: NOW })
-  assert.deepEqual(ids(onlyModel), ['ag1:gemini-4-hydrogen', 'cl1:claude-sonnet', 'codex:gpt-6.2-sol'], 'hết riêng model Sol ⇒ bước Sol xuống cuối')
+  assert.deepEqual(ids(onlyModel), ['ag1:gemini-4-hydrogen', 'cl1:claude-sonnet-5-6', 'codex:gpt-6.2-sol'], 'hết riêng model Sol ⇒ bước Sol xuống cuối')
   const all = laneTargets(CODER, P, 1, w, { spent: { ...spent, cl1: { until: NOW + 4 * H } }, now: NOW })
   assert.deepEqual(all.map((b) => b.spentUntil), [NOW + H, NOW + 2 * H, NOW + 4 * H].map((t) => new Date(t).toISOString()), 'hết cả ⇒ vẫn trả bước, sắp theo giờ mở lại')
 })
@@ -204,11 +204,11 @@ test('t3Providers withFallback: giữ tài khoản dự phòng kèm fallback:tru
 test('laneTargets: tài khoản dự phòng không vào vòng xoay khi tài khoản chính còn lượt; chính hết sạch ⇒ mở dự phòng thay vì kẹt', () => {
   const PF = [...P, { id: 'cl2', driver: 'claudeAgent', name: 'tp88', fallback: true }]
   const live = laneTargets(CODER, PF, 2, { droid: 'hydrogen' }, { spent: {}, now: NOW })
-  assert.deepEqual(ids(live), ['ag2:gemini-4-hydrogen', 'codex:gpt-6.2-sol', 'cl1:claude-sonnet'])
+  assert.deepEqual(ids(live), ['ag2:gemini-4-hydrogen', 'codex:gpt-6.2-sol', 'cl1:claude-sonnet-5-6'])
   assert.equal(live[2].others, undefined, 'dự phòng không nằm trong others')
   assert.deepEqual(ids(laneTargets(CODER, PF, 2, { droid: 'hydrogen' })), ids(live), 'không có sổ ⇒ không bao giờ dùng dự phòng')
   const r = laneTargets(CODER, PF, 1, { droid: 'hydrogen' }, { spent: { cl1: { until: NOW + H } }, now: NOW })
-  assert.deepEqual(ids(r).at(-1), 'cl2:claude-sonnet')
+  assert.deepEqual(ids(r).at(-1), 'cl2:claude-sonnet-5-6')
   assert.equal(r.at(-1).fallback, true)
   assert.match(r.at(-1).label, /tp88, dự phòng/)
   assert.equal(r.at(-1).spentUntil, undefined)
@@ -220,7 +220,7 @@ test('laneTargets: tài khoản dự phòng không vào vòng xoay khi tài kho�
 test('giao(): đọc sổ tiêm vào (spent/now) và truyền xuống laneTargets', () => {
   const roles = { roles: { coder: { chain: ['codex:sol', 'droid:hydrogen', 'claude:sonnet'] } } }
   const r = giao('coder', { lan: 1, roles, steps: CODER, providers: P, spent: { codex: { until: NOW + H } }, now: NOW })
-  assert.deepEqual(ids(r.buoc), ['ag1:gemini-4-hydrogen', 'cl1:claude-sonnet', 'codex:gpt-6.2-sol'])
+  assert.deepEqual(ids(r.buoc), ['ag1:gemini-4-hydrogen', 'cl1:claude-sonnet-5-6', 'codex:gpt-6.2-sol'])
   assert.equal(r.buoc[2].spentUntil, new Date(NOW + H).toISOString())
   const file = tmpFile()
   markT3Spent('ag1', { file, now: NOW })
@@ -386,9 +386,30 @@ test('giao qa-tester [jp99]: thang thật (runsApp ⇒ worker-run bỏ agy/Codex
   const steps = chainSteps('qa-tester', { roles, home: fs.mkdtempSync(path.join(os.tmpdir(), 't3-qa-')), env: {}, now: Date.parse('2026-11-27T12:00:00Z'), catalog: { codex: { models: [slug('gpt-6.1-sol')] }, agy }, exec: () => { throw new Error('exec không được gọi') } })
   assert.deepEqual(steps.filter((s) => s.host !== 'claude').map((s) => s.runner), ['skip', 'skip'], 'ngoài T3 worker-run bỏ qua')
   const r = giao('qa-tester', { roles, steps, providers: P, spent: {} })
-  assert.deepEqual(ids(r.buoc), ['cl1:claude-sonnet', 'ag1:gemini-4-hydrogen', 'codex:gpt-6.1-sol'])
+  assert.deepEqual(ids(r.buoc), ['cl1:claude-sonnet-5-6', 'ag1:gemini-4-hydrogen', 'codex:gpt-6.1-sol'])
   assert.deepEqual(r.buoc.map((b) => b.target.options), [{ effort: 'medium' }, { thought_level: 'medium' }, { reasoningEffort: 'medium' }])
-  assert.deepEqual(ids(giao('qa-tester', { roles, steps, providers: P, spent: {}, lan: 2 }).buoc), ['cl1:claude-sonnet', 'ag2:gemini-4-hydrogen', 'codex:gpt-6.1-sol'], 'vai chính Claude giữ thứ tự bảng, chỉ xoay tài khoản')
+  assert.deepEqual(ids(giao('qa-tester', { roles, steps, providers: P, spent: {}, lan: 2 }).buoc), ['cl1:claude-sonnet-5-6', 'ag2:gemini-4-hydrogen', 'codex:gpt-6.1-sol'], 'vai chính Claude giữ thứ tự bảng, chỉ xoay tài khoản')
   const codexSkip = [{ bac: 0, host: 'codex', line: 'sol', effort: 'medium', model: 'gpt-6.2-sol', runner: 'skip', skipReason: 'x' }]
   assert.deepEqual(ids(laneTargets(codexSkip, P, 1)), ['codex:gpt-6.2-sol'], 'stepTarget không xét runner skip của worker-run')
+})
+
+test('T3: mọi vai Claude dùng Sonnet 5.6, Factory Flash ở làn 2, thiếu Flash không gọi nhầm model', () => {
+  const roles = loadRoles()
+  const droid = fs.readFileSync(new URL('./fixtures/models/droid-help.txt', import.meta.url), 'utf8')
+  const providers = [{ id: 'cl', driver: 'claudeAgent' }, { id: 'factory', driver: 'acpRegistry' }, { id: 'co', driver: 'codex' }]
+  const catalog = { droid, codex: { models: [{ slug: 'gpt-6-luna', visibility: 'list' }] }, agy: null, grok: null }
+  const targets = (vai, lan, cat = catalog) => {
+    const steps = chainSteps(vai, { roles, catalog: cat, home: os.tmpdir(), env: {}, exec: () => { throw Error('offline') } })
+    return giao(vai, { roles, providers, steps, lan, spent: {} }).buoc.map(b => b.target)
+  }
+  for (const [name, role] of Object.entries(roles.roles)) {
+    if (!role.models.claude) continue
+    assert.equal(targets(name, 1).find(t => t.providerInstanceId === 'cl')?.model, 'claude-sonnet-5-6', name)
+  }
+  for (const [name, expected] of [['coder-mini', 'glm-5.3-flash'], ['test-runner', 'deepseek-v4.1-flash']]) {
+    assert.equal(targets(name, 1)[0].model, 'gpt-6-luna')
+    assert.equal(targets(name, 2)[0].model, expected)
+    assert.ok(!targets(name, 2, { ...catalog, droid: 'Available Models:\n  glm-5.4  GLM-5.4' }).some(t => t.providerInstanceId === 'factory'))
+  }
+  assert.equal(spentUntil({ 'cl|claude-sonnet': { until: 10 } }, 'cl', 'claude-sonnet-5-6', 1), 10)
 })

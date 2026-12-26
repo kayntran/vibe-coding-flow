@@ -30,6 +30,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { briefPlan, briefWord } from './lib/brief.mjs'
+import { withTestTemp } from './don.mjs'
 import { normalize } from './lib/host.mjs'
 import { parseReceipt, receipt3Roles } from './lib/receipt.mjs'
 import { ALLOW_MARK, isSensitiveFile, matchesProjectGlob, scanLine, scanPatch } from './lib/secrets.mjs'
@@ -1806,16 +1807,19 @@ async function cliStampTest(tokens) {
   }
   fs.writeFileSync(running, JSON.stringify({ pid: process.pid, ts: new Date().toISOString(), patchId: pid }) + '\n')
   try {
-    const logFile = fs.createWriteStream(path.join(info.gatesDir, `test-${pid}.log`))
     const started = Date.now()
-    const code = await new Promise((resolve) => {
-      const child = spawn(cmd, { shell: true, stdio: ['inherit', 'pipe', 'pipe'], windowsHide: true })
-      child.stdout.on('data', (d) => { process.stdout.write(d); logFile.write(d) })
-      child.stderr.on('data', (d) => { process.stderr.write(d); logFile.write(d) })
-      child.on('error', (e) => { process.stderr.write(`Không chạy được lệnh: ${e.message}\n`); resolve(1) })
-      child.on('close', (c) => resolve(c ?? 1)) // c = null khi bị signal giết
+    const code = await withTestTemp(async (env) => {
+      const logFile = fs.createWriteStream(path.join(info.gatesDir, `test-${pid}.log`))
+      try {
+        return await new Promise((resolve) => {
+          const child = spawn(cmd, { env, shell: true, stdio: ['inherit', 'pipe', 'pipe'], windowsHide: true })
+          child.stdout.on('data', (d) => { process.stdout.write(d); logFile.write(d) })
+          child.stderr.on('data', (d) => { process.stderr.write(d); logFile.write(d) })
+          child.on('error', (e) => { process.stderr.write(`Không chạy được lệnh: ${e.message}\n`); resolve(1) })
+          child.on('close', (c) => resolve(c ?? 1)) // c = null khi bị signal giết
+        })
+      } finally { logFile.end() }
     })
-    logFile.end()
     logTestRun(info, { t: new Date().toISOString(), pid, tree, ok: code === 0, ms: Date.now() - started })
     if (code !== 0) {
       fs.rmSync(stamp, { force: true })

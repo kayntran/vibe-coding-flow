@@ -123,6 +123,10 @@ const tierOfLine = (cfg, line) => (line ? TIERS.find((t) => cfg?.tiers?.[t]?.inc
 
 const tokensOf = (id) => id.toLowerCase().split(/[-_/:\s]+/).filter(Boolean)
 const isNum = (t) => /^\d+(\.\d+)*$/.test(t)
+// Factory có cả GLM thường và Flash cùng phiên bản. Không chọn nhầm bản thường hay Flash của hãng khác.
+function flashLine(tokens) {
+  return ['glm', 'deepseek'].includes(tokens[0]) && tokens.at(-1) === 'flash' ? tokens[0] + 'flash' : null
+}
 
 // Số phiên bản = dãy token số liền nhau đầu tiên (6.1 -> [6,1]; 5-5 -> [5,5]; 120b -> không có).
 function versionOf(tokens) {
@@ -136,7 +140,8 @@ function versionOf(tokens) {
 // desc = mô tả nhà cung cấp tự ghi (Codex); alias = mẫu "mới nhất trong hạng" của droid (không phải model cụ thể).
 function baseEntry(id, order) {
   const tokens = tokensOf(id)
-  return { id, tokens, version: versionOf(tokens), priority: null, retirementAt: null, upgradeTo: null, efforts: [], effortIds: null, desc: null, alias: false, order }
+  const version = versionOf(tokens[0] === 'deepseek' ? tokens.map(t => t.replace(/^v(?=\d)/, '')) : tokens)
+  return { id, tokens, version, priority: null, retirementAt: null, upgradeTo: null, efforts: [], effortIds: null, desc: null, alias: false, order }
 }
 
 // `codex debug models` / ~/.codex/models_cache.json -> ứng viên hiển thị. Rỗng/hỏng ⇒ [].
@@ -298,7 +303,7 @@ export function pickModel(entries, { line, effort, fallback = [], now = Date.now
     const l = tried[i]
     let pool = []
     for (const e of entries) {
-      if (!e.tokens.includes(l) || e.tokens.includes('deprecated') || e.tokens.includes('legacy')) continue
+      if (!(e.tokens.includes(l) || flashLine(e.tokens) === l) || e.tokens.includes('deprecated') || e.tokens.includes('legacy')) continue
       const at = e.retirementAt ? Date.parse(e.retirementAt) : NaN
       if (Number.isFinite(at) && at <= now) { warnings.push(`${e.id} đã hết hạn từ ${ymd(at)}, bỏ qua.`); continue }
       pool.push(e)
@@ -405,7 +410,8 @@ function better(c, best, prefer) {
 // Model tốt nhất của một hạng: -> { id, line, effort, entry, fellBack, warnings, tier, group } hoặc null.
 // Id luôn có trong danh sách. Không có model cụ thể mà host có alias hạng (droid) và help liệt kê alias đó ⇒ trả alias (effort null: alias không có danh sách mức).
 export function pickTier(entries, cfg, tier, { effort, now = Date.now() } = {}) {
-  const groups = classify(entries, cfg)[tier] ?? []
+  // Vẫn liệt kê đầy đủ catalog, nhưng không tự chuyển sang Opus khi thiếu dòng ưu tiên.
+  const groups = classify(entries.filter(e => !e.tokens.includes('opus')), cfg)[tier] ?? []
   const order = cfg.tiers?.[tier] ?? []
   const rankIn = (g) => (g.source === 'hint' ? order.indexOf(g.line) : order.length)
   const left = [...groups].sort((a, b) => rankIn(a) - rankIn(b))
@@ -654,6 +660,10 @@ function availableLines(reg, host, o) {
   if (host === 'claude') return hostLines(reg, host)
   const entries = loadCatalog(host, o).entries
   const lines = groupsOf(entries, reg.hosts[host]).map((g) => g.line)
+  for (const e of usableEntries(entries, reg.hosts[host])) {
+    const flash = flashLine(e.tokens)
+    if (flash && !lines.includes(flash)) lines.push(flash)
+  }
   return lines.length ? lines : hostLines(reg, host)
 }
 
@@ -809,7 +819,7 @@ function selectIn(reg, host, want, opts, flags) {
 // resolve(host, role) -> { host, role, tier, line, model, effort, source:'alias'|'catalog'|'fallback'|'user', reason, escalated, warnings, newer?, fallbackFrom?, homes? }
 //  alias: Claude (tên dòng) · catalog: model từ danh sách trên máy · fallback: dòng không có / hạ hạng / Factory / danh sách đã lưu / model:null (CLI tự dùng mặc định)
 //  · user: theo ~/.claude/flow.local.json (luôn giữ ưu tiên; có dòng tự xếp mới hơn thì kèm `newer` + lời báo).
-// escalate: bậc leo thang của vai (Claude: Opus high; Codex: Astra) khi hỏng 2 lần.
+// escalate: bậc leo thang của vai khi hỏng 2 lần.
 // allowFallbackHost (mặc định false = CHỈ trong host): chỉ nơi đổi được lệnh gọi (codex-run, review-ext) bật; khi Codex thiếu hạng mà Factory có thì trả
 // host:'droid' + fallbackFrom:'codex'. pick, paseo, install (TOML của Codex) không bao giờ nhận id của Factory.
 // allAccounts (mặc định false = chỉ tài khoản Codex mặc định): codex-run, review-ext bật vì tự xoay tài khoản; kết quả kèm `homes` = các tài khoản có model đã chọn
@@ -1022,7 +1032,7 @@ export function newLineNotices(opts = {}) {
 
 const HELP = `Dùng:
   models.mjs pick <app> <vai> [--escalate] [--json] [--field model|effort|source|tier]
-  models.mjs set <vai> <app> <dòng>[:mức]     vd: set debugger claude opus:high
+  models.mjs set <vai> <app> <dòng>[:mức]     vd: set debugger claude sonnet:high
   models.mjs reset <vai> [<app>]
   models.mjs list [--json]
   models.mjs tiers <app> [--json]              bảng hạng của một app trên máy: dòng nào hạng nào, model tốt nhất mỗi hạng

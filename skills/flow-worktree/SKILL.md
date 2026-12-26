@@ -55,6 +55,10 @@ Tự dọn ngay mọi worktree **đã gộp sạch vào nhánh chính** và khô
 
 ### Đồ tạm: một việc, một thư mục [12e1]
 
+Lệnh thử đơn lẻ dùng `node ~/.claude/hooks/don.mjs --chay "npm test"` (thay lệnh bên trong). `stamp test` đã bọc sẵn.
+Mỗi lượt có TEMP/TMP/TMPDIR/FLOW_TMP riêng và tự dọn khi lệnh kết thúc, cả khi lỗi. Đưa báo cáo cần giữ ra ngoài ngay trong lệnh.
+Không chạy dịch vụ nền cần giữ file lâu hơn lượt thử trong thư mục này.
+
 Log, ảnh chụp, repo tải về để đọc, dữ liệu thử, file nháp ⇒ để hết trong MỘT thư mục `<thư mục tạm>/<dự-án>-<việc>/` (Windows:
 `D:\tmp\…`), không rải file lẻ ở gốc thư mục tạm, không để trong dự án. Ghi đường dẫn vào `progress.md` mục `## Đang mở`. AI phụ nhận
 đường ghi nằm trong thư mục đó. Lưới an toàn: mỗi ngày hook mở phiên tự chạy `don.mjs --quet` xoá mục quá 7 ngày không ai đụng (không

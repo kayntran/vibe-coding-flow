@@ -799,15 +799,15 @@ test('app chạy lỗi thường (không hết lượt, không đổi file) ⇒ 
 test('chainSteps thật (catalog tiêm) → worker-run: coder-mini bậc 0 chạy gpt-6-luna mức high; --bac 2 ⇒ dòng CLAUDE của agents/coder-mini.md', async () => {
   const slug = (s) => ({ slug: s, visibility: 'list', priority: 1, supported_reasoning_levels: ['low', 'medium', 'high', 'xhigh'].map((effort) => ({ effort })) })
   const home = mk('home')
-  const chainOpts = { home, env: {}, now: Date.parse('2026-11-27T12:00:00Z'), catalog: { codex: { models: [slug('gpt-6-luna'), slug('gpt-6.1-sol')] } }, exec: () => { throw new Error('exec không được gọi') } }
+  const chainOpts = { home, env: {}, now: Date.parse('2026-11-27T12:00:00Z'), catalog: { codex: { models: [slug('gpt-6-luna'), slug('gpt-6.1-sol')] }, droid: null }, exec: () => { throw new Error('exec không được gọi') } }
   const steps = chainSteps('coder-mini', chainOpts)
-  assert.deepEqual(steps.map((s) => [s.bac, s.runner, s.model, s.effort]), [[0, 'codex', 'gpt-6-luna', 'high'], [1, 'codex', 'gpt-6-luna', 'xhigh'], [2, 'claude', 'haiku', 'high']])
+  assert.deepEqual(steps.map((s) => [s.bac, s.runner, s.model, s.effort]), [[0, 'codex', 'gpt-6-luna', 'high'], [1, 'codex', 'gpt-6-luna', 'xhigh'], [2, 'droid', null, null], [3, 'claude', 'sonnet', 'medium']])
   const r = await scenario({ deps: { chain: undefined, chainOpts, accounts: { file: path.join(home, 's.json'), home, homes: [homeA] } } })
   assert.equal(r.code, 0, r.err)
   assert.deepEqual(r.calls[0].args.slice(0, 5), ['exec', '-m', 'gpt-6-luna', '-c', 'model_reasoning_effort=high'])
   const c = await scenario({ bac: 2, deps: { chain: undefined, chainOpts } })
   assert.equal(c.code, 4)
-  assert.match(c.out, /^CLAUDE subagent_type=coder-mini model=haiku effort=high$/m)
+  assert.match(c.out, /^CLAUDE subagent_type=coder-mini model=sonnet effort=medium$/m)
 })
 
 test('chainSteps thật → worker-run [jp99]: qa-tester (runsApp) --bac 2 ⇒ bỏ qua agy và Codex (bản sao chỉ đọc không chạy được app), không gọi app nào; bậc 0 ⇒ Claude', async () => {

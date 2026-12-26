@@ -226,7 +226,7 @@ Tên Claude tương ứng trên Antigravity:
 ### Worker & phạm vi agy
 - Kiểm CLI ngoài trước: \`node ~/.claude/hooks/cli-check.mjs <tên>\`; hỏng ⇒ AI kế tiếp, hết sạch mới worker ở ~/.gemini/config/agents [f232].
 - Codex: \`node ~/.claude/hooks/codex-run.mjs exec --sandbox read-only --vai <vai> -C "<thư mục>" -o "<kq.md>" - < brief.md\` (vai sửa code bỏ \`--sandbox read-only\`).
-- Claude: \`claude -p "<brief>" --model <opus|sonnet|haiku>\` (\`models.mjs pick claude <vai>\`).
+- Claude: \`claude -p "<brief>" --model sonnet\` (\`models.mjs pick claude <vai>\`).
 - agy: \`invoke_subagent\`, hoặc \`agy -p "<brief>" --model "$(node ~/.claude/hooks/models.mjs pick agy <vai>)"\`. Receipt: \`return=…; paths=…; checks=…\`.
 - Skill ở ~/.gemini/config/skills/ (đọc thêm references/ nếu > 24 KB). Luật dự án thắng kit.
 `
