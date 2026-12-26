@@ -1808,8 +1808,9 @@ async function cliStampTest(tokens) {
   fs.writeFileSync(running, JSON.stringify({ pid: process.pid, ts: new Date().toISOString(), patchId: pid }) + '\n')
   try {
     const started = Date.now()
+    const failureLog = path.join(info.gatesDir, `test-${pid}.log`)
     const code = await withTestTemp(async (env) => {
-      const logFile = fs.createWriteStream(path.join(info.gatesDir, `test-${pid}.log`))
+      const logFile = fs.createWriteStream(failureLog)
       try {
         return await new Promise((resolve) => {
           const child = spawn(cmd, { env, shell: true, stdio: ['inherit', 'pipe', 'pipe'], windowsHide: true })
@@ -1818,8 +1819,8 @@ async function cliStampTest(tokens) {
           child.on('error', (e) => { process.stderr.write(`Không chạy được lệnh: ${e.message}\n`); resolve(1) })
           child.on('close', (c) => resolve(c ?? 1)) // c = null khi bị signal giết
         })
-      } finally { logFile.end() }
-    })
+      } finally { await new Promise(resolve => logFile.end(resolve)) }
+    }, { command: cmd, failureLog })
     logTestRun(info, { t: new Date().toISOString(), pid, tree, ok: code === 0, ms: Date.now() - started })
     if (code !== 0) {
       fs.rmSync(stamp, { force: true })

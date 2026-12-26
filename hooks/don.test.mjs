@@ -3,16 +3,30 @@ import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { describe, test } from 'node:test'
+import { after, describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { classify, don, matchesPathInText, quet, removeWorktreeDir, selectHolderPids, sweepWorktrees, withTestTemp } from './don.mjs'
 
-const tmp = () => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'don-')))
-test('từng lượt có TEMP riêng, kết thúc hoặc ném lỗi đều dọn, không xoá lượt khác', async (t) => {
+// Repo giả do bộ test dựng phải do chính bộ test dọn. Flow luôn giữ thư mục chứa repo.
+const fixtures = new Set()
+function tmp() {
+  const root = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'don-'))
+  fixtures.add(root)
+  return root
+}
+after(() => {
+  for (const dir of fixtures) {
+    if (!fs.existsSync(dir) || fs.realpathSync.native(dir) !== dir) continue
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+  }
+})
+test('FLOW_TMP: thành công dọn đúng lượt, lỗi và ngoại lệ còn tới khi cùng lệnh cùng thư mục đạt', async (t) => {
   const root = tmp()
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const keep = path.join(root, 'evidence')
   fs.writeFileSync(keep, 'ok')
+  const warnings = []
+  const opts = { root, cwd: root, command: 'test one', warn: x => warnings.push(x) }
   assert.equal(await withTestTemp(async (env) => {
     assert.equal(env.FLOW_TMP, env.TEMP)
     assert.equal(env.TMP, env.TMPDIR)
@@ -20,13 +34,18 @@ test('từng lượt có TEMP riêng, kết thúc hoặc ném lỗi đều dọn
     await assert.rejects(withTestTemp((child) => {
       assert.notEqual(child.TMP, env.TEMP)
       throw Error('test failure')
-    }, { root }), /test failure/)
+    }, opts), /test failure/)
     assert.ok(fs.existsSync(env.TEMP))
     return 7
-  }, { root }), 7)
+  }, opts), 7)
+  assert.equal(warnings.length, 2)
+  assert.equal(await withTestTemp(() => 0, { ...opts, command: 'test two' }), 0)
+  assert.equal(await withTestTemp(() => 0, { ...opts, cwd: os.tmpdir() }), 0)
+  assert.equal(fs.readdirSync(root).length, 3)
+  assert.equal(await withTestTemp(() => 0, opts), 0)
   assert.deepEqual(fs.readdirSync(root), ['evidence'])
 })
-test('giữ repo và thư mục bị đổi đích trong khi chạy test', async (t) => {
+test('FLOW_TMP: giữ repo và thư mục bị đổi đích trong khi chạy test', async (t) => {
   const root = tmp()
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const warnings = []
@@ -35,21 +54,92 @@ test('giữ repo và thư mục bị đổi đích trong khi chạy test', async
   await withTestTemp(({ TEMP }) => {
     fs.renameSync(TEMP, saved)
     fs.symlinkSync(saved, TEMP, 'junction')
+    return 0
   }, opts)
   assert.ok(fs.existsSync(saved))
-  const repo = await withTestTemp(({ TEMP }) => {
+  let repo
+  await withTestTemp(({ TEMP }) => {
     fs.mkdirSync(path.join(TEMP, '.git'))
-    return TEMP
+    repo = TEMP
+    return 0
   }, opts)
   assert.ok(fs.existsSync(repo))
   assert.equal(warnings.length, 2)
 })
-test('--chay giữ mã thoát của lệnh, dọn cả khi lệnh lỗi', () => {
+test('FLOW_TMP: --chay giữ mã thoát, in đường dẫn, chạy lại sạch và dọn khi đạt', t => {
+  const root = tmp()
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const script = fileURLToPath(new URL('./don.mjs', import.meta.url))
-  const r = spawnSync(process.execPath, [script, '--chay', 'node -e "console.log(require(\'os\').tmpdir());process.exit(9)"'], { windowsHide: true, encoding: 'utf8' })
+  const run = () => spawnSync(process.execPath, [script, '--chay', 'node check.cjs'], {
+    cwd: root, env: { ...process.env, TEMP: root, TMP: root, TMPDIR: root }, windowsHide: true, encoding: 'utf8',
+  })
+  fs.writeFileSync(path.join(root, 'check.cjs'), "console.log(require('os').tmpdir());process.exit(9)")
+  const r = run()
   assert.equal(r.status, 9, r.stderr)
   assert.match(path.basename(r.stdout.trim()), /^flow-test-/)
+  assert.ok(r.stderr.includes(r.stdout.trim()))
+  assert.ok(fs.existsSync(r.stdout.trim()))
+  fs.writeFileSync(path.join(root, 'check.cjs'), "console.log(require('os').tmpdir())")
+  const retry = run()
+  assert.equal(retry.status, 0, retry.stderr)
+  assert.notEqual(retry.stdout.trim(), r.stdout.trim())
+  assert.ok(!fs.existsSync(retry.stdout.trim()))
   assert.ok(!fs.existsSync(r.stdout.trim()))
+})
+test('FLOW_TMP: không dọn lỗi mới phát sinh trong khi chạy song song', async t => {
+  const root = tmp()
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const opts = { root, command: 'parallel', warn() {} }
+  let failed
+  await withTestTemp(async () => {
+    await withTestTemp(({ TEMP }) => { failed = TEMP; return 1 }, opts)
+    return 0
+  }, opts)
+  assert.ok(fs.existsSync(failed))
+  await withTestTemp(() => 0, opts)
+  assert.ok(!fs.existsSync(failed))
+})
+test('FLOW_TMP: dọn lượt bị ngắt có dấu sau 7 ngày, giữ thư mục không có dấu', async t => {
+  const root = tmp()
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const script = new URL('./don.mjs', import.meta.url).href
+  const stopped = spawnSync(process.execPath, ['--input-type=module', '-e',
+    `import {withTestTemp} from ${JSON.stringify(script)}; await withTestTemp(() => process.exit(6), {root: process.argv[1]})`, root],
+  { windowsHide: true, encoding: 'utf8' })
+  assert.equal(stopped.status, 6, stopped.stderr)
+  const dir = path.join(root, fs.readdirSync(root)[0])
+  const other = fs.mkdtempSync(path.join(root, 'flow-test-0123456789abcdefabcd-'))
+  const options = { roots: [root], testRoot: root }
+  assert.equal(quet(options).removed.length, 0)
+  assert.deepEqual(quet({ ...options, now: Date.now() + 8 * 86400000 }).removed.map(x => x.path), [dir])
+  assert.ok(fs.existsSync(other))
+})
+test('FLOW_TMP: sau 7 ngày chỉ dọn lỗi đã đánh dấu, không đụng repo, lượt sống hay dữ liệu mới', async t => {
+  const root = tmp()
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const options = { root, command: 'expiry', warn() {} }
+  const day = 86400000
+  const dirs = []
+  for (let i = 0; i < 4; i++) await withTestTemp(({ TEMP }) => { dirs.push(TEMP); return 1 }, options)
+  const [old, repo, changed, replaced] = dirs
+  fs.mkdirSync(path.join(repo, '.git'))
+  const newer = path.join(changed, 'trace')
+  fs.writeFileSync(newer, 'x')
+  const now = Date.now()
+  fs.utimesSync(newer, new Date(now), new Date(now + 4 * day))
+  fs.renameSync(replaced, replaced + '.saved')
+  fs.mkdirSync(replaced)
+  fs.copyFileSync(path.join(replaced + '.saved', '.flow-failed'), path.join(replaced, '.flow-failed'))
+  await withTestTemp(({ TEMP }) => {
+    const isolated = (n, dry = false) => quet({ roots: [], testRoot: root, now: now + n * day, days: 1, dry })
+    assert.equal(isolated(6).removed.length, 0)
+    assert.deepEqual(isolated(8, true).removed.map(e => e.path), [old])
+    assert.ok(fs.existsSync(old))
+    assert.deepEqual(isolated(8).removed.map(e => e.path), [old])
+    assert.ok(!fs.existsSync(old))
+    assert.ok([repo, changed, replaced, TEMP].every(d => fs.existsSync(d)))
+    return 1
+  }, options)
 })
 const git = (dir, ...a) => {
   const r = spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8', windowsHide: true })

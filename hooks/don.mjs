@@ -1,7 +1,7 @@
 // don: dọn thư mục có kiểm tra trước, thay cho lệnh xoá đệ quy (bị flow-gate + mod chan-nguy-hiem chặn, và làm app bật hộp hỏi) [psic].
 //   node ~/.claude/hooks/don.mjs <đường dẫn>…     mỗi đường dẫn in một dòng "đã dọn" / "từ chối: lý do"; có từ chối ⇒ exit 1.
 //   node ~/.claude/hooks/don.mjs --quet [--thu] [--ngay <n>] [--tu <mốc ms>]   quét đồ tạm cũ không ai đụng (xem cuối file) [12e1].
-//   node ~/.claude/hooks/don.mjs --chay "lệnh"   thư mục tạm riêng, dọn khi lệnh kết thúc.
+//   node ~/.claude/hooks/don.mjs --chay "lệnh"   giữ dữ liệu lỗi tới khi thử lại đạt hoặc 7 ngày không hoạt động.
 //   node ~/.claude/hooks/don.mjs --worktrees [repo] [--thu] [--tuoi <phut>] [--tat-ca]   tự dọn worktree phụ sạch đã gộp trong .claude/worktrees và ~/.t3/worktrees (mặc định ≥ 30 phút không hoạt động; giữ file .env/DB bị ignore).
 // Chỉ dọn 4 loại, còn lại từ chối:
 //   1. Bên trong thư mục tạm: thư mục tạm hệ thống, <ổ đĩa>:\tmp, /tmp (không phải chính thư mục tạm), và không chứa repo git độc lập.
@@ -11,6 +11,7 @@
 //   (1.) Thư mục nhà là repo git thì thư mục tạm bên trong nó vẫn tính là thư mục tạm.
 // Không bao giờ dọn: gốc ổ đĩa, thư mục người dùng, thư mục đang đứng hoặc thư mục cha của nó, đường dẫn có ký tự đại diện.
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -589,26 +590,104 @@ export function don(raw, opts = {}) {
   return { ok: true, line: `đã dọn: ${raw}` }
 }
 
-// Chỉ sở hữu thư mục vừa tạo. Không suy ra đường dẫn cần xoá từ tên dự án, đầu ra lệnh hay biến do tiến trình con ghi.
-export async function withTestTemp(run, { root = os.tmpdir(), warn = console.warn } = {}) {
+const TEST_DIR = /^flow-test-[a-f0-9]{20}-[a-zA-Z0-9]{6}$/
+const FAILED = '.flow-failed'
+const RUNNING = '.flow-running'
+
+function testId(dir) {
+  const st = fs.lstatSync(dir, { bigint: true })
+  if (!st.isDirectory() || st.isSymbolicLink() || !same(fs.realpathSync.native(dir), dir)) return null
+  if (process.getuid && st.uid !== BigInt(process.getuid())) return null
+  return `${st.dev}:${st.ino}:${st.birthtimeNs}`
+}
+
+// Chỉ nhận thư mục có dấu khớp đúng lần tạo. Dấu không chứa lệnh, đường dẫn hay dữ liệu của người dùng.
+function readTestMark(dir, name) {
+  const file = path.join(dir, name)
+  const st = fs.lstatSync(file)
+  return st.isFile() && st.size < 256 ? fs.readFileSync(file, 'utf8') : ''
+}
+
+function abandonedTest(dir, id) {
+  const [owner, pid] = readTestMark(dir, RUNNING).split('\n')
+  if (owner !== id || !/^[1-9]\d*$/.test(pid)) return false
+  try { process.kill(Number(pid), 0); return false } catch (e) { return e.code === 'ESRCH' }
+}
+
+function failedTests(parent, prefix = 'flow-test-', includeAbandoned = false) {
+  let names
+  try { names = fs.readdirSync(parent) } catch { return [] }
+  const found = []
+  for (const name of names) {
+    if (!name.startsWith(prefix) || !TEST_DIR.test(name)) continue
+    const dir = path.join(parent, name)
+    try {
+      const id = testId(dir)
+      if (!id) continue
+      try {
+        if (readTestMark(dir, FAILED) === id) found.push({ dir, id })
+      } catch (e) {
+        // Bị tắt đột ngột: chỉ lượt quét sau 7 ngày mới được dọn, và phải chắc chắn tiến trình đã dừng.
+        if (includeAbandoned && e.code === 'ENOENT' && abandonedTest(dir, id)) found.push({ dir, id })
+      }
+    } catch { /* không có dấu hoàn tất, đang chạy hoặc không đọc được */ }
+  }
+  return found
+}
+
+function cleanFailed({ dir, id }, cutoff, cwd, dry = false, stamp = touchedAt) {
+  if (same(dir, cwd) || under(dir, cwd)) return 'đang đứng trong thư mục này'
+  const safe = p => {
+    try { return testId(p) === id && !holdsRepo(p) } catch { return false }
+  }
+  if (!safe(dir)) return 'đã đổi đích, chứa repo hoặc không đọc được'
+  return dry ? null : removeOld(dir, cutoff, stamp, safe)
+}
+
+export async function withTestTemp(run, { root = os.tmpdir(), cwd = process.cwd(), command, failureLog, warn = console.warn } = {}) {
   const parent = fs.realpathSync.native(root)
-  const dir = fs.mkdtempSync(path.join(parent, 'flow-test-'))
-  const original = fs.lstatSync(dir, { bigint: true })
+  const here = real(cwd)
+  const key = createHash('sha256').update(JSON.stringify([low(here), command])).digest('hex').slice(0, 20)
+  const prefix = `flow-test-${key}-`
+  // Chụp trước khi chạy: một lượt thành công không được dọn lỗi vừa phát sinh ở lượt song song.
+  const previous = command ? failedTests(parent, prefix) : []
+  const started = Date.now()
+  const dir = fs.mkdtempSync(path.join(parent, prefix))
+  const original = testId(dir)
+  if (!original) throw new Error(`Không xác định được thư mục tạm: ${dir}`)
+  fs.writeFileSync(path.join(dir, RUNNING), `${original}\n${process.pid}`, { flag: 'wx', mode: 0o600 })
+  let passed = false
   try {
-    return await run({ ...process.env, TEMP: dir, TMP: dir, TMPDIR: dir, FLOW_TMP: dir })
+    const code = await run({ ...process.env, TEMP: dir, TMP: dir, TMPDIR: dir, FLOW_TMP: dir })
+    passed = code === 0 || (!command && code === undefined)
+    return code
   } finally {
     try {
-      const current = fs.lstatSync(dir, { bigint: true })
-      if (!current.isDirectory() || current.isSymbolicLink() || current.dev !== original.dev ||
-          current.ino !== original.ino || !same(fs.realpathSync.native(dir), dir)) {
+      if (testId(dir) !== original) {
         warn(`Giữ thư mục tạm đã đổi đích: ${dir}`)
+      } else if (!passed) {
+        warn(`Giữ dữ liệu thử lỗi: ${dir}`)
+        if (failureLog) {
+          try { fs.copyFileSync(failureLog, path.join(dir, 'flow-test.log'), fs.constants.COPYFILE_EXCL) }
+          catch (e) { warn(`Không sao chép được log vào ${dir} (${e.code})`) }
+        }
+        fs.writeFileSync(path.join(dir, FAILED), original, { flag: 'wx', mode: 0o600 })
+        fs.unlinkSync(path.join(dir, RUNNING))
       } else if (holdsRepo(dir)) {
         warn(`Giữ thư mục tạm có repo hoặc không đọc được: ${dir}`)
       } else {
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 })
       }
     } catch (e) {
-      if (e.code !== 'ENOENT') warn(`Chưa dọn được ${dir} (${e.code ?? 'lỗi'})`)
+      if (e.code !== 'ENOENT') warn(`Chưa ${passed ? 'dọn' : 'ghi dấu hoặc sao chép log'} được ${dir} (${e.code ?? 'lỗi'})`)
+    }
+    if (passed) for (const item of previous) {
+      try {
+        const why = cleanFailed(item, started, here)
+        if (why) warn(`Giữ ${item.dir}: ${why}`)
+      } catch (e) {
+        if (e.code !== 'ENOENT') warn(`Chưa dọn được ${item.dir} (${e.code})`)
+      }
     }
   }
 }
@@ -686,11 +765,11 @@ function repoKeepReason(dir) {
 
 // Xoá thư mục cũ `p` theo cách không làm mất gì khi nó đang được dùng: ĐỔI TÊN trước (Windows từ chối ngay nếu có tiến trình đang đứng trong đó
 // hoặc đang mở file bên trong ⇒ chưa mất gì), soi lại bản đã đổi tên xem có gì vừa được ghi trong lúc kiểm không (có ⇒ trả tên cũ), rồi mới xoá.
-function removeOld(p, cutoff, stamp) {
-  const from = real(p)
+function removeOld(p, cutoff, stamp, safe = null) {
+  const from = safe ? p : real(p)
   const trash = `${from}.don-rac-${process.pid}`
   try { fs.renameSync(from, trash) } catch (e) { return `đang được dùng (${e?.code ?? e?.message ?? e})` }
-  if (scan(trash, cutoff, stamp, undefined, true).fresh) {
+  if ((safe && !safe(trash)) || scan(trash, cutoff, stamp, undefined, true).fresh) {
     try { fs.renameSync(trash, from) } catch { return `vừa có thứ được ghi bên trong; đang nằm ở tên tạm ${trash}` }
     return 'vừa có thứ được ghi bên trong'
   }
@@ -718,7 +797,7 @@ function sweepDir(p, { dry, cwd, temps, cutoff, stamp }) {
 // thì thành quét không mốc ⇒ mất đồ có sẵn. since = 0 chỉ có nghĩa "không truyền mốc" khi gọi hàm; dòng lệnh có --tu thì phải là mốc thật.
 export const SINCE_FLOOR = Date.UTC(2026, 10, 25)
 const SINCE_ERR = 'mốc --tu phải là số mili giây của một thời điểm từ 2026-11-25 trở đi'
-export function quet({ days = 7, dry = false, roots = sweepRoots(), now = Date.now(), cwd = process.cwd(), stamp = touchedAt, since = 0 } = {}) {
+export function quet({ days = 7, dry = false, roots = sweepRoots(), testRoot, now = Date.now(), cwd = process.cwd(), stamp = touchedAt, since = 0 } = {}) {
   if (!Number.isFinite(days) || days < 1) throw new Error('số ngày phải từ 1 trở lên')
   if (since !== 0 && !(Number.isFinite(since) && since >= SINCE_FLOOR)) throw new Error(SINCE_ERR)
   const cutoff = now - days * DAY
@@ -727,6 +806,7 @@ export function quet({ days = 7, dry = false, roots = sweepRoots(), now = Date.n
     let entries
     try { entries = fs.readdirSync(root, { withFileTypes: true }) } catch { continue }
     for (const e of entries) {
+      if (TEST_DIR.test(e.name)) continue // kể cả khi TEMP trùng ổ:\tmp, chỉ dọn lượt thử có dấu bên dưới
       const p = path.join(root, e.name)
       if (since > 0) {
         let born = 0
@@ -748,6 +828,23 @@ export function quet({ days = 7, dry = false, roots = sweepRoots(), now = Date.n
       else { res.removed.push(item); res.bytes += s.bytes }
     }
   }
+  if (testRoot) {
+    const expiry = Math.min(cutoff, now - 7 * DAY)
+    for (const item of failedTests(real(testRoot), 'flow-test-', true)) {
+      const p = item.dir
+      try {
+        if (since && !(fs.lstatSync(p).birthtimeMs >= since)) { res.before++; continue }
+        const s = scan(p, expiry, stamp)
+        if (s.fresh) { res.fresh++; continue }
+        const why = cleanFailed(item, expiry, real(cwd), dry, stamp)
+        const entry = { path: p, bytes: s.bytes, newest: s.newest }
+        if (why) res.kept.push({ ...entry, why })
+        else { res.removed.push(entry); res.bytes += s.bytes }
+      } catch (e) {
+        if (e.code !== 'ENOENT') res.kept.push({ path: p, bytes: 0, why: e.code ?? 'không dọn được' })
+      }
+    }
+  }
   return res
 }
 
@@ -761,7 +858,7 @@ function cliQuet(args) {
   // Có --tu thì giá trị phải là dãy chữ số: '' / '0' / ' ' mà qua Number() đều ra 0, tức "không mốc" ⇒ ép thành NaN để quet() từ chối.
   const since = j >= 0 ? (/^\d+$/.test(args[j + 1] ?? '') && Number(args[j + 1]) >= SINCE_FLOOR ? Number(args[j + 1]) : Number.NaN) : 0
   let r
-  try { r = quet({ days, dry, since }) } catch (e) { console.error(`Dùng: node ~/.claude/hooks/don.mjs --quet [--thu] [--ngay <n ≥ 1>] [--tu <mốc ms>] — ${e.message}`); process.exitCode = 2; return }
+  try { r = quet({ days, dry, since, testRoot: os.tmpdir() }) } catch (e) { console.error(`Dùng: node ~/.claude/hooks/don.mjs --quet [--thu] [--ngay <n ≥ 1>] [--tu <mốc ms>] — ${e.message}`); process.exitCode = 2; return }
   const verb = dry ? 'sẽ dọn' : 'đã dọn'
   for (const x of r.removed) console.log(`${verb}: ${x.path} — ${size(x.bytes)} — sửa lần cuối ${new Date(x.newest).toISOString().slice(0, 10)}`)
   for (const x of r.kept) console.log(`giữ: ${x.path} — ${size(x.bytes)} — ${x.why}`)
@@ -1050,7 +1147,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       const r = spawnSync(cmd, { env, shell: true, windowsHide: true, stdio: 'inherit' })
       if (r.error) console.error(r.error.message)
       return r.status ?? 1
-    })
+    }, { command: cmd })
     args.length = 0
   } else if (args[0] === '--quet') {
     cliQuet(args.slice(1))

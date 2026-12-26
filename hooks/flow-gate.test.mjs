@@ -63,7 +63,8 @@ function fixture({ outsideTmp = false } = {}) {
 function run(fx, args, { input, cwd, env } = {}) {
   const r = spawnSync(process.execPath, [SCRIPT, ...args], {
     input: input === undefined ? undefined : typeof input === 'string' ? input : JSON.stringify(input),
-    encoding: 'utf8', cwd: cwd ?? fx.root, env: { ...ENV, FLOW_GATE_LOG: fx.log, ...env }, windowsHide: true,
+    encoding: 'utf8', cwd: cwd ?? fx.root, env: { ...ENV, FLOW_GATE_LOG: fx.log,
+      ...(args[0] === 'stamp' && args[1] === 'test' ? { TEMP: fx.root, TMP: fx.root, TMPDIR: fx.root } : {}), ...env }, windowsHide: true,
   })
   assert.equal(r.error, undefined)
   let json = null
@@ -1333,13 +1334,25 @@ describe('stamp test (dấu test xanh)', () => {
     assert.match(logText, /err-line/)
   })
 
-  test('lệnh đỏ: thoát cùng mã, không ghi dấu json nhưng vẫn giữ log', () => {
+  test('lệnh đỏ: giữ mã, log và dữ liệu tới khi chính lệnh đó đạt', () => {
     const fx = featFx()
-    const r = stampTest(fx, 'node', '-e', "console.log('truoc-khi-do'); process.exit(3)")
+    const script = write(fx.root, 'retry.cjs', `
+      const fs = require('fs')
+      console.log('truoc-khi-do', process.env.FLOW_TMP)
+      if (!fs.existsSync('../ok')) process.exit(3)
+    `)
+    const r = stampTest(fx, 'node', script)
     assert.equal(r.status, 3)
     assert.match(r.stdout, /truoc-khi-do/)
     assert.ok(!fs.existsSync(stampFile(fx, 'json')))
     assert.match(fs.readFileSync(stampFile(fx, 'log'), 'utf8'), /truoc-khi-do/)
+    const dir = r.stdout.match(/truoc-khi-do (.+)/)[1].trim()
+    assert.ok(r.stderr.includes(dir))
+    assert.equal(stampTest(fx, 'node', '-v').status, 0)
+    assert.match(fs.readFileSync(path.join(dir, 'flow-test.log'), 'utf8'), /truoc-khi-do/)
+    write(fx.root, 'ok', '')
+    assert.equal(stampTest(fx, 'node', script).status, 0)
+    assert.ok(!fs.existsSync(dir))
   })
 
   test('lệnh không tồn tại ⇒ thoát ≠ 0, không ghi dấu', () => {

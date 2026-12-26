@@ -23,8 +23,9 @@ hoặc phải đổi/cắt yêu cầu rõ; không hỏi thông số kỹ thuật
    Tuyệt đối không lách cổng an toàn, không sửa kit giữa dự án. Bảo vệ khoá, dữ liệu, thư mục và nhánh chính.
 
 ## Khi chạy thử và giao việc
-- `flow-gate.mjs stamp test` tự dọn tệp tạm. Lệnh thử riêng chạy qua `node ~/.claude/hooks/don.mjs --chay "lệnh"`.
-  Dùng `FLOW_TMP` trong tiến trình con cho dữ liệu thử, lưu báo cáo cần giữ bên ngoài. Xong việc nào dọn ngay thư mục tạm riêng của việc đó bằng `don.mjs`, kể cả không gộp code. Giữ dữ liệu thật, đồ dùng chung và phiên đang chạy.
+- `flow-gate.mjs stamp test` và `node ~/.claude/hooks/don.mjs --chay "lệnh"` tạo `FLOW_TMP` riêng. Lỗi thì đọc bằng chứng ở đường dẫn được in ra.
+  Chạy lại đúng lệnh tại cùng thư mục. Đạt thì tự dọn cả các lượt lỗi trước, bỏ dở thì quét sau 7 ngày không hoạt động. Lưu báo cáo QA cần giữ bên ngoài.
+  Xong việc dọn đồ tạm khác của việc đó bằng `don.mjs`, kể cả không gộp code. Giữ dữ liệu thật, cache chung và phiên đang chạy.
 - Worker Claude, kể cả UI, review và workflow lồng nhau, dùng Sonnet 5.6 (`claude-sonnet-5-6`). Không gọi Opus dự phòng.
   Các nhà khác theo bảng vai. Trong T3, làn chẵn việc nhỏ và chạy test có thêm GLM Flash và DeepSeek Flash qua Factory.
 
