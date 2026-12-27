@@ -12,7 +12,7 @@ Gọi `orchestrator_capabilities` một lần trước `delegate_task` đầu ti
 ## Giao AI phụ: luồng con, chạy song song [c2sg] [jp99]
 
 1. `coder*`, `reviewer`, `security-reviewer`, `researcher`, `recon`, `test-runner`, `debugger` bắt buộc chạy
-   `node ~/.claude/hooks/t3.mjs giao <vai> --lan <n>` rồi `delegate_task`. Làn lẻ bên chính, chẵn bên khác (có Factory cho việc nhỏ/test).
+   `node ~/.claude/hooks/t3.mjs giao <vai> --lan <n> --viec <mã-duy-nhất>` rồi `delegate_task`. Xem `references/dieu-phoi.md` trước khi giao.
    Chỉ thay bằng Agent Claude khi user chỉ định hoặc hết bước ngoài.
 2. `delegate_task` với `target` = `buoc[0].target`; `isolation: "shared"` cho vai chỉ đọc và làn viết có `scope=` không giao nhau (người
    điều phối kiểm và commit chung); `"worktree"` chỉ khi sửa chồng file, đụng build/dev-server/DB/cài gói hoặc user đòi nhánh/PR riêng —
@@ -21,10 +21,9 @@ Gọi `orchestrator_capabilities` một lần trước `delegate_task` đầu ti
    dán mã `[mã4]` vào brief. `task` = brief theo `flow-team` (`assets/brief-receipt.md`), mở đầu: "Việc người điều phối giao cho bạn (luồng
    con). Không gộp, không push, không xoá nhánh, không phát hành." Làn worktree thêm: "Xong thì commit trên nhánh của bạn; biên nhận ghi
    `commit=<sha>`." (làn `shared` không commit). Brief không chứa khoá hay dữ liệu thật.
-4. Giao xong là thôi: không chờ, không ngủ, không `task_status` lặp; T3 tự gọi lại khi luồng con xong. Chỉ chia việc khi nhanh hơn hoặc
-   cần kiểm độc lập; mặc định một bản làm việc.
-   Mỗi lần T3 gọi lại, kiểm đầu ra và áp dụng “Khi phải chờ” của `flow-team` ngay cả khi user chưa chọn demo.
-   Còn việc nối tiếp sau luồng con thì để T3 gọi lại, tránh mở hộp hỏi giữ lượt. Tôn trọng `next` của từng công cụ.
+4. Gắn `t3.mjs da-giao <ma> --task <taskId>` ngay. Không ngủ, không thăm dò. Tôn trọng `next`. Khi T3 gọi lại, kiểm kết quả,
+   ghi `t3.mjs ket-qua <ma> --dat dat|loi|huy`, xét ngay việc độc lập theo “Khi phải chờ” của `flow-team` kể cả khi chờ user.
+   Chỉ báo đang chạy khi có bằng chứng. Quay lại sau nén phải xem `bao-cao` và hàng đợi trước khi giao tiếp.
 5. [f232] Giữ tài khoản/model user chỉ định. Chỉ giao lại khi không khởi động được hoặc đã dừng và kiểm phần làm dở.
    - Gemini lỗi đăng nhập ⇒ `t3.mjs loi-login <instanceId>` (nghỉ 10 phút), chạy lại bước 1 cùng làn thêm `--bo-qua id1,id2`
      cho mọi ID đã lỗi đăng nhập của việc này. Thử hết tài khoản cùng model trước khi đổi nhà. Đăng nhập lại ⇒ `da-login <instanceId>`.
@@ -84,4 +83,5 @@ soát và ngược lại). `delegate_task` role `review`, `isolation: "shared"`,
 
 ## Đọc khi cần
 
+- `references/dieu-phoi.md` — chọn tài khoản, giữ chỗ, kiểm đích, đối chiếu 7 ngày.
 - `references/cong-cu-phu.md` — chi tiết máy phụ, nhắn/bàn giao phiên, cho user xem, hẹn giờ, cất khoá.

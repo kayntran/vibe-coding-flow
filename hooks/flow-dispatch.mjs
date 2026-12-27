@@ -389,8 +389,20 @@ const HOOKS = { agent: hookAgent, stop: hookStop, commit: hookCommit }
 const mode = process.argv[2]
 
 if (HOOKS[mode]) {
+  let notice
+  if (process.env.T3CODE_THREAD_ID && !process.env.PASEO_AGENT_ID && process.env.FLOW_T3_MODE !== 'cu') {
+    try {
+      const { sampleActivity } = await import('./lib/t3-activity.mjs')
+      await sampleActivity()
+      if (mode === 'commit') {
+        const { queueNotice } = await import('./lib/lane-ready.mjs')
+        notice = queueNotice(process.env.T3CODE_THREAD_ID)
+      }
+    } catch (e) { log('Bỏ qua lần lấy mẫu hạn mức: ' + (e.code ?? e.name)) }
+  }
   try {
-    const out = HOOKS[mode](JSON.parse(fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, '')))
+    const out = HOOKS[mode](JSON.parse(fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, ''))) ??
+      (notice && { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: notice } })
     if (out) process.stdout.write(JSON.stringify(out))
   } catch (e) {
     log(e?.stack ?? e)

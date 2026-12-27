@@ -2,7 +2,7 @@
 // Repo tạm trong os.tmpdir (nhánh main), gọi CLI qua spawnSync từ cwd bất kỳ, tự dọn khi xong.
 import { after, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawnSync, execFile } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -36,7 +36,7 @@ function write(dir, rel, content) {
 }
 
 function tmpRoot() {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lane-check-')))
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(process.env.FLOW_TMP || os.tmpdir(), 'lane-check-')))
   roots.push(root)
   return root
 }
@@ -73,6 +73,48 @@ function run(args, cwd = os.tmpdir()) {
   assert.equal(r.error, undefined)
   return { code: r.status, out: r.stdout, err: r.stderr, lines: r.stdout.split('\n').filter(Boolean) }
 }
+
+describe('ready', () => {
+  test('không cấp làn nếu hai người định sửa cùng file', () => {
+    const repo = repoWith(['shared.mjs'])
+    const plan = writePlan(repo, [['A', '', 'shared.mjs', '', '-'], ['B', '', 'shared.mjs', '', '-']])
+    const r = run(['ready', plan, 'claim', 'A', 'test'])
+    assert.notEqual(r.code, 0)
+    assert.match(r.err, /OVERLAP/)
+  })
+  test('hai phiên ở hai worktree chỉ một bên nhận làn, đúng chủ mới được đổi trạng thái', async () => {
+    const repo = repoWith(['app'])
+    const plan = writePlan(repo, [['A', '', 'a', '', '-'], ['B', '', 'b', '', 'A']])
+    commitAll(repo, 'plan')
+    const wt = path.join(path.dirname(repo), 'other')
+    git(repo, 'worktree', 'add', '--detach', wt)
+    const take = (file, id) => new Promise(resolve => {
+      execFile(process.execPath, [SCRIPT, 'ready', file, 'claim', 'A', id], { env: ENV, windowsHide: true },
+        e => resolve({ id, code: e?.code ?? 0 }))
+    })
+    const results = await Promise.all([take(plan, 'one'), take(path.join(wt, 'PLAN.md'), 'two')])
+    assert.deepEqual(results.map(r => r.code).sort(), [0, 1])
+    const winner = results.find(r => !r.code).id
+    const update = (...args) => run(['ready', plan, ...args])
+    assert.equal(update('start', 'A', 'task', '--claim', 'wrong').code, 1)
+    assert.match(update('start', 'A', 'task', '--claim', winner).out, /RUNNING A task/)
+    assert.equal(update('verified', 'A', 'other').code, 1)
+    assert.match(update('done', 'A', 'task').out, /DONE A task\r?\nWAITING B <- A/)
+    assert.equal(update('start', 'B', 'early').code, 1)
+    assert.match(update('verified', 'A', 'task').out, /VERIFIED A task\r?\nREADY B/)
+    assert.equal(git(repo, 'status', '--porcelain'), '')
+  })
+
+  test('không nhận việc nếu sai phụ thuộc hoặc có vòng', () => {
+    const repo = repoWith(['a'])
+    for (const [dep, msg] of [['X', /BAD_DEP/], ['A', /CYCLE/]]) {
+      const plan = writePlan(repo, [['A', '', 'a', '', dep]])
+      const r = run(['ready', plan])
+      assert.equal(r.code, 2)
+      assert.match(r.err, msg)
+    }
+  })
+})
 
 // ---------- plan ----------
 

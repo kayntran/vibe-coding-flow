@@ -10,6 +10,13 @@
 
 Bảng `## Làn` trong PLAN.md phải qua `node ~/.claude/hooks/lane-check.mjs plan <PLAN.md>` (exit 0). Số wave nó in ra chỉ là thứ tự
 tham khảo; giao theo **hàng sẵn sàng** (ready-queue) [jp99]:
+- Chạy `node ~/.claude/hooks/lane-check.mjs ready <PLAN.md>` ngay, sau nén và sau mỗi kết quả. Các lệnh dưới nối vào cuối lệnh này.
+  Sổ dùng chung giữa các worktree của cùng repo có cùng đường dẫn PLAN tương đối. Khi còn việc đang chạy, giữ nguyên bảng.
+- Với từng làn READY, chạy `claim <lane> <mã-giữ>` bằng mã duy nhất. Chỉ giao nếu lệnh thành công. Khi có taskId,
+  chạy `start <lane> <taskId> --claim <mã-giữ>`. Giữ mã task thật. Với phần tự làm, dùng `start <lane> <mã-riêng>`.
+- Chạy `done <lane> <taskId>` khi nhận bài. Chỉ sau khi kiểm đạt và tích hợp mới chạy `verified <lane> <taskId>`.
+  Lỗi dùng `fail <lane> <taskId>`. Sau khi xác minh đã dừng, kiểm phần dở rồi `reopen <lane> <taskId>`. Nếu chưa gửi thì dùng mã giữ.
+  Mỗi lệnh in lại hàng đợi. WARN sau 5 phút đủ điều kiện là tín hiệu kiểm tra chỗ trống, không cho phép chạy chồng việc.
 - Lúc đầu giao trong MỘT message mọi làn không có `depends_on`.
 - Mỗi khi một làn trả về và đã nhận xong (audit sạch, tích hợp vào nhánh tích hợp), thả ngay mọi làn mà toàn bộ `depends_on` đã nhận
   xong — không chờ các làn khác cùng wave, không chờ làn chậm không liên quan.

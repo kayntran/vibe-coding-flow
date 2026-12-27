@@ -31,8 +31,8 @@ sót dòng — đo 2026-09-28) · phỏng vấn · việc Fast/Standard gọn ho
 
 Chia nhiều làn ⇒ đọc `references/chay-song-song.md` trước khi giao. Cốt lõi:
 - Song song khi có ≥ 2 mảnh độc lập, `scope=` tách file, mỗi mảnh đáng kể (≥ ~2–3 phút); tuần tự khi chỉ 1 mảnh nhỏ hoặc sửa chồng file.
-- Bảng `## Làn` trong PLAN.md phải qua `node ~/.claude/hooks/lane-check.mjs plan <PLAN.md>` (exit 0). Giao theo **hàng sẵn sàng**: làn
-  nào mọi `depends_on` đã nhận xong là thả ngay, không chờ cả wave hay làn chậm không liên quan.
+- Bảng `## Làn` phải qua `node ~/.claude/hooks/lane-check.mjs plan <PLAN.md>` (exit 0). Dùng `ready` và `claim` theo hướng dẫn trên.
+  Giao ngay mọi làn đủ phụ thuộc, không chờ cả nhóm.
 - Mặc định `isolation: "shared"` cho vai chỉ đọc và các làn viết có `scope=` tách bạch hoàn toàn (không giao nhau, không tranh build/dev-server/DB/port; người điều phối commit chung). **Cấm tạo worktree riêng cho từng làn nhỏ** (`-a`, `-b`, `-c`…); chỉ dùng `isolation: "worktree"` (đặt trong `.claude/worktrees/`) khi sửa chồng file/đụng build-DB hoặc cần nhánh riêng, **tối đa 2–3 worktree/repo** và gỡ ngay khi tích hợp xong làn đó bằng `don.mjs`. Brief ghi `lane=` và `scope=`.
 - Cô lập dữ liệu mỗi làn: database thử riêng, dữ liệu thử riêng, khoá test riêng, ghi rõ trong brief; cấm chép `.env` của thư mục
   chính, cấm nối database thật. Làn dùng `worktree` cũng chỉ cô lập file: không chạy migration đồng thời lên cùng DB local.

@@ -3,6 +3,7 @@
 // Công cụ CLI (không phải hook): lỗi nội bộ/đầu vào không phân tích được ⇒ stderr + exit 2, không fail-open.
 //
 //   node lane-check.mjs plan <PLAN.md> [--repo <dir>]
+//   node lane-check.mjs ready <PLAN.md> [claim|start|done|verified|fail|reopen <lane> <taskId>] [--claim <id>]
 //   node lane-check.mjs audit <PLAN.md> <lane> [--branch <b>] [--base main] [--worktree <path>] [--repo <dir>] [--plan-orig <PLAN gốc>]
 //     (so commit `base...branch` + thay đổi chưa commit ở worktree đang checkout nhánh đó; --plan-orig: <PLAN.md> là bản chép trước lượt,
 //      PLAN gốc trong worktree bị sửa ⇒ luôn OUTSIDE — worker-run dùng để worker không tự nới phạm vi)
@@ -206,11 +207,41 @@ function findCycles(lanes, byName) {
   return [...cycles.values()]
 }
 
-function cmdPlan(argv) {
+function dependencyErrors(lanes, byName) {
+  const errors = []
+  for (const l of lanes) for (const d of l.deps) {
+    if (!byName.has(d)) errors.push(`BAD_DEP ${l.name} depends_on unknown lane ${d}`)
+  }
+  for (const c of findCycles(lanes, byName)) errors.push(`CYCLE ${c.join(' -> ')}`)
+  return errors
+}
+
+async function cmdReady(argv) {
+  const { pos, opts } = parseArgs(argv, ['claim'])
+  const [file, action, lane, id] = pos
+  if (![1, 4].includes(pos.length) || (opts.claim && action !== 'start')) fail(USAGE)
+  const plan = fs.realpathSync.native(file)
+  const root = repoRoot(path.dirname(plan))
+  const common = gitOk(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim()
+  const { ready } = await import('./lib/lane-ready.mjs')
+  return ready(common, sameKey(path.relative(root, plan)), () => {
+    const lanes = parsePlan(plan)
+    if (action === 'claim' || action === 'start') {
+      // cmdPlan gắn danh sách file khớp glob. Không để trạng thái thư mục đổi dấu vân tay của hàng đợi.
+      const check = cmdPlan([plan], lanes.map(lane => ({ ...lane })))
+      if (check.code) fail(check.lines.join('\n'))
+    }
+    const errors = dependencyErrors(lanes, new Map(lanes.map(l => [l.name, l])))
+    if (errors.length) fail(errors.join('\n'))
+    return lanes
+  }, { action, lane, id, claim: opts.claim }, Date.now, { thread: process.env.FLOW_TMP ? undefined : process.env.T3CODE_THREAD_ID })
+}
+
+function cmdPlan(argv, parsed) {
   const { pos, opts } = parseArgs(argv, ['repo'])
   if (pos.length !== 1) fail('cú pháp: plan <PLAN.md> [--repo <dir>]')
   const planFile = path.resolve(pos[0])
-  const lanes = parsePlan(planFile)
+  const lanes = parsed ?? parsePlan(planFile)
   const repo = repoRoot(opts.repo ? path.resolve(opts.repo) : path.dirname(planFile))
   const tracked = gitOk(repo, ['ls-files', '-z']).split('\0').filter(Boolean)
   const hot = loadHot(repo).map(makeGlob)
@@ -279,17 +310,13 @@ function cmdPlan(argv) {
   }
 
   // depends_on: làn không tồn tại, vòng.
-  let depsOk = true
-  for (const l of lanes) for (const d of l.deps) {
-    if (!byName.has(d)) { errors.push(`BAD_DEP ${l.name} depends_on unknown lane ${d}`); depsOk = false }
-  }
-  const cycles = findCycles(lanes, byName)
-  for (const c of cycles) errors.push(`CYCLE ${c.join(' -> ')}`)
+  const issues = dependencyErrors(lanes, byName)
+  errors.push(...issues)
 
   // Wave = 1 + wave lớn nhất của các làn nó phụ thuộc.
   const out = []
   let waveCount = 0
-  if (depsOk && !cycles.length) {
+  if (!issues.length) {
     const memo = new Map()
     const waveOf = (n) => {
       if (!memo.has(n)) memo.set(n, 1 + Math.max(0, ...byName.get(n).deps.map(waveOf)))
@@ -515,6 +542,9 @@ function cmdSoi(argv) {
 
 const USAGE = `lane-check.mjs — kiểm làn song song
   plan <PLAN.md> [--repo <dir>]
+  ready <PLAN.md> [claim|start|done|verified|fail|reopen <lane> <taskId>] [--claim <id>]
+    claim <lane> <id> trước giao, start <lane> <taskId> --claim <id> sau giao
+    done chờ kiểm, verified mở phụ thuộc, reopen sau khi đã dừng hoặc lỗi
   audit <PLAN.md> <lane> [--branch <b>] [--base main] [--worktree <path>] [--repo <dir>] [--plan-orig <PLAN gốc>]
   conflicts [--base <b>] [--repo <dir>] <branch1> <branch2> [...]
   soi [--base main] [--files a,b] [--repo <dir>]`
@@ -523,6 +553,7 @@ function main(argv) {
   const [cmd, ...rest] = argv
   if (cmd === '-h' || cmd === '--help' || cmd === 'help') return { lines: [USAGE], code: 0 }
   if (cmd === 'plan') return cmdPlan(rest)
+  if (cmd === 'ready') return cmdReady(rest)
   if (cmd === 'audit') return cmdAudit(rest)
   if (cmd === 'conflicts') return cmdConflicts(rest)
   if (cmd === 'soi') return cmdSoi(rest)
@@ -530,7 +561,7 @@ function main(argv) {
 }
 
 try {
-  const { lines, code } = main(process.argv.slice(2))
+  const { lines, code } = await main(process.argv.slice(2))
   process.stdout.write(`${lines.join('\n')}\n`)
   process.exitCode = code
 } catch (e) {

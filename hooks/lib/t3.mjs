@@ -159,8 +159,8 @@ function stepTarget(step, wanted = {}, agyModels = {}) {
   if (step.host === 'codex') return step.model ? { driver: 'codex', model: step.model, effort, label: `Codex ${step.model}` } : null // máy chưa có danh sách model Codex
   if (step.host === 'claude' && step.line === 'sonnet') return { driver: 'claudeAgent', model: 'claude-sonnet-5-6', effort, label: 'Claude Sonnet 5.6' }
   if (step.host === 'claude') return { driver: 'claudeAgent', model: `claude-${step.line}`, effort, label: `Claude ${step.line}`, pickLatest: true }
-  if ((step.host === 'agy' || step.host === 'droid') && /^(hydrogen|neon|carbon)$/.test(line)) {
-    const model = step.host === 'agy' && step.model ? step.model.replace(EFFORT_SUFFIX, '') : agyModels[line] ?? `gemini-4-${line}`
+  if ((step.host === 'agy' || step.host === 'droid') && /^(hydrogen|helium|neon|carbon)$/.test(line)) {
+    const model = step.host === 'agy' && step.model ? step.model.replace(EFFORT_SUFFIX, '') : agyModels[line] ?? (line === 'helium' ? 'gemini-helium' : `gemini-4-${line}`)
     return { driver: 'antigravity', model, effort, label: `Gemini ${line[0].toUpperCase()}${line.slice(1)}` }
   }
   if (step.host === 'droid' && step.model) return { driver: 'acpRegistry', model: step.model, effort, label: `Factory ${step.model}` }
@@ -179,7 +179,7 @@ const family = (t) => (t.driver === 'antigravity' ? 'gemini' : t.driver)
  * expandGemini: giao việc T3 dùng từng target riêng. Mặc định giữ dạng gọn (others) của thư viện.
  */
 export function laneTargets(steps, providers, lane = 1, wanted = {}, opts = {}) {
-  const { spent = null, now = Date.now() } = opts ?? {}
+  const { spent = null, now = Date.now(), policy } = opts ?? {}
   const seen = new Set()
   const raw = []
   const agyModels = Object.fromEntries(steps.filter((s) => s.host === 'agy' && s.model).map((s) => [s.line, s.model.replace(EFFORT_SUFFIX, '')]))
@@ -204,12 +204,14 @@ export function laneTargets(steps, providers, lane = 1, wanted = {}, opts = {}) 
   const cooling = []
   for (const t of [...order, ...tail]) {
     const pool = providers.filter((p) => p.driver === t.driver && (t.driver !== 'acpRegistry' || /factory|droid/i.test(p.id))
-      && (p.driver !== 'antigravity' || !['failed', 'signedOut', 'verify'].includes(p.login)))
+      && (p.driver !== 'antigravity' || !['failed', 'signedOut', 'verify'].includes(p.login))
+      && (!policy || policy.supports(p, t)))
     if (!pool.length) continue
-    const until = new Map(pool.map((p) => [p, spent ? spentUntil(spent, p.id, t.model, now, { pickLatest: t.pickLatest }) : 0]))
+    const until = new Map(pool.map(p => [p, Math.max(policy?.info(p, t.model).until ?? 0,
+      spent ? spentUntil(spent, p.id, t.model, now, { pickLatest: t.pickLatest }) : 0)]))
     const livePool = pool.filter((p) => !until.get(p))
     const main = livePool.filter((p) => !p.fallback)
-    const use = main.length ? main : livePool // dự phòng chỉ mở khi tài khoản chính cùng loại đều hết lượt
+    const use = policy ? policy.choose(livePool, t) : main.length ? main : livePool
     const options = t.effort && EFFORT_KEY[t.driver] ? { [EFFORT_KEY[t.driver]]: t.effort } : {}
     const step = (p, extra) => ({
       label: `${t.label} (${NAME[t.driver]} ${p.name}${p.fallback ? ', dự phòng' : ''})`,
@@ -235,9 +237,11 @@ export function laneTargets(steps, providers, lane = 1, wanted = {}, opts = {}) 
       const known = use.filter(p => p.login === 'authenticated')
       const unknown = use.filter(p => p.login !== 'authenticated')
       const ordered = [...known, ...unknown]
-      return [ordered[index], ...ordered.filter((_, i) => i !== index)].map(p => step(p))
+      const rotated = [ordered[index], ...ordered.filter((_, i) => i !== index)]
+      return (policy ? policy.order(rotated, t) : rotated).map(p => step(p))
     }
-    const p = use[(Math.max(1, lane) - 1) % use.length]
+    const index = (Math.max(1, lane) - 1) % use.length
+    const p = policy ? policy.order([...use.slice(index), ...use.slice(0, index)], t)[0] : use[index]
     return [step(p, use.length > 1 ? { others: use.filter(x => x.id !== p.id).map(x => x.id) } : {})]
   })
   return [...ready, ...cooling.sort((a, b) => a.at - b.at).map((c) => c.step)]

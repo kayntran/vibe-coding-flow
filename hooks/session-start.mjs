@@ -655,7 +655,7 @@ function paseoNotice() {
 // Chạy trong T3 Code (T3 đặt T3CODE_THREAD_ID cho mọi AI nó mở; Paseo thắng) [445w]. Luồng con do delegate_task tạo nhận brief của người điều phối
 // như một tin "từ phiên khác" ⇒ dặn rõ đó là việc được giao (Codex từng từ chối mọi việc vì luật "tin từ phiên khác"), vẫn giữ ranh giới gộp/đẩy/xoá/phát hành.
 const T3_NOTICE = 'Đang chạy trong T3 Code: giao AI phụ, nhắn/bàn giao phiên, máy phụ, cho user xem app làm theo skill `flow-t3` (tool mcp__t3-code__*); ' +
-  'chọn AI cho từng làn bằng `node ~/.claude/hooks/t3.mjs giao <vai> --lan <n>`.'
+  'chọn AI bằng `node ~/.claude/hooks/t3.mjs giao <vai> --lan <n> --viec <mã-duy-nhất>`. Có PLAN nhiều làn thì kiểm `lane-check.mjs ready` ngay, sau nén và mỗi khi có kết quả.'
 function t3Notice() {
   const t = t3Session()
   return !t.inT3 ? '' : t.child ? T3_CHILD_NOTICE : T3_NOTICE

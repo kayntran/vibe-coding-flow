@@ -16,6 +16,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chainSteps, loadRoles } from './lib/models.mjs'
 import { recordGeminiLogin, withGeminiLogin } from './lib/t3-gemini.mjs'
+import { budgetPolicy, readBudgets, usageReport } from './lib/t3-budget.mjs'
+import { economySteps } from './lib/t3-economy.mjs'
+import { transaction, sample, reservations, logChoice, attachTask, finishTask, report } from './lib/t3-ledger.mjs'
 import { clearT3Spent, laneTargets, listT3Spent, markT3Spent, normModel, readT3State, spentUntil, t3Providers, t3StatePath } from './lib/t3.mjs'
 
 // Dòng bảng xin cho từng app (vd droid:hydrogen) — máy thiếu dòng đó thì chainSteps đã hạ xuống dòng khác, nhưng trong T3 Hydrogen chạy bằng Antigravity [c2sg].
@@ -24,11 +27,53 @@ const wantedLines = (vai, roles) => Object.fromEntries((roles.roles?.[vai]?.chai
 export function giao(vai, {
   lan = 1, bac = 0, roles = loadRoles(), steps = chainSteps(vai, { roles }), now = Date.now(), home,
   providers = withGeminiLogin(t3Providers({ home, withFallback: true }), { home, now }),
-  file = t3StatePath(home), spent = readT3State(file), boQua = [],
+  file = t3StatePath(home), spent = readT3State(file), boQua = [], policy,
 } = {}) {
   const pool = providers.filter(p => !boQua.includes(p.id))
-  const buoc = laneTargets(steps.filter((s) => s.bac >= bac), pool, lan, wantedLines(vai, roles), { spent, now, expandGemini: true })
+  const wanted = wantedLines(vai, roles)
+  const buoc = laneTargets(steps.filter((s) => s.bac >= bac), pool, lan, wanted, { spent, now, expandGemini: true, policy })
   return { vai, lan, buoc }
+}
+
+const firstTarget = plan => plan?.buoc.find(s => !s.spentUntil)?.target ?? null
+
+// Chọn và ghi trong một giao dịch ngắn. Tải danh sách model/kiểm đăng nhập trước khi giữ khóa.
+export function dispatch(vai, {
+  home, now = Date.now(), mode = 'doi-chieu', key, roles = loadRoles(), steps = chainSteps(vai, { roles }),
+  providers = withGeminiLogin(t3Providers({ home, withFallback: true }), { home, now }),
+  lan = 1, bac = 0, boQua = [], spent = readT3State(t3StatePath(home)),
+} = {}) {
+  const pool = providers.filter(p => !boQua.includes(p.id))
+  const opts = { home, now, roles, providers: pool, lan, bac, spent }
+  if (mode === 'cu' && !key) return giao(vai, { ...opts, steps })
+  const budgets = readBudgets(pool, opts)
+  // Tên cũ của DeepSeek không còn trong danh mục T3. Chỉ thay bằng đúng bản Flash cùng dòng nếu có.
+  const factory = pool.find(p => p.driver === 'acpRegistry' && /factory|droid/i.test(p.id))
+  const catalog = budgets.get(factory?.id)?.models
+  const active = mode !== 'cu' && catalog?.has('deepseek-v4.1-flash-1214') && !catalog.has('deepseek-v4.1-flash')
+    ? steps.map(s => s.host === 'droid' && s.model === 'deepseek-v4.1-flash' ? { ...s, model: 'deepseek-v4.1-flash-1214' } : s)
+    : steps
+  const trialSteps = mode === 'cu' ? active : economySteps(vai, active, pool, opts)
+  return transaction(db => {
+    const previous = sample(db, budgets, now)
+    const policy = trial => budgetPolicy(budgets, { previous, busy: reservations(db, now, trial), trial })
+    const base = giao(vai, { ...opts, steps: active, policy: mode === 'cu' ? undefined : policy(false) })
+    const trialPolicy = policy(true)
+    const trial = mode === 'cu' ? null : giao(vai, { ...opts, steps: trialSteps, policy: trialPolicy })
+    const result = mode === 'tiet-kiem' ? trial : base
+    const chosen = firstTarget(result), proposed = firstTarget(trial)
+    if (!chosen) return result
+    const usage = (target, rule) => target ? rule.info(pool.find(p => p.id === target.providerInstanceId), target.model) : null
+    const proposedUsage = usage(proposed, trialPolicy)
+    const id = logChoice(db, { now, role: vai, lane: lan, mode, key, chosen, proposed, proposedUsage,
+      selectedUsage: usage(chosen, mode === 'tiet-kiem' ? trialPolicy : policy(false)) })
+    if (key) result.ma = id
+    if (mode !== 'cu') {
+      result.chinhSach = mode
+      result.deXuat = proposed ? { target: proposed, usage: proposedUsage } : null
+    }
+    return result
+  }, opts)
 }
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -81,7 +126,10 @@ export function trangThai({ file = t3StatePath(), now = Date.now(), providers = 
 }
 
 const USAGE = [
-  'Dùng: t3.mjs giao <vai> [--lan n] [--bac n] [--bo-qua id1,id2]',
+  'Dùng: t3.mjs giao <vai> [--lan n] [--bac n] [--bo-qua id1,id2] [--viec ma] [--che-do doi-chieu|tiet-kiem|cu]',
+  '      t3.mjs han-muc | bao-cao',
+  '      t3.mjs da-giao <ma> --task <taskId>',
+  '      t3.mjs ket-qua <ma> --dat dat|loi|huy',
   '      t3.mjs loi-login <instanceId> | da-login <instanceId> (Gemini)',
   '      t3.mjs het-luot <instanceId> [--model <id>] [--den "<dòng lỗi | 30m | 21:38 | ISO>"]',
   '      t3.mjs con-luot <instanceId> [--model <id>]',
@@ -118,7 +166,7 @@ export function parseFlags(cmd, argv, allowed) {
   return { pos, opts }
 }
 
-const FLAGS = { giao: ['lan', 'bac', 'bo-qua'], 'het-luot': ['model', 'den'], 'con-luot': ['model'], 'loi-login': [], 'da-login': [] }
+const FLAGS = { giao: ['lan', 'bac', 'bo-qua', 'viec', 'che-do'], 'da-giao': ['task'], 'ket-qua': ['dat'], 'het-luot': ['model', 'den'], 'con-luot': ['model'], 'loi-login': [], 'da-login': [] }
 
 export function main(argv) {
   try {
@@ -132,18 +180,34 @@ export function main(argv) {
 
 function run(argv) {
   const [cmd, arg, ...rest] = argv
+  if (cmd === 'han-muc' || cmd === 'bao-cao') {
+    if (argv.length > 1) usage(`${cmd} không nhận tham số`)
+    const now = Date.now()
+    if (cmd === 'han-muc') {
+      const providers = withGeminiLogin(t3Providers({ withFallback: true }), { now })
+      const budgets = readBudgets(providers, { now })
+      transaction(db => sample(db, budgets, now), { now })
+      console.log(JSON.stringify(usageReport(providers, budgets, now), null, 2))
+    } else console.log(JSON.stringify(transaction(db => report(db, now), { now }), null, 2))
+    return 0
+  }
   if (cmd === 'trang-thai') {
     if (argv.length > 1) usage(`trang-thai không nhận tham số (thừa: ${argv.slice(1).join(' ')})`)
     return emit(trangThai({ providers: withGeminiLogin(t3Providers({ withFallback: true })) }))
   }
   if (!Object.hasOwn(FLAGS, cmd ?? '')) usage(cmd ? `Lệnh lạ: ${cmd}` : 'Thiếu lệnh')
   const id = arg?.trim() ?? ''
-  const noun = cmd === 'giao' ? '<vai>' : '<instanceId>'
+  const noun = cmd === 'giao' ? '<vai>' : ['da-giao', 'ket-qua'].includes(cmd) ? '<ma>' : '<instanceId>'
   if (!id || id.startsWith('-')) usage(`${cmd} cần ${noun} ngay sau tên lệnh`)
   // "|" là dấu ngăn instanceId|model trong khoá sổ hết lượt (t3Key): id chứa nó sẽ ghi/xoá nhầm mục.
   if (id.includes('|')) usage(`${cmd}: ${noun} không được chứa "|"`)
   const { pos, opts } = parseFlags(cmd, rest, FLAGS[cmd])
   if (pos.length) usage(`${cmd}: tham số thừa ${pos.join(' ')}`)
+  if (cmd === 'da-giao' || cmd === 'ket-qua') {
+    const outcome = transaction(db => cmd === 'da-giao' ? attachTask(db, id, opts.task) : finishTask(db, id, opts.dat, Date.now()))
+    console.log(JSON.stringify(outcome ?? { id, linked: true }))
+    return 0
+  }
   if (cmd === 'het-luot') return emit(hetLuot(id, { model: opts.model ?? null, den: opts.den ?? '' }))
   if (cmd === 'con-luot') return emit(conLuot(id, { model: opts.model ?? null }))
   if (cmd === 'loi-login' || cmd === 'da-login') {
@@ -157,10 +221,22 @@ function run(argv) {
   if (!(Number.isInteger(lan) && lan >= 1) || !(Number.isInteger(bac) && bac >= 0)) usage('--lan ≥ 1, --bac ≥ 0 (số nguyên)')
   const boQua = opts['bo-qua']?.split(',').map(s => s.trim()) ?? []
   if (boQua.some(s => !s || s.includes('|'))) usage('--bo-qua cần các instanceId phân cách bằng dấu phẩy')
-  const r = giao(id, { lan, bac, boQua })
+  const mode = opts['che-do'] ?? process.env.FLOW_T3_MODE ?? 'doi-chieu'
+  if (!['cu', 'doi-chieu', 'tiet-kiem'].includes(mode)) usage('--che-do cần cu, doi-chieu hoặc tiet-kiem')
+  if (opts.viec && !/^[\w.:-]{1,200}$/.test(opts.viec)) usage('--viec cần mã duy nhất, tối đa 200 ký tự')
+  let r
+  if (!process.getBuiltinModule?.('node:sqlite') && !opts.viec && mode === 'doi-chieu') {
+    console.error('Máy thiếu node:sqlite, dùng bảng cũ cho lượt xem thử, không ghi sổ.')
+    r = giao(id, { lan, bac, boQua })
+  } else r = dispatch(id, { lan, bac, boQua, mode, key: opts.viec })
   if (!r.buoc.length) { console.error(`Vai ${id}: không có bước nào chạy được bằng tài khoản đang bật trong T3 (xem orchestrator_capabilities).`); return 1 }
-  if (r.buoc[0].spentUntil) console.error(`Vai ${id}: mọi bước đang hết lượt; bước đầu mở lại sớm nhất lúc ${gio(Date.parse(r.buoc[0].spentUntil))} (xem t3.mjs trang-thai).`)
-  console.log(JSON.stringify(r, null, 2))
+  if (r.buoc[0].spentUntil) {
+    console.error(`Vai ${id}: mọi bước đang hết lượt; bước đầu mở lại sớm nhất lúc ${gio(Date.parse(r.buoc[0].spentUntil))} (xem t3.mjs trang-thai).`)
+    return 1
+  }
+  // Lượt thật chỉ đưa quyết định cần thi hành vào ngữ cảnh, đề xuất nằm trong báo cáo.
+  if (opts.viec) delete r.deXuat
+  console.log(JSON.stringify(r, null, opts.viec ? 0 : 2))
   return 0
 }
 
