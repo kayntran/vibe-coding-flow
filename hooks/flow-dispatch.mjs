@@ -389,20 +389,17 @@ const HOOKS = { agent: hookAgent, stop: hookStop, commit: hookCommit }
 const mode = process.argv[2]
 
 if (HOOKS[mode]) {
-  let notice
-  if (process.env.T3CODE_THREAD_ID && !process.env.PASEO_AGENT_ID && process.env.FLOW_T3_MODE !== 'cu') {
-    try {
-      const { sampleActivity } = await import('./lib/t3-activity.mjs')
-      await sampleActivity()
-      if (mode === 'commit') {
-        const { queueNotice } = await import('./lib/lane-ready.mjs')
-        notice = queueNotice(process.env.T3CODE_THREAD_ID)
-      }
-    } catch (e) { log('Bỏ qua lần lấy mẫu hạn mức: ' + (e.code ?? e.name)) }
-  }
   try {
-    const out = HOOKS[mode](JSON.parse(fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, ''))) ??
-      (notice && { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: notice } })
+    let out = HOOKS[mode](JSON.parse(fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, '')))
+    if (process.env.T3CODE_THREAD_ID) {
+      const { t3Activity } = await import('./lib/t3-activity.mjs')
+      const notice = await t3Activity(mode === 'commit', (where, e) => log(where + ': ' + (e.code ?? e.name)))
+      if (notice) {
+        out ??= { hookSpecificOutput: { hookEventName: 'PreToolUse' } }
+        const hook = out.hookSpecificOutput
+        hook.additionalContext = [hook.additionalContext, notice].filter(Boolean).join('\n')
+      }
+    }
     if (out) process.stdout.write(JSON.stringify(out))
   } catch (e) {
     log(e?.stack ?? e)

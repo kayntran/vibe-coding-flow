@@ -98,6 +98,32 @@ test('đích thực chỉ lấy từ T3, từ chối khi đang chạy, báo mode
   }
 })
 
+test('đã gửi không đồng nghĩa đã chạy, không tính đạt khi T3 chưa tạo lượt', { skip: !sqlite }, t => {
+  const { home, tx } = fixture(t)
+  const id = tx(db => logChoice(db, job))
+  tx(db => attachTask(db, id, 'node:delegated-task:queued'))
+  const dir = path.join(home, '.t3', 'userdata')
+  fs.mkdirSync(dir, { recursive: true })
+  const db = new sqlite.DatabaseSync(path.join(dir, 'statev2.sqlite'))
+  try {
+    db.exec(`CREATE TABLE orchestration_v2_projection_provider_threads(provider_thread_id,provider_instance_id);
+      CREATE TABLE orchestration_v2_projection_provider_turns(provider_thread_id,thread_id,payload_json,status,started_at);
+      CREATE TABLE orchestration_v2_projection_runs(thread_id,status,requested_at);
+      INSERT INTO orchestration_v2_projection_provider_threads VALUES (1,'c');
+      INSERT INTO orchestration_v2_projection_provider_turns VALUES (1,'thread:delegated-task:queued','{}','completed',5);
+      INSERT INTO orchestration_v2_projection_runs VALUES ('thread:delegated-task:queued','running',10);`)
+    const summary = tx(d => report(d, now + 301000, home))
+    assert.equal(summary.pending[0].state, 'sent')
+    assert.equal(summary.pending[0].needsCheck, true)
+    assert.equal(summary.recent[0].state, 'sent')
+    assert.throws(() => tx(d => finishTask(d, id, 'huy', now, home)), /chưa dừng/)
+    db.exec("UPDATE orchestration_v2_projection_runs SET status='interrupted'")
+    assert.throws(() => tx(d => finishTask(d, id, 'dat', now, home)), /bằng chứng/)
+    assert.equal(tx(d => finishTask(d, id, 'huy', now, home)).verifiedTarget, null)
+    assert.equal(tx(d => report(d, now, home)).groups[0].cancelled, 1)
+  } finally { db.close() }
+})
+
 test('mẫu trùng chỉ ghi một lần, tách kỳ và loại mẫu quá 24 giờ', { skip: !sqlite }, (t) => {
   const { tx } = fixture(t)
   const read = (at, reset, left) =>

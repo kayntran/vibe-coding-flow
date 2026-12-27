@@ -3,6 +3,23 @@ import os from 'node:os'
 import path from 'node:path'
 import fs from 'node:fs'
 
+// Tách hai phép đọc. Sổ hạn mức bị khóa không được làm mất nhắc việc.
+export async function t3Activity(checkQueue, onError) {
+  const thread = process.env.T3CODE_THREAD_ID
+  if (!thread || process.env.PASEO_AGENT_ID || process.env.FLOW_T3_MODE === 'cu') return null
+  try {
+    await sampleActivity()
+  } catch (e) { onError('sample', e) }
+  if (!checkQueue || thread.startsWith('thread:delegated-task:')) return null
+  try {
+    const { queueNotice } = await import('./lane-ready.mjs')
+    return queueNotice(thread)
+  } catch (e) {
+    onError('queue', e)
+    return null
+  }
+}
+
 export async function sampleActivity({ home = os.homedir(), now = Date.now() } = {}) {
   const marker = path.join(home, '.claude', 'cache', 't3-last-sample')
   const stamp = fs.statSync(marker, { throwIfNoEntry: false })?.mtimeMs

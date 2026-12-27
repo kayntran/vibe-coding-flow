@@ -2,8 +2,8 @@
 //   pre-tool      PreToolUse: stdin camelCase {hookEventName, cwd, toolCall:{name,args}} → stdout {"decision":"allow|deny|ask","reason"?}
 //   stop          Stop: hookStop của flow-gate → {"decision":"continue","reason"} (giữ agent làm nốt) hoặc {"decision":"stop"}
 //   session-start SessionStart: chạy session-start.mjs → {"injectSteps":[{"systemMessage":{"systemMessage":"…"}}]} (rỗng ⇒ {})
-//   pre-invocation PreInvocation: CHỈ lần gọi model đầu của lượt (invocationNum 0) ⇒ lib/kit-seen.mjs turnNotice(conversationId): luật/skill kit vừa đổi
-//                 trong lúc phiên mở ⇒ một systemMessage nạp lại; còn lại {} (không chặn, không terminate)
+//   pre-invocation PreInvocation: lần gọi đầu của lượt (invocationNum 0) nhắc luật/skill vừa đổi.
+//                 Trong T3 còn lấy mẫu theo hoạt động và nhắc làn chờ quá lâu, kể cả giữa lượt.
 //   deny-rules    in JSON mảng luật `permissions.deny` lớp 2 (chặn bằng regex ở quyền agy, độc lập với hook) để dán vào settings.json của agy
 // Hợp đồng agy: docs hooks (~/.gemini/antigravity-cli/builtin/skills/agy-customizations/docs/hooks.md) và D:\tmp\agy-host\ket-qua.md. Exit code của hook agy KHÔNG có nghĩa ⇒ luôn exit 0, quyết định nằm ở stdout.
 //
@@ -296,7 +296,16 @@ async function main(argv) {
   } else if (mode === 'pre-invocation') {
     let raw = null
     try { raw = JSON.parse(readStdin()) } catch {}
-    emit(buildPreInvocation(raw))
+    const out = buildPreInvocation(raw)
+    // Gemini gọi PreInvocation trong lượt dài, không đi qua flow-dispatch commit.
+    if (process.env.T3CODE_THREAD_ID && isObj(raw) && Number.isInteger(raw.invocationNum)) {
+      try {
+        const { t3Activity } = await import('./lib/t3-activity.mjs')
+        const message = await t3Activity(true, (where, e) => log('pre-invocation', where + ': ' + errTag(e)))
+        if (message) (out.injectSteps ??= []).push({ systemMessage: { systemMessage: message } })
+      } catch (e) { log('pre-invocation', errTag(e)) }
+    }
+    emit(out)
   } else if (mode === 'deny-rules') {
     const { agyLayer2Deny } = await import('./lib/hostgen.mjs')
     process.stdout.write(JSON.stringify(agyLayer2Deny(), null, 2) + '\n')

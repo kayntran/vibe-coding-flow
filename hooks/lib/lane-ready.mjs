@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { readState, writeJsonAtomic } from './codex-accounts.mjs'
+import { observeTask } from './t3-ledger.mjs'
 import { withLock, saveRegistry } from '../wt-env.mjs'
 
 const hash = value => createHash('sha256').update(value).digest('hex')
@@ -90,7 +91,14 @@ export async function ready(common, key, readPlan, request = {}, clock = Date.no
     const lines = error ? [`FAIL ${error}`] : []
     rows.forEach(({ status, since, id }, i) => {
       const name = lanes[i].name
-      lines.push(`${status} ${name}${id ? ' ' + id : ''}${missing[i].length ? ' <- ' + missing[i].join(', ') : ''}`)
+      let display = status
+      if (status === 'RUNNING' && /^(node|thread):delegated-task:/.test(id)) {
+        const task = observeTask(id.replace(/^node:/, 'thread:'), home)
+        display = task?.started ? 'RUNNING' : 'SENT'
+        if (['completed','failed','interrupted','cancelled'].includes(task?.status)) display = 'NEEDS_REVIEW'
+      }
+      lines.push(`${display} ${name}${id ? ' ' + id : ''}${missing[i].length ? ' <- ' + missing[i].join(', ') : ''}`)
+      if (display === 'SENT' && now - since >= 300000) lines.push(`WARN ${name} đã gửi từ 5 phút, chưa xác nhận bắt đầu`)
       if (status === 'READY' && now - since >= 300_000) lines.push(`WARN ${name} sẵn sàng đã ${Math.floor((now - since) / 60_000)} phút`)
     })
     return { lines, code: error ? 1 : 0 }
