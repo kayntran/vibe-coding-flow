@@ -10,10 +10,18 @@ user-invocable: false
 Đang ở T3 Code ⇒ tìm phiên bằng `t3_thread_list`, nhắn bằng `t3_thread_send`, mở phiên mới bằng `t3_thread_launch` (skill `flow-t3`).
 
 Trong T3, mỗi dự án tự nhận phiên chính đầu tiên còn khả dụng làm điều phối. Mở thêm phiên không đổi vai. Không tự mở phiên ở dự án trống.
+Phiên nhập từ CLI được tính từ tin nhắn đầu tiên của người dùng trong T3. Chỉ nhập lịch sử chưa đủ để nhận điều phối.
 Tra đúng dự án và phiên điều phối qua `node ~/.claude/hooks/t3.mjs dieu-phoi`, không đoán theo tên hay dấu 🧭.
 Chỉ khi user yêu cầu chuyển vai, chạy `node ~/.claude/hooks/t3.mjs dieu-phoi --nhan` ở phiên đích hoặc `--chuyen <threadId>` từ cùng dự án.
 Kiểm tra lại đích sau khi chuyển. Giữ nguyên worker đang chạy, không giao lại. Phiên mới đọc tiến độ, hàng đợi và `t3.mjs bao-cao` trước khi giao.
 Ngoài T3 có thể nhận biết phiên điều phối qua tên bắt đầu bằng 🧭.
+
+## Khi giao tiếp việc cho phiên riêng trong T3
+
+- Phiên riêng hiện Done khi kết thúc lượt. Nó không có cơ chế trả kết quả tự động của `delegate_task`.
+  Nếu user giao phối hợp các phiên sẵn có, khi gửi việc bằng `t3_thread_send` hãy ghi rõ phiên nhận kết quả, phạm vi, tiêu chí xong và yêu cầu báo lại đúng một lần khi xong hoặc bị chặn.
+- Nhận bàn giao thì kiểm bằng chứng, cập nhật hàng đợi và làm ngay phần tiếp theo đủ điều kiện trong phạm vi. Nếu hết việc, nêu phần đã xong và phụ thuộc thực sự còn thiếu.
+  Không tự kéo dài công việc, không nhắn vòng lặp, không giao trùng và không tự khởi động lại phiên đã được yêu cầu dừng.
 Tìm địa chỉ bằng `ListAgents`, gửi bằng `SendMessage` (tên đúng như dòng liệt kê; dòng đầu tin tự đủ nghĩa vì người nhận
 chỉ thấy dòng đó). Nhận thông báo tin bị "held" (hai phiên khác chế độ quyền nên tin không tới) ⇒ gửi lại bằng
 `mcp__ccd_session_mgmt__send_message` với `local_…` id (lấy từ `list_sessions`) — đường này vào phiên kia như một lượt

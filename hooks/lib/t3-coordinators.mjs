@@ -12,17 +12,39 @@ const active = new Set(['queued', 'preparing', 'starting', 'running', 'waiting']
 const day = 86400000
 const hash = s => createHash('sha256').update(s).digest('hex')
 
-// Không đọc tiêu đề hội thoại. Một worker, phiên hệ thống hay phiên đã lưu trữ không được nhận điều phối.
+// Phiên nhập có createdBy=system, chỉ nhận khi người dùng đã thật sự gửi việc trong T3.
+// Không lấy giờ nhập lịch sử làm ngày bắt đầu làm việc. Chỉ đọc trường nguồn và thời điểm.
+const importedSQL = `SELECT m.created_at FROM orchestration_v2_projection_messages m
+  WHERE m.thread_id=? AND m.role='user'
+    AND json_extract(m.payload_json,'$.createdBy')='user'
+    AND json_extract(m.payload_json,'$.creationSource') IN ('web','mobile')
+  ORDER BY m.created_at LIMIT 1`
+
 const rootsSQL = `SELECT t.project_id projectId,t.thread_id threadId,r.status,
-  t.created_at created,
+  t.created_at created, json_extract(t.payload_json,'$.createdBy') creator,
   json_extract(pt.payload_json,'$.nativeThreadRef.nativeId') nativeId
   FROM orchestration_v2_projection_threads t
   LEFT JOIN orchestration_v2_projection_runs r ON r.run_id=(
     SELECT run_id FROM orchestration_v2_projection_runs WHERE thread_id=t.thread_id ORDER BY ordinal DESC LIMIT 1)
   LEFT JOIN orchestration_v2_projection_provider_threads pt ON pt.provider_thread_id=t.active_provider_thread_id
   WHERE t.deleted_at IS NULL AND t.archived_at IS NULL AND t.thread_id NOT LIKE 'thread:delegated-task:%'
-    AND json_extract(t.payload_json,'$.createdBy') IN ('user','agent')
+    AND (json_extract(t.payload_json,'$.createdBy') IN ('user','agent')
+      OR (t.thread_id LIKE 'import:%' AND json_extract(t.payload_json,'$.createdBy')='system' AND r.run_id IS NOT NULL))
     AND coalesce(json_extract(t.payload_json,'$.lineage.relationshipToParent'),'') <> 'subagent'`
+
+function readRoots(db) {
+  const roots = db.prepare(rootsSQL).all()
+  if (!roots.some(r => r.creator === 'system')) return roots
+  const hasMessages = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='orchestration_v2_projection_messages'").get()
+  const firstUser = hasMessages && db.prepare(importedSQL)
+  return roots.filter(r => {
+    if (r.creator !== 'system') return true
+    const date = firstUser?.get(r.threadId)?.created_at
+    if (!Number.isFinite(Date.parse(date))) return false
+    r.created = date
+    return true
+  })
+}
 
 const workersSQL = `SELECT t.project_id projectId,t.thread_id threadId,r.status
   FROM orchestration_v2_projection_threads t
@@ -38,7 +60,7 @@ function snapshot(home, since, now) {
     db.exec('PRAGMA busy_timeout=100; PRAGMA query_only=ON; BEGIN')
     const projects = db.prepare('SELECT project_id projectId, title, workspace_root folder FROM projection_projects WHERE archived_at IS NULL AND deleted_at IS NULL')
       .all().filter(p => !p.folder || path.resolve(p.folder) !== path.resolve(home, '.t3', 'scratch'))
-    const out = { projects, roots: db.prepare(rootsSQL).all(), workers: [], errors: [] }
+    const out = { projects, roots: readRoots(db), workers: [], errors: [] }
     if (since != null) {
       const range = [new Date(since).toISOString(), new Date(now).toISOString()]
       out.workers = db.prepare(workersSQL).all(...range)
@@ -79,6 +101,7 @@ function store(db, data, { now, home, root, audit, transfer }) {
       project_id TEXT, previous_id TEXT, thread_id TEXT, reason TEXT, at INTEGER)`)
   const prior = new Map(db.prepare('SELECT * FROM project_coordinators').all().map(r => [r.project_id, r]))
   const recorded = new Set(db.prepare('SELECT DISTINCT project_id FROM coordinator_events').all().map(r => r.project_id))
+  const manual = new Set(db.prepare("SELECT DISTINCT project_id FROM coordinator_events WHERE reason='transfer'").all().map(r => r.project_id))
   const record = db.prepare('INSERT INTO coordinator_events VALUES (?,?,?,?,?)')
   let selected
   if (transfer) {
@@ -102,9 +125,12 @@ function store(db, data, { now, home, root, audit, transfer }) {
     if (old?.updated_at > now) throw new Error('Sổ vừa được cập nhật, hãy đọc lại trước khi đổi điều phối.')
     // Khi tiếp quản dự án đã có phiên đang làm, giữ người đang điều phối. Sau đó chỉ chuyển khi được yêu cầu hoặc phiên đã đóng.
     const keep = recorded.has(id) || old?.state === 'active' ? old?.thread_id : null
-    const lead = chooseCoordinator(roots, explicit ? selected.threadId : keep)
-    if (!recorded.has(id) || old?.thread_id !== lead.threadId) {
-      record.run(id, old?.thread_id ?? null, lead.threadId, explicit ? 'transfer' : !lead.threadId ? 'missing' : keep ? 'replaced' : 'first', now)
+    const incumbent = roots.find(r => r.threadId === keep)
+    const repair = incumbent && !manual.has(id) && !active.has(incumbent.status) &&
+      roots.some(r => r.creator === 'system' && r.created < incumbent.created)
+    const lead = chooseCoordinator(roots, explicit ? selected.threadId : repair ? null : keep)
+    if (explicit || !recorded.has(id) || old?.thread_id !== lead.threadId) {
+      record.run(id, old?.thread_id ?? null, lead.threadId, explicit ? 'transfer' : !lead.threadId ? 'missing' : repair ? 'import-fixed' : keep ? 'replaced' : 'first', now)
     }
     put.run(id, lead.threadId, lead.state, lead.activeRoots, now)
     prior.delete(id)

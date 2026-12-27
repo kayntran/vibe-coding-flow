@@ -93,6 +93,35 @@ test('dự án chưa có phiên chờ lần đầu, không tạo worker, không 
   assert.equal(get('empty'),undefined)
 })
 
+test('nhận lại phiên nhập đã có lượt người dùng trước khi chọn nhầm phiên khác, tôn trọng chuyển tay',opt,t=>{
+  const {db,add,opts,get}=setup(t)
+  add('p','import:claudeAgent:main',-9000,'system',null,'running')
+  add('p','import:unopened',-11000,'system')
+  add('p','import:child',-13000,'system','subagent')
+  assert.equal(get('p').threadId,'first')
+  db.exec('CREATE TABLE orchestration_v2_projection_messages(thread_id,role,created_at,payload_json)')
+  const input = (id,source) => db.prepare('INSERT INTO orchestration_v2_projection_messages VALUES (?,?,?,?)')
+    .run(id,'user',new Date(now-6000).toISOString(),JSON.stringify({createdBy:'user',creationSource:source}))
+  input('import:unopened','server')
+  input('import:child','web')
+  assert.equal(get('p').threadId,'first')
+  input('import:claudeAgent:main','mobile')
+  assert.equal(get('p').threadId,'import:claudeAgent:main')
+  assert.equal(get('p').activeRoots,2)
+  transferCoordinator('import:claudeAgent:main','first',opts)
+  assert.equal(get('p').threadId,'first')
+})
+
+test('phiên nhập chỉ dùng sau này không lấy vai từ phiên đầu', opt,t=>{
+  const {db,add,get}=setup(t)
+  add('p','import:old',-8000,'system')
+  assert.equal(get('p').threadId,'first')
+  db.exec('CREATE TABLE orchestration_v2_projection_messages(thread_id,role,created_at,payload_json)')
+  db.prepare('INSERT INTO orchestration_v2_projection_messages VALUES (?,?,?,?)').run('import:old','user',
+    new Date(now-1000).toISOString(),JSON.stringify({createdBy:'user',creationSource:'web'}))
+  assert.equal(get('p').threadId,'first')
+})
+
 test('đổi vai giữa lượt kể cả khi phiên nghỉ, nhắc một lần, không nhắc worker',opt,t=>{
   const {opts}=setup(t)
   assert.match(coordinatorNotice('first',opts),/Bạn là phiên điều phối/)
