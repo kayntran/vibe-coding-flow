@@ -95,7 +95,7 @@ export function judge(role, prompt, reg, o = {}) {
   const run = (vai) => `node ~/.claude/hooks/worker-run.mjs --vai ${vai} --wt <worktree> --brief <file>`
   // Trong T3 Code [445w]: giao bằng delegate_task (luồng con xem được), target lấy từ t3.mjs giao; ngoài T3 giữ worker-run.
   const how = t3.inT3
-    ? `Trong T3: \`node ~/.claude/hooks/t3.mjs giao ${role} --lan <n>\` rồi gọi mcp__t3-code__delegate_task với buoc[0].target, isolation "worktree" (bước đó hỏng ⇒ bước kế; Claude luôn cuối). `
+    ? `Trong T3: \`node ~/.claude/hooks/t3.mjs giao ${role} --lan <n>\` rồi gọi mcp__t3-code__delegate_task với buoc[0].target theo flow-t3. Gemini lỗi đăng nhập ⇒ loi-login riêng ID đó, lấy lại danh sách với --bo-qua các ID đã lỗi, thử tài khoản cùng model trước. `
     : `Lệnh: ${run(role)} (AI ngoài hỏng thì worker-run tự leo bậc và trả exit 4 khi tới lượt Claude). `
   const text = `Bảng chia việc [41pq] giao vai \`${role}\` cho ${label(chain[0])}, không phải Claude — để dành lượt Claude. ${how}` +
     'Cần Claude vì lý do khác ⇒ thêm dòng `dùng-claude: <lý do>` vào brief.'

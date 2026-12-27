@@ -176,6 +176,7 @@ const family = (t) => (t.driver === 'antigravity' ? 'gemini' : t.driver)
  * opts = { spent, now }: spent là sổ hết lượt (readT3State) — không truyền ⇒ không đọc đĩa, mọi tài khoản coi như còn lượt.
  * Mỗi bước xoay làn chỉ trong tài khoản còn lượt (dự phòng `fallback` chỉ khi tài khoản chính cùng loại hết sạch); bước mà mọi tài khoản
  * đang hết lượt bị đẩy xuống sau mọi bước còn chạy được, giờ mở lại sớm nhất trước, kèm `spentUntil` (ISO).
+ * expandGemini: giao việc T3 dùng từng target riêng. Mặc định giữ dạng gọn (others) của thư viện.
  */
 export function laneTargets(steps, providers, lane = 1, wanted = {}, opts = {}) {
   const { spent = null, now = Date.now() } = opts ?? {}
@@ -202,7 +203,8 @@ export function laneTargets(steps, providers, lane = 1, wanted = {}, opts = {}) 
   const out = []
   const cooling = []
   for (const t of [...order, ...tail]) {
-    const pool = providers.filter((p) => p.driver === t.driver && (t.driver !== 'acpRegistry' || /factory|droid/i.test(p.id)))
+    const pool = providers.filter((p) => p.driver === t.driver && (t.driver !== 'acpRegistry' || /factory|droid/i.test(p.id))
+      && (p.driver !== 'antigravity' || !['failed', 'signedOut', 'verify'].includes(p.login)))
     if (!pool.length) continue
     const until = new Map(pool.map((p) => [p, spent ? spentUntil(spent, p.id, t.model, now, { pickLatest: t.pickLatest }) : 0]))
     const livePool = pool.filter((p) => !until.get(p))
@@ -217,12 +219,26 @@ export function laneTargets(steps, providers, lane = 1, wanted = {}, opts = {}) 
       ...extra,
     })
     if (use.length) {
-      const p = use[(Math.max(1, lane) - 1) % use.length] // xoay tài khoản theo làn (3 tài khoản Antigravity…), chỉ trong tài khoản còn lượt
-      out.push(step(p, use.length > 1 ? { others: use.filter((x) => x.id !== p.id).map((x) => x.id) } : {}))
+      out.push({ t, use, step })
     } else {
       const p = [...pool].sort((a, b) => until.get(a) - until.get(b))[0] // mọi tài khoản hết lượt ⇒ tài khoản mở lại sớm nhất
       cooling.push({ at: until.get(p), step: step(p, { spentUntil: new Date(until.get(p)).toISOString() }) })
     }
   }
-  return [...out, ...cooling.sort((a, b) => a.at - b.at).map((c) => c.step)]
+  const mixed = !claudeFirst && out.some(({ t }) => t.driver !== 'claudeAgent' && t.driver !== 'antigravity')
+  const ready = out.flatMap(({ t, use, step }) => {
+    if (opts.expandGemini && t.driver === 'antigravity') {
+      // Làn Gemini xen hãng là 2,4,6,8 (hoặc 1,3,5,7). Xoay theo số lượt
+      // của Gemini, nếu không bốn tài khoản chỉ được dùng hai. Ưu tiên dữ liệu
+      // mới ở làn đầu, vẫn xoay cả vòng để tài khoản ít dùng không bị bỏ mãi.
+      const index = Math.max(0, (mixed ? Math.ceil(lane / 2) : lane) - 1) % use.length
+      const known = use.filter(p => p.login === 'authenticated')
+      const unknown = use.filter(p => p.login !== 'authenticated')
+      const ordered = [...known, ...unknown]
+      return [ordered[index], ...ordered.filter((_, i) => i !== index)].map(p => step(p))
+    }
+    const p = use[(Math.max(1, lane) - 1) % use.length]
+    return [step(p, use.length > 1 ? { others: use.filter(x => x.id !== p.id).map(x => x.id) } : {})]
+  })
+  return [...ready, ...cooling.sort((a, b) => a.at - b.at).map((c) => c.step)]
 }

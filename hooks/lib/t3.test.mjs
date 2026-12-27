@@ -71,7 +71,7 @@ test('mức suy nghĩ đúng khoá của từng nhà cung cấp; bậc skip khô
 test('giao(): dùng dòng bảng xin của vai và --bac bỏ bậc đầu', () => {
   const roles = { roles: { coder: { chain: ['codex:sol', 'droid:hydrogen', 'claude:sonnet'] } } }
   const r = giao('coder', { lan: 1, bac: 2, roles, steps: CODER, providers: P, spent: {} }) // spent tường minh: không đọc sổ thật của máy
-  assert.deepEqual(ids(r.buoc), ['ag1:gemini-4-hydrogen', 'cl1:claude-sonnet-5-6'])
+  assert.deepEqual(ids(r.buoc), ['ag1:gemini-4-hydrogen', 'ag2:gemini-4-hydrogen', 'ag3:gemini-4-hydrogen', 'cl1:claude-sonnet-5-6'])
 })
 
 test('soát [Gemini]: Codex chưa có model ⇒ bỏ; agy bậc skip (giới hạn CLI) vẫn giao trong T3; vai chính Claude giữ thứ tự bảng', () => {
@@ -220,16 +220,18 @@ test('laneTargets: tài khoản dự phòng không vào vòng xoay khi tài kho�
 test('giao(): đọc sổ tiêm vào (spent/now) và truyền xuống laneTargets', () => {
   const roles = { roles: { coder: { chain: ['codex:sol', 'droid:hydrogen', 'claude:sonnet'] } } }
   const r = giao('coder', { lan: 1, roles, steps: CODER, providers: P, spent: { codex: { until: NOW + H } }, now: NOW })
-  assert.deepEqual(ids(r.buoc), ['ag1:gemini-4-hydrogen', 'cl1:claude-sonnet-5-6', 'codex:gpt-6.2-sol'])
-  assert.equal(r.buoc[2].spentUntil, new Date(NOW + H).toISOString())
+  assert.deepEqual(ids(r.buoc), ['ag1:gemini-4-hydrogen', 'ag2:gemini-4-hydrogen', 'ag3:gemini-4-hydrogen', 'cl1:claude-sonnet-5-6', 'codex:gpt-6.2-sol'])
+  assert.equal(r.buoc.at(-1).spentUntil, new Date(NOW + H).toISOString())
   const file = tmpFile()
   markT3Spent('ag1', { file, now: NOW })
-  assert.deepEqual(ids(giao('coder', { lan: 2, roles, steps: CODER, providers: P, file, now: NOW }).buoc)[0], 'ag3:gemini-4-hydrogen', 'đọc sổ từ file: làn 2 xoay trong [ag2, ag3]')
+  for (const [lan, first] of [[2, 'ag2'], [4, 'ag3']]) {
+    assert.equal(ids(giao('coder', { lan, roles, steps: CODER, providers: P, file, now: NOW }).buoc)[0], first + ':gemini-4-hydrogen', 'đọc sổ từ file: các làn chẵn xoay trong [ag2, ag3]')
+  }
 })
 
 test('CLI het-luot / con-luot / trang-thai: ghi, báo giờ mở lại, chặn id lạ, mở lại', () => {
   const file = tmpFile()
-  assert.match(trangThai({ file, now: NOW }).out, /đều sẵn sàng/)
+  assert.match(trangThai({ file, now: NOW }).out, /Sổ hết lượt trống/)
   const bad = hetLuot('khong-co', { file, now: NOW, providers: P })
   assert.equal(bad.code, 2)
   assert.match(bad.err, /không có tài khoản "khong-co"|Không có tài khoản "khong-co"/)
@@ -244,7 +246,7 @@ test('CLI het-luot / con-luot / trang-thai: ghi, báo giờ mở lại, chặn i
   assert.match(conLuot('codex', { file, now: NOW }).out, /không có mục hết lượt/)
   hetLuot('ag1', { model: 'gemini-4-hydrogen', file, now: NOW, providers: P })
   assert.match(conLuot('ag1', { model: 'gemini-4-hydrogen', file, now: NOW }).out, /cả tài khoản ag1 vẫn đang hết lượt/)
-  assert.match(trangThai({ file, now: NOW + H }).out, /đều sẵn sàng/, 'quá giờ ⇒ tự hồi')
+  assert.match(trangThai({ file, now: NOW + H }).out, /Sổ hết lượt trống/, 'quá giờ ⇒ tự hồi')
   assert.equal(conLai(30 * H + 20 * 60_000 + 57_000), '1 ngày 6 giờ')
   assert.equal(conLai(45_000), '45 giây')
 })
@@ -386,9 +388,9 @@ test('giao qa-tester [jp99]: thang thật (runsApp ⇒ worker-run bỏ agy/Codex
   const steps = chainSteps('qa-tester', { roles, home: fs.mkdtempSync(path.join(os.tmpdir(), 't3-qa-')), env: {}, now: Date.parse('2026-11-27T12:00:00Z'), catalog: { codex: { models: [slug('gpt-6.1-sol')] }, agy }, exec: () => { throw new Error('exec không được gọi') } })
   assert.deepEqual(steps.filter((s) => s.host !== 'claude').map((s) => s.runner), ['skip', 'skip'], 'ngoài T3 worker-run bỏ qua')
   const r = giao('qa-tester', { roles, steps, providers: P, spent: {} })
-  assert.deepEqual(ids(r.buoc), ['cl1:claude-sonnet-5-6', 'ag1:gemini-4-hydrogen', 'codex:gpt-6.1-sol'])
-  assert.deepEqual(r.buoc.map((b) => b.target.options), [{ effort: 'medium' }, { thought_level: 'medium' }, { reasoningEffort: 'medium' }])
-  assert.deepEqual(ids(giao('qa-tester', { roles, steps, providers: P, spent: {}, lan: 2 }).buoc), ['cl1:claude-sonnet-5-6', 'ag2:gemini-4-hydrogen', 'codex:gpt-6.1-sol'], 'vai chính Claude giữ thứ tự bảng, chỉ xoay tài khoản')
+  assert.deepEqual(ids(r.buoc), ['cl1:claude-sonnet-5-6', 'ag1:gemini-4-hydrogen', 'ag2:gemini-4-hydrogen', 'ag3:gemini-4-hydrogen', 'codex:gpt-6.1-sol'])
+  assert.deepEqual(r.buoc.map((b) => b.target.options), [{ effort: 'medium' }, ...Array(3).fill({ thought_level: 'medium' }), { reasoningEffort: 'medium' }])
+  assert.deepEqual(ids(giao('qa-tester', { lan: 2, roles, steps, providers: P, spent: {} }).buoc), ['cl1:claude-sonnet-5-6', 'ag2:gemini-4-hydrogen', 'ag1:gemini-4-hydrogen', 'ag3:gemini-4-hydrogen', 'codex:gpt-6.1-sol'], 'vai chính Claude giữ thứ tự bảng, chỉ xoay tài khoản')
   const codexSkip = [{ bac: 0, host: 'codex', line: 'sol', effort: 'medium', model: 'gpt-6.2-sol', runner: 'skip', skipReason: 'x' }]
   assert.deepEqual(ids(laneTargets(codexSkip, P, 1)), ['codex:gpt-6.2-sol'], 'stepTarget không xét runner skip của worker-run')
 })

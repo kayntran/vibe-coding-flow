@@ -6,17 +6,14 @@ user-invocable: false
 
 # Điều phối trong T3 Code
 
-Chốt [445w]: trong T3 dùng công cụ của T3 (`mcp__t3-code__*`); ngoài T3 và trong Paseo kit chạy như cũ. Hướng dẫn hệ thống của T3 vẫn
-đúng; đây chỉ là phần riêng của kit. Chọn vai, brief, receipt, thang leo theo `flow-team`; ở đây là cách gửi và nhận trong T3.
-Tool T3 nạp chậm (deferred) ⇒ nạp bằng ToolSearch trước khi gọi. Gọi `orchestrator_capabilities` một lần mỗi phiên trước `delegate_task` đầu tiên.
-User hay ra lệnh từ điện thoại ⇒ báo cáo, câu hỏi ngắn, đọc được trên màn nhỏ. Phiên chính hết lượt Claude ⇒ T3 tự sang tài khoản dự phòng.
+[445w] Chỉ trong T3. Theo `flow-team` về vai, brief, receipt, thang leo. Nạp công cụ T3 qua ToolSearch.
+Gọi `orchestrator_capabilities` một lần trước `delegate_task` đầu tiên. Viết gọn cho điện thoại. T3 tự dự phòng khi Claude chính hết lượt.
 
 ## Giao AI phụ: luồng con, chạy song song [c2sg] [jp99]
 
-1. Vai theo `flow-team`. Vai giao AI ngoài (`coder*`, `reviewer`, `security-reviewer`, `researcher`, `recon`, `test-runner`, `debugger`)
-   BẮT BUỘC lấy bước bằng `node ~/.claude/hooks/t3.mjs giao <vai> --lan <n>` (làn 1, 2, 3…) rồi `delegate_task`: làn lẻ bên chính, làn chẵn
-   nhà khác theo bảng vai (kể cả Factory cho việc nhỏ và test); tài khoản tự xoay theo làn, bỏ tài khoản đang hết lượt. Không tự mở Agent Claude thay, trừ khi user
-   chỉ định Claude hoặc đã hết sạch bước ngoài.
+1. `coder*`, `reviewer`, `security-reviewer`, `researcher`, `recon`, `test-runner`, `debugger` bắt buộc chạy
+   `node ~/.claude/hooks/t3.mjs giao <vai> --lan <n>` rồi `delegate_task`. Làn lẻ bên chính, chẵn bên khác (có Factory cho việc nhỏ/test).
+   Chỉ thay bằng Agent Claude khi user chỉ định hoặc hết bước ngoài.
 2. `delegate_task` với `target` = `buoc[0].target`; `isolation: "shared"` cho vai chỉ đọc và làn viết có `scope=` không giao nhau (người
    điều phối kiểm và commit chung); `"worktree"` chỉ khi sửa chồng file, đụng build/dev-server/DB/cài gói hoặc user đòi nhánh/PR riêng —
    xong dọn ngay. `role` hợp việc (implementation, review, research, test), `title` ≤ 6 chữ. Worker Claude dùng `claude-sonnet-5-6`, kể cả UI và luồng con. Đối chiếu đúng model với `orchestrator_capabilities` trước khi giao. Không đặt `runtimeMode` (user chọn cho AI phụ chạy toàn quyền).
@@ -28,10 +25,13 @@ User hay ra lệnh từ điện thoại ⇒ báo cáo, câu hỏi ngắn, đọc
    cần kiểm độc lập; mặc định một bản làm việc.
    Mỗi lần T3 gọi lại, kiểm đầu ra và áp dụng “Khi phải chờ” của `flow-team` ngay cả khi user chưa chọn demo.
    Còn việc nối tiếp sau luồng con thì để T3 gọi lại, tránh mở hộp hỏi giữ lượt. Tôn trọng `next` của từng công cụ.
-5. Bước lỗi, không gọi được ⇒ giao lại bằng `buoc[1]`… [f232]. Hết lượt (`quota reached`, `usage limit`) ⇒ ngay
-   `node ~/.claude/hooks/t3.mjs het-luot <instanceId> [--model <id>] --den "<dòng lỗi>"` rồi chạy lại `t3.mjs giao <vai> --lan <n>` lấy
-   bước/tài khoản kế. Bước có `spentUntil` là đang hết lượt (đã xếp cuối); `t3.mjs trang-thai` xem sổ, `t3.mjs con-luot <instanceId>` mở
-   lại sớm. Claude luôn cuối, báo user một dòng khi phải dùng. Luồng con không cần nữa ⇒ `task_cancel`.
+5. [f232] Giữ tài khoản/model user chỉ định. Chỉ giao lại khi không khởi động được hoặc đã dừng và kiểm phần làm dở.
+   - Gemini lỗi đăng nhập ⇒ `t3.mjs loi-login <instanceId>` (nghỉ 10 phút), chạy lại bước 1 cùng làn thêm `--bo-qua id1,id2`
+     cho mọi ID đã lỗi đăng nhập của việc này. Thử hết tài khoản cùng model trước khi đổi nhà. Đăng nhập lại ⇒ `da-login <instanceId>`.
+     Nếu T3 báo `VALIDATION_REQUIRED`, báo user xác minh Google đúng tài khoản. Flow bỏ qua tối đa 24 giờ hoặc tới khi có lượt thành công.
+   - Hết lượt ⇒ `t3.mjs het-luot <instanceId> [--model <id>] --den "<giờ reset>"`, lấy lại danh sách, giữ ID bỏ qua.
+     Bỏ bước có `spentUntil`. Xem `trang-thai`, mở sớm bằng `con-luot <instanceId>`.
+   - Lỗi khởi động khác ⇒ bước kế. Test hỏng ⇒ sửa lỗi. Báo khi chuyển dự phòng. Huỷ việc thừa bằng `task_cancel`.
 
 Trong T3 không dùng `worker-run.mjs`, không gọi Agent chạy ngầm. Agent (`run_in_background: false`) chỉ khi lượt này cần kết quả ngay và
 vai đó bảng giao chính Claude (`ui`, `qa-tester`, `explore`…).
