@@ -6,12 +6,14 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { ready } from './lane-ready.mjs'
+import { markSession, seenDir } from './kit-seen.mjs'
 
 const execHook = (home, thread, hook, mode, data) => {
   const script = fileURLToPath(new URL('../' + hook, import.meta.url))
   const res = spawnSync(process.execPath, [script, mode], {
     input: JSON.stringify(data), encoding: 'utf8', windowsHide: true, timeout: 15000,
     env: { ...process.env, HOME: home, USERPROFILE: home, T3CODE_THREAD_ID: thread, PASEO_AGENT_ID: '', FLOW_T3_MODE: 'doi-chieu',
+      FLOW_KIT_ROOT: home,
       FLOW_DISPATCH_LOG: path.join(home, 'test.log') },
   })
   assert.equal(res.status, 0, res.stderr)
@@ -34,6 +36,22 @@ test('Gemini chính nhận nhắc khi đã qua đầu lượt, chỉ một lần
   assert.match(result.injectSteps?.[0]?.systemMessage?.systemMessage ?? '', /Còn 1 làn/)
   assert.doesNotMatch(JSON.stringify(result), /private-lane/)
   assert.deepEqual(fire(thread), {})
+})
+
+test('phiên dài nhận chính sách mới một lần qua lệnh shell, kể cả khi chưa có tin nhắn mới', async t => {
+  const home = fs.mkdtempSync(path.join(process.env.FLOW_TMP || os.tmpdir(), 'active-policy-'))
+  t.after(() => fs.rmSync(home, {recursive:true,force:true}))
+  const session = 'claude-fixture'
+  const file = path.join(home, 'skills/flow-t3/SKILL.md')
+  fs.mkdirSync(path.dirname(file),{recursive:true})
+  fs.writeFileSync(file,'old')
+  markSession(session,{root:home,dir:seenDir(home)})
+  fs.writeFileSync(file,'new policy')
+  const run = () => execHook(home, 'thread-main', 'flow-dispatch.mjs','commit',{
+    session_id:session,hook_event_name:'PreToolUse',tool_name:'Bash',tool_input:{command:'git status'},cwd:home
+  })
+  assert.match(run().hookSpecificOutput.additionalContext,/skill flow-t3/)
+  assert.deepEqual(run(),{})
 })
 
 test('Claude/Codex: hỏng sổ hạn mức vẫn nhận nhắc ở lệnh shell', async t => {

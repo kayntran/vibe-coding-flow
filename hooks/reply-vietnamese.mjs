@@ -10,12 +10,20 @@ import { T3_CHILD_NOTICE, t3Session } from './lib/t3.mjs'
 let input = null
 try { input = JSON.parse(fs.readFileSync(0, 'utf8')) } catch {}
 const prompt = String(input?.prompt ?? '')
-const child = t3Session().child && prompt.includes('[T3 Code: the agent in T3 thread')
+const session = t3Session()
+const child = session.child && prompt.includes('[T3 Code: the agent in T3 thread')
 const kit = turnNotice(input?.session_id, { fresh: child })
+let lead
+if (session.inT3 && !session.child) {
+  try {
+    const { coordinatorNotice } = await import('./lib/t3-coordinators.mjs')
+    lead = coordinatorNotice(session.threadId)
+  } catch { lead = null } // T3 cũ, nguồn bận: không làm mất lời nhắc tiếng Việt.
+}
 process.stdout.write(JSON.stringify({
   hookSpecificOutput: {
     hookEventName: 'UserPromptSubmit',
     additionalContext: 'Trả lời user bằng tiếng Việt (cả AskUserQuestion); code, tên file, lệnh, chữ trên UI giữ nguyên.' +
-      (child ? `\n${T3_CHILD_NOTICE}` : '') + (kit ? `\n${kit}` : ''),
+      (child ? `\n${T3_CHILD_NOTICE}` : '') + (kit ? `\n${kit}` : '') + (lead ? `\n${lead}` : ''),
   },
 }))

@@ -13,6 +13,7 @@ const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'flow-dis
 // mỗi commit, nó tạo/xoá objects/maintenance.lock sau khi bài đã xong ⇒ rmSync ở `after` gặp ENOTEMPTY khi máy bận. Windows không tách nền nên không thấy.
 const ENV = {
   ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))),
+  T3CODE_THREAD_ID: '', // Repo giả không thuộc phiên T3 của người chạy. Hook T3 được kiểm riêng trong t3-live.test.mjs.
   GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'maintenance.auto', GIT_CONFIG_VALUE_0: 'false', GIT_CONFIG_KEY_1: 'gc.auto', GIT_CONFIG_VALUE_1: '0',
   FLOW_BE_LAI: 'tat', // bài cũ không dính lớp bẻ lái [6xjz]; bài riêng ở be-lai.test.mjs bật lại
 }

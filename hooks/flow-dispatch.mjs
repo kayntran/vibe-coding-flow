@@ -390,10 +390,11 @@ const mode = process.argv[2]
 
 if (HOOKS[mode]) {
   try {
-    let out = HOOKS[mode](JSON.parse(fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, '')))
+    const input = JSON.parse(fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, ''))
+    let out = HOOKS[mode](input)
     if (process.env.T3CODE_THREAD_ID) {
       const { t3Activity } = await import('./lib/t3-activity.mjs')
-      const notice = await t3Activity(mode === 'commit', (where, e) => log(where + ': ' + (e.code ?? e.name)))
+      const notice = await t3Activity(mode === 'commit', (where, e) => log(where + ': ' + (e.code ?? e.name)), input.session_id)
       if (notice) {
         out ??= { hookSpecificOutput: { hookEventName: 'PreToolUse' } }
         const hook = out.hookSpecificOutput

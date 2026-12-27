@@ -4,20 +4,28 @@ import path from 'node:path'
 import fs from 'node:fs'
 
 // Tách hai phép đọc. Sổ hạn mức bị khóa không được làm mất nhắc việc.
-export async function t3Activity(checkQueue, onError) {
+export async function t3Activity(checkQueue, onError, sessionId) {
   const thread = process.env.T3CODE_THREAD_ID
   if (!thread || process.env.PASEO_AGENT_ID || process.env.FLOW_T3_MODE === 'cu') return null
   try {
     await sampleActivity()
   } catch (e) { onError('sample', e) }
   if (!checkQueue || thread.startsWith('thread:delegated-task:')) return null
+  const notices = []
+  if (sessionId) {
+    // Trong lượt dài có thể chưa có UserPromptSubmit mới. Chỉ dùng ID của chính hook gọi tới.
+    const { turnNotice } = await import('./kit-seen.mjs')
+    notices.push(turnNotice(sessionId, { fresh: true }))
+  }
   try {
     const { queueNotice } = await import('./lane-ready.mjs')
-    return queueNotice(thread)
-  } catch (e) {
-    onError('queue', e)
-    return null
-  }
+    notices.push(queueNotice(thread))
+  } catch (e) { onError('queue', e) }
+  try {
+    const { coordinatorNotice } = await import('./t3-coordinators.mjs')
+    notices.push(coordinatorNotice(thread))
+  } catch (e) { onError('coordinator', e) }
+  return notices.filter(Boolean).join('\n') || null
 }
 
 export async function sampleActivity({ home = os.homedir(), now = Date.now() } = {}) {

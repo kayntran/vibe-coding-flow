@@ -301,7 +301,7 @@ async function main(argv) {
     if (process.env.T3CODE_THREAD_ID && isObj(raw) && Number.isInteger(raw.invocationNum)) {
       try {
         const { t3Activity } = await import('./lib/t3-activity.mjs')
-        const message = await t3Activity(true, (where, e) => log('pre-invocation', where + ': ' + errTag(e)))
+        const message = await t3Activity(true, (where, e) => log('pre-invocation', where + ': ' + errTag(e)), raw.conversationId)
         if (message) (out.injectSteps ??= []).push({ systemMessage: { systemMessage: message } })
       } catch (e) { log('pre-invocation', errTag(e)) }
     }

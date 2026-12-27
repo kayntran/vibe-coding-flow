@@ -9,6 +9,8 @@ user-invocable: false
 [445w] Chỉ trong T3. Theo `flow-team` về vai, brief, receipt, thang leo. Nạp công cụ T3 qua ToolSearch.
 Gọi `orchestrator_capabilities` một lần trước `delegate_task` đầu tiên. Viết gọn cho điện thoại. T3 tự dự phòng khi Claude chính hết lượt.
 
+Đổi phiên điều phối theo yêu cầu user ⇒ `flow-sessions`. Dữ liệu dự án và lỗi ⇒ `references/dieu-phoi.md`.
+
 ## Giao AI phụ: luồng con, chạy song song [c2sg] [jp99]
 
 1. `coder*`, `reviewer`, `security-reviewer`, `researcher`, `recon`, `test-runner`, `debugger` bắt buộc chạy

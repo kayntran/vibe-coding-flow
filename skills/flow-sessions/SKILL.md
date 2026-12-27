@@ -9,7 +9,11 @@ user-invocable: false
 Đang ở Paseo ⇒ tìm phiên bằng `mcp__paseo__list_agents`, nhắn bằng `send_agent_prompt`, bàn giao bằng `create_agent` rồi tách khỏi phiên cũ (skill `flow-paseo`, chốt goky).
 Đang ở T3 Code ⇒ tìm phiên bằng `t3_thread_list`, nhắn bằng `t3_thread_send`, mở phiên mới bằng `t3_thread_launch` (skill `flow-t3`).
 
-Nhiều phiên chạy song song; mỗi dự án có thể có một phiên điều phối, tên bắt đầu bằng 🧭 (vd "🧭 Điều phối 1Scout").
+Trong T3, mỗi dự án tự nhận phiên chính đầu tiên còn khả dụng làm điều phối. Mở thêm phiên không đổi vai. Không tự mở phiên ở dự án trống.
+Tra đúng dự án và phiên điều phối qua `node ~/.claude/hooks/t3.mjs dieu-phoi`, không đoán theo tên hay dấu 🧭.
+Chỉ khi user yêu cầu chuyển vai, chạy `node ~/.claude/hooks/t3.mjs dieu-phoi --nhan` ở phiên đích hoặc `--chuyen <threadId>` từ cùng dự án.
+Kiểm tra lại đích sau khi chuyển. Giữ nguyên worker đang chạy, không giao lại. Phiên mới đọc tiến độ, hàng đợi và `t3.mjs bao-cao` trước khi giao.
+Ngoài T3 có thể nhận biết phiên điều phối qua tên bắt đầu bằng 🧭.
 Tìm địa chỉ bằng `ListAgents`, gửi bằng `SendMessage` (tên đúng như dòng liệt kê; dòng đầu tin tự đủ nghĩa vì người nhận
 chỉ thấy dòng đó). Nhận thông báo tin bị "held" (hai phiên khác chế độ quyền nên tin không tới) ⇒ gửi lại bằng
 `mcp__ccd_session_mgmt__send_message` với `local_…` id (lấy từ `list_sessions`) — đường này vào phiên kia như một lượt

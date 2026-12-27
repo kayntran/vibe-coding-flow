@@ -3,6 +3,17 @@
 Mọi lệnh dưới đây nối sau `node ~/.claude/hooks/t3.mjs`. Bộ chọn không gọi AI, không gửi việc và không thay cấu hình tài khoản.
 T3 thực thi. Không dùng lượt chỉ định đích danh hoặc workflow nội bộ làm mẫu cho lựa chọn tự động.
 
+## Phiên điều phối và Flow Monitor
+
+- `dieu-phoi` đọc các dự án đang mở, số worker đi qua Flow, sai đích, lỗi T3 và mức dùng trong 7 ngày từ kho Flow Monitor.
+  Dùng `dieu-phoi --tu <ISO>` để kiểm từ một mốc cụ thể. Xem thời gian cập nhật và các sự kiện chưa quy được về dự án.
+  `current.skill` chỉ cho biết mốc phiên so với bản hướng dẫn. Chỉ `workers.confirmed` mới xác nhận đích chạy khớp sổ.
+  `unlinked` là không có biên nhận, chưa đủ bằng chứng kết luận sai. `otherMode` so với mặc định hiện tại, có thể do chỉ định riêng.
+- Flow công bố đúng một phiên điều phối cho mỗi dự án có phiên chính hợp lệ qua bảng `project_coordinators` của sổ Flow.
+  Không tính phiên hệ thống, worker, mục đã lưu trữ và thư mục nháp T3. Dự án trống chờ phiên đầu tiên.
+  Khi user cần chuyển vai giữa hai phiên chính cùng dự án, theo `flow-sessions`. Không tự nhận vai thay phiên đang nghỉ.
+- Dữ liệu lịch sử đọc cục bộ, chỉ đọc, không tự bật app. Thiếu hoặc cũ thì báo đúng tình trạng. Không tự đổi model theo mẫu nhỏ.
+
 ## Một việc, một người nhận
 
 1. Giữ model phiên chính. Lệnh xác định được như lọc log, đếm, kiểm tra đầu ra thì dùng script. Việc nhỏ tự làm khi giao đi lâu hơn.
