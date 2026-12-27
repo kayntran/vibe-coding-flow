@@ -1,6 +1,31 @@
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
 
+// Đường nóng khi giao việc: chỉ tra hạn mức, không quét lịch sử token.
+export function monitorLimits({ home, file, now, freshMs }) {
+  const result = new Map()
+  const base = home ? join(home, 'AppData', 'Local') : process.env.LOCALAPPDATA
+  file ??= base && join(base, 'FlowMonitor', 'flow-monitor.db')
+  try {
+    const sqlite = process.getBuiltinModule?.('node:sqlite')
+    if (!sqlite || !file || !statSync(file, { throwIfNoEntry: false })?.isFile()) return result
+    const db = new sqlite.DatabaseSync(file, { readOnly: true, timeout: 75 })
+    try {
+      db.exec('PRAGMA busy_timeout=75; PRAGMA query_only=ON; PRAGMA trusted_schema=OFF')
+      const rows = db.prepare(`SELECT account_id, window_id, used, resets_at, max(at) AS at
+        FROM quota_samples WHERE at BETWEEN ? AND ? GROUP BY account_id, window_id`)
+      for (const row of rows.iterate(now - freshMs, now)) {
+        if (!result.has(row.account_id)) result.set(row.account_id, new Map())
+        result.get(row.account_id).set(row.window_id, row)
+      }
+    } finally { db.close() }
+  } catch {
+    // Monitor chưa cài, kho bận hoặc khác phiên bản: chỉ dùng số liệu T3.
+    return new Map()
+  }
+  return result
+}
+
 const unavailable = reason => ({ available: false, reason, lastSeenAt: null, projects: [] })
 const addKnown = (sum, value) => Number.isSafeInteger(value) ? (sum ?? 0) + value : sum
 const counters = () => ({

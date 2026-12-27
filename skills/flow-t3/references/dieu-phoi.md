@@ -39,7 +39,10 @@ T3 thực thi. Không dùng lượt chỉ định đích danh hoặc workflow n�
   `bao-cao` tổng hợp 7 ngày trượt. Không tự đổi chế độ sau 7 ngày. Giữ lựa chọn đích danh của người dùng.
   Chỉ xét Claude dự phòng sớm nếu còn dưới một ngày, còn dư tuần và hơn 30% phiên, chưa giữ cho việc khác.
 - Quay lại `--che-do cu` nếu cần. Biến môi trường `FLOW_T3_MODE` chọn mặc định. Cờ từng lệnh ưu tiên hơn.
-- `han-muc` đọc dữ liệu cục bộ và ghi mẫu, không kiểm tra đăng nhập bằng lời gọi AI. Mẫu quá 15 phút hoặc qua reset là chưa rõ.
+- `han-muc` đọc số mới nhất cho từng cửa sổ từ Flow Monitor và T3. Xem `source`, `measuredAt`, `remaining`, `reset`.
+  Mẫu quá 15 phút hoặc qua reset là chưa rõ. Không suy hạn mức 5 giờ từ số dư tuần. Không tự bấm Làm mới.
+  Khi Codex hết lượt, ghi đúng ID rồi lấy lại danh sách cùng vai và làn. Thử hết các tài khoản Codex khả dụng cùng model
+  trước khi đổi nhà. Dấu hết lượt cũ được đối chiếu với lượt bắt đầu và hoàn thành thành công sau mốc ghi.
   Hook Flow lấy mẫu theo hoạt động cách ít nhất 5 phút, không tạo tiến trình khi máy rảnh. T3 có thể chưa làm mới dữ liệu.
 - Sổ trong `~/.claude/cache/t3-flow.sqlite` dùng Node có node:sqlite. Số việc giữ chỗ là ước lượng tải, không trừ token giả.
   Sau 5 phút chưa gắn tác vụ hoặc 6 giờ đang chạy, kiểm thủ công việc bị treo. Giữ mã đến khi xác nhận kết quả.

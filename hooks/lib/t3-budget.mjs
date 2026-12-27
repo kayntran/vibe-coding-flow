@@ -1,32 +1,61 @@
-// Đọc trực tiếp bản đo T3. Không dùng mtime hoặc checkedAt của trạng thái đăng nhập làm tuổi hạn mức.
+// Đọc Flow Monitor và T3 theo giờ đo của từng cửa sổ, không theo giờ cập nhật đăng nhập.
 import os from 'node:os'
 import path from 'node:path'
 import { readState } from './codex-accounts.mjs'
+import { monitorLimits } from './t3-monitor.mjs'
 
 const HOUR = 3600000
 const FRESH = HOUR / 4
 const kinds = ['weekly', 'session', 'monthly']
 const pct = x => Number.isFinite(x) && x >= 0 && x <= 100
 
-export function readBudgets(providers, { home = os.homedir(), now = Date.now() } = {}) {
+function inferKind(driver, id, row, samples) {
+  if (driver === 'claudeAgent') return id === 'five_hour' ? 'session' : /^seven_day(?:_|$)/.test(id) ? 'weekly' : null
+  if (driver === 'antigravity') return id.endsWith('-5h') ? 'session' : id.endsWith('-weekly') ? 'weekly' : null
+  if (driver !== 'codex') return null
+  if (id === 'secondary' || (id === 'primary' && row.resets_at - row.at > 5 * HOUR)) return 'weekly'
+  // Codex chỉ có primary có thể là gói tuần kể cả lúc còn dưới 5 giờ.
+  return id === 'primary' && samples.get('secondary')?.at === row.at ? 'session' : null
+}
+
+export function readBudgets(providers, { home, now = Date.now(), monitorFile } = {}) {
+  const monitor = monitorLimits({ home, file: monitorFile, now, freshMs: FRESH })
+  home ??= os.homedir()
   return new Map(providers.map(p => {
     const cache = /^[\w.-]+$/.test(p.id) ? readState(path.join(home, '.t3', 'caches', p.id + '.json')) : {}
     const match = cache.instanceId === p.id && cache.driver === p.driver
     const data = match && cache.usageLimits
     const at = Date.parse(data?.checkedAt)
-    const age = now - at
-    const fresh = age >= 0 && age <= FRESH
     const windows = []
+    const source = new Map()
     for (const w of Array.isArray(data?.windows) ? data.windows : []) {
+      if (w?.id) source.set(w.id, { w, measured: at, via: 't3' })
+    }
+    const samples = monitor.get(p.id)
+    for (const [id, row] of samples ?? []) {
+      const base = source.get(id)?.w
+      if (!pct(row.used) || !Number.isSafeInteger(row.resets_at) || row.resets_at <= now) continue
+      if (base && at <= now && pct(base.usedPercent) && Date.parse(base.resetsAt) > now &&
+          (row.at < at || (row.at === at && base.usedPercent > row.used))) continue
+      const kind = inferKind(p.driver, id, row, samples) ?? base?.kind
+      const duration = base?.kind === kind && Number.isFinite(base?.windowDurationMins) && base.windowDurationMins > 0
+        ? base.windowDurationMins : { weekly: 10080, session: 300, monthly: 44640 }[kind]
+      if (!kinds.includes(kind) || row.resets_at - now > (duration + 15) * 60000) continue
+      source.set(id, { w: { id, kind, usedPercent: row.used, resetsAt: new Date(row.resets_at).toISOString(), windowDurationMins: duration },
+        measured: row.at, via: 'flow-monitor' })
+    }
+    for (const { w, measured, via } of source.values()) {
+      const fresh = measured <= now && now - measured <= FRESH
       const reset = Date.parse(w?.resetsAt)
       if (!kinds.includes(w?.kind) || !pct(w.usedPercent) || typeof w.id !== 'string' || !/^[\w.-]{1,100}$/.test(w.id) || !Number.isFinite(reset)) continue
       const hours = (reset - now) / HOUR
       const duration = Number.isFinite(w.windowDurationMins) && w.windowDurationMins > 0 ? w.windowDurationMins / 60 : { weekly: 168, session: 5, monthly: 744 }[w.kind]
       const valid = fresh && hours > 0 && hours <= duration + 0.25
-      windows.push({ id: w.id, kind: w.kind, left: 100 - w.usedPercent, reset, hours, duration, valid })
+      windows.push({ id: w.id, kind: w.kind, left: 100 - w.usedPercent, reset, hours, duration, valid, at: measured, source: via })
     }
     const models = new Set((match && Array.isArray(cache.models) ? cache.models : []).map(x => x?.slug).filter(Boolean))
-    return [p.id, { at: Number.isFinite(at) ? at : null, windows, models, driver: p.driver }]
+    const latest = Math.max(0, ...windows.map(w => w.at).filter(t => Number.isFinite(t) && t <= now))
+    return [p.id, { at: latest || null, windows, models, driver: p.driver }]
   }))
 }
 
@@ -90,7 +119,8 @@ export function usageReport(providers, budgets, now = Date.now()) {
       id: p.id, driver: p.driver, reserve: Boolean(p.fallback), login: p.login,
       checkedAt: b?.at == null ? null : new Date(b.at).toISOString(),
       windows: (b?.windows ?? []).map(w => ({
-        id: w.id, kind: w.kind, remaining: w.valid ? Math.round(w.left * 10) / 10 : null,
+        id: w.id, kind: w.kind, source: w.source, measuredAt: Number.isFinite(w.at) ? new Date(w.at).toISOString() : null,
+        remaining: w.valid ? Math.round(w.left * 10) / 10 : null,
         reset: new Date(w.reset).toISOString(), state: w.valid ? 'fresh' : w.reset <= now ? 'expired' : 'unknown',
       })),
     }

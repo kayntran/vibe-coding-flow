@@ -41,7 +41,7 @@ export function transaction(fn, { home, now = Date.now(), background = false } =
 export function sample(db, budgets, now) {
   const add = db.prepare('INSERT OR IGNORE INTO samples VALUES (?,?,?,?,?)')
   for (const [account, b] of budgets) {
-    for (const w of b.windows) if (w.valid && w.kind === 'weekly') add.run(account, w.id, w.reset, b.at, w.left)
+    for (const w of b.windows) if (w.valid && w.kind === 'weekly') add.run(account, w.id, w.reset, w.at ?? b.at, w.left)
   }
   const previous = new Map()
   for (const row of db.prepare('SELECT account,bucket,reset,max(remaining) AS n FROM samples WHERE at>=? AND at<=? GROUP BY account,bucket,reset HAVING count(*)>1').all(now - DAY, now)) {

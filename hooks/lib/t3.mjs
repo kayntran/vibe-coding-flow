@@ -176,7 +176,7 @@ const family = (t) => (t.driver === 'antigravity' ? 'gemini' : t.driver)
  * opts = { spent, now }: spent là sổ hết lượt (readT3State) — không truyền ⇒ không đọc đĩa, mọi tài khoản coi như còn lượt.
  * Mỗi bước xoay làn chỉ trong tài khoản còn lượt (dự phòng `fallback` chỉ khi tài khoản chính cùng loại hết sạch); bước mà mọi tài khoản
  * đang hết lượt bị đẩy xuống sau mọi bước còn chạy được, giờ mở lại sớm nhất trước, kèm `spentUntil` (ISO).
- * expandGemini: giao việc T3 dùng từng target riêng. Mặc định giữ dạng gọn (others) của thư viện.
+ * expandGemini, expandCodex: giao việc T3 dùng từng target riêng. Mặc định giữ dạng gọn (others) của thư viện.
  */
 export function laneTargets(steps, providers, lane = 1, wanted = {}, opts = {}) {
   const { spent = null, now = Date.now(), policy } = opts ?? {}
@@ -229,6 +229,12 @@ export function laneTargets(steps, providers, lane = 1, wanted = {}, opts = {}) 
   }
   const mixed = !claudeFirst && out.some(({ t }) => t.driver !== 'claudeAgent' && t.driver !== 'antigravity')
   const ready = out.flatMap(({ t, use, step }) => {
+    if (opts.expandCodex && t.driver === 'codex') {
+      const split = !claudeFirst && out.some(x => !['codex', 'claudeAgent'].includes(x.t.driver))
+      const start = Math.max(0, (split ? Math.ceil(lane / 2) : lane) - 1) % use.length
+      const rotated = [...use.slice(start), ...use.slice(0, start)]
+      return (policy ? policy.order(rotated, t) : rotated).map(p => step(p))
+    }
     if (opts.expandGemini && t.driver === 'antigravity') {
       // Làn Gemini xen hãng là 2,4,6,8 (hoặc 1,3,5,7). Xoay theo số lượt
       // của Gemini, nếu không bốn tài khoản chỉ được dùng hai. Ưu tiên dữ liệu

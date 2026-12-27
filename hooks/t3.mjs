@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url'
 import { chainSteps, loadRoles } from './lib/models.mjs'
 import { recordGeminiLogin, withGeminiLogin } from './lib/t3-gemini.mjs'
 import { checkFactory } from './lib/t3-factory.mjs'
+import { codexSpent } from './lib/t3-codex.mjs'
 import { budgetPolicy, readBudgets, usageReport } from './lib/t3-budget.mjs'
 import { defaultMode, economySteps } from './lib/t3-economy.mjs'
 import { transaction, sample, reservations, logChoice, attachTask, finishTask, report } from './lib/t3-ledger.mjs'
@@ -32,7 +33,7 @@ export function giao(vai, {
 } = {}) {
   const pool = providers.filter(p => !boQua.includes(p.id))
   const wanted = wantedLines(vai, roles)
-  const buoc = laneTargets(steps.filter((s) => s.bac >= bac), pool, lan, wanted, { spent, now, expandGemini: true, policy })
+  const buoc = laneTargets(steps.filter((s) => s.bac >= bac), pool, lan, wanted, { spent, now, expandGemini: true, expandCodex: true, policy })
   return { vai, lan, buoc }
 }
 
@@ -48,6 +49,7 @@ export function dispatch(vai, {
   const opts = { home, now, roles, providers: pool, lan, bac, spent }
   if (mode === 'cu' && !key) return giao(vai, { ...opts, steps })
   const budgets = readBudgets(pool, opts)
+  if (mode !== 'cu') opts.spent = codexSpent(spent, budgets, opts)
   // Tên cũ của DeepSeek không còn trong danh mục T3. Chỉ thay bằng đúng bản Flash cùng dòng nếu có.
   const factory = pool.find(p => p.driver === 'acpRegistry' && /factory|droid/i.test(p.id))
   const catalog = budgets.get(factory?.id)?.models
@@ -92,12 +94,14 @@ export function conLai(ms) {
 const who = (id, model) => (model ? `${id} · ${model}` : `${id} (cả tài khoản)`)
 
 /** Trả { code, out, err } — thuần với file/now/providers tiêm vào (test). */
-export function hetLuot(id, { model = null, den = '', file = t3StatePath(), now = Date.now(), providers = t3Providers({ withFallback: true }) } = {}) {
+export function hetLuot(id, { model = null, den = '', home, file = t3StatePath(home), now = Date.now(), providers = t3Providers({ home, withFallback: true }) } = {}) {
   if (providers.length && !providers.some((p) => p.id === id)) {
     return { code: 2, err: `Không có tài khoản "${id}" đang bật trong T3 (có: ${providers.map((p) => p.id).join(', ')}).` }
   }
   model = normModel(model)
-  const until = markT3Spent(id, { model, text: den, file, now })
+  const reset = !den && !model && providers.some(p => p.id === id && p.driver === 'codex') && file === t3StatePath(home)
+    ? codexSpent({}, readBudgets(providers, { home, now }), { home, now })[id]?.until : null
+  const until = markT3Spent(id, { model, text: reset ? new Date(reset).toISOString() : den, file, now })
   const whole = model ? spentUntil(readT3State(file), id, null, now) : 0
   return {
     code: 0,
@@ -114,8 +118,8 @@ export function conLuot(id, { model = null, file = t3StatePath(), now = Date.now
   return { code: 0, out: head + (whole ? `\nLưu ý: cả tài khoản ${id} vẫn đang hết lượt tới ${gio(whole)} — chạy con-luot ${id} để mở cả tài khoản.` : '') }
 }
 
-export function trangThai({ file = t3StatePath(), now = Date.now(), providers = [] } = {}) {
-  const list = listT3Spent(readT3State(file), now)
+export function trangThai({ file = t3StatePath(), now = Date.now(), providers = [], spent = readT3State(file) } = {}) {
+  const list = listT3Spent(spent, now)
   const lines = list.map((e) => `- ${who(e.instanceId, e.model)}: còn ${conLai(e.until - now)}, mở lại lúc ${gio(e.until)}${e.why ? ` — ${e.why.slice(0, 80)}` : ''}`)
   const labels = { authenticated: 'đã đăng nhập', signedOut: 'cần đăng nhập', unknown: 'chưa rõ (thiếu dữ liệu mới)', verify: 'Google yêu cầu xác minh · xác minh xong dùng da-login' }
   const accounts = providers.filter(p => p.driver === 'antigravity')
@@ -188,6 +192,7 @@ export async function main(argv) {
 
 async function run(argv) {
   const [cmd, arg, ...rest] = argv
+  if (cmd === '--help' || cmd === '-h') return emit({ code: 0, out: USAGE })
   if (cmd === 'dieu-phoi') {
     if (arg === '--nhan' || arg === '--chuyen') {
       const from = process.env.T3CODE_THREAD_ID
@@ -215,7 +220,10 @@ async function run(argv) {
   }
   if (cmd === 'trang-thai') {
     if (argv.length > 1) usage(`trang-thai không nhận tham số (thừa: ${argv.slice(1).join(' ')})`)
-    return emit(trangThai({ providers: await checkFactory(withGeminiLogin(t3Providers({ withFallback: true })), { fresh: true }) }))
+    const providers = await checkFactory(withGeminiLogin(t3Providers({ withFallback: true })), { fresh: true })
+    const now = Date.now()
+    const spent = codexSpent(readT3State(), readBudgets(providers, { now }), { now })
+    return emit(trangThai({ providers, now, spent }))
   }
   if (!Object.hasOwn(FLAGS, cmd ?? '')) usage(cmd ? `Lệnh lạ: ${cmd}` : 'Thiếu lệnh')
   const id = arg?.trim() ?? ''
