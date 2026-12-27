@@ -16,6 +16,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chainSteps, loadRoles } from './lib/models.mjs'
 import { recordGeminiLogin, withGeminiLogin } from './lib/t3-gemini.mjs'
+import { checkFactory } from './lib/t3-factory.mjs'
 import { budgetPolicy, readBudgets, usageReport } from './lib/t3-budget.mjs'
 import { economySteps } from './lib/t3-economy.mjs'
 import { transaction, sample, reservations, logChoice, attachTask, finishTask, report } from './lib/t3-ledger.mjs'
@@ -118,6 +119,12 @@ export function trangThai({ file = t3StatePath(), now = Date.now(), providers = 
   const lines = list.map((e) => `- ${who(e.instanceId, e.model)}: còn ${conLai(e.until - now)}, mở lại lúc ${gio(e.until)}${e.why ? ` — ${e.why.slice(0, 80)}` : ''}`)
   const labels = { authenticated: 'đã đăng nhập', signedOut: 'cần đăng nhập', unknown: 'chưa rõ (thiếu dữ liệu mới)', verify: 'Google yêu cầu xác minh · xác minh xong dùng da-login' }
   const accounts = providers.filter(p => p.driver === 'antigravity')
+  const factory = providers.find(p => p.factoryStatus)
+  if (factory) {
+    const status = { authenticated: 'xác thực thành công', signedOut: 'cần đăng nhập lại Droid',
+      unconfirmed: 'T3 cảnh báo, chưa xác minh được phiên', unknown: 'chưa xác định được trạng thái đăng nhập' }
+    lines.push(`Factory (${factory.id}): ${status[factory.factoryStatus]}`)
+  }
   if (accounts.length) {
     lines.push(`Gemini đang bật: ${accounts.length} · Đăng nhập theo T3:`)
     for (const p of accounts) lines.push(`- ${p.id}: ${p.login === 'failed' ? 'lỗi đăng nhập, thử lại lúc ' + gio(p.until) : labels[p.login]}`)
@@ -168,9 +175,9 @@ export function parseFlags(cmd, argv, allowed) {
 
 const FLAGS = { giao: ['lan', 'bac', 'bo-qua', 'viec', 'che-do'], 'da-giao': ['task'], 'ket-qua': ['dat'], 'het-luot': ['model', 'den'], 'con-luot': ['model'], 'loi-login': [], 'da-login': [] }
 
-export function main(argv) {
+export async function main(argv) {
   try {
-    return run(argv)
+    return await run(argv)
   } catch (e) {
     if (!(e instanceof UsageError) && e?.code !== 'NO_ROLE') throw e // vai không có trong bảng cũng là tham số sai
     console.error(`${e.message}\n${USAGE}`)
@@ -178,7 +185,7 @@ export function main(argv) {
   }
 }
 
-function run(argv) {
+async function run(argv) {
   const [cmd, arg, ...rest] = argv
   if (cmd === 'han-muc' || cmd === 'bao-cao') {
     if (argv.length > 1) usage(`${cmd} không nhận tham số`)
@@ -193,7 +200,7 @@ function run(argv) {
   }
   if (cmd === 'trang-thai') {
     if (argv.length > 1) usage(`trang-thai không nhận tham số (thừa: ${argv.slice(1).join(' ')})`)
-    return emit(trangThai({ providers: withGeminiLogin(t3Providers({ withFallback: true })) }))
+    return emit(trangThai({ providers: await checkFactory(withGeminiLogin(t3Providers({ withFallback: true })), { fresh: true }) }))
   }
   if (!Object.hasOwn(FLAGS, cmd ?? '')) usage(cmd ? `Lệnh lạ: ${cmd}` : 'Thiếu lệnh')
   const id = arg?.trim() ?? ''
@@ -224,11 +231,24 @@ function run(argv) {
   const mode = opts['che-do'] ?? process.env.FLOW_T3_MODE ?? 'doi-chieu'
   if (!['cu', 'doi-chieu', 'tiet-kiem'].includes(mode)) usage('--che-do cần cu, doi-chieu hoặc tiet-kiem')
   if (opts.viec && !/^[\w.:-]{1,200}$/.test(opts.viec)) usage('--viec cần mã duy nhất, tối đa 200 ký tự')
+  const roles = loadRoles()
+  let providers = withGeminiLogin(t3Providers({ withFallback: true })).filter(p => !boQua.includes(p.id))
+  const line = wantedLines(id, roles).droid
+  if (line && !['hydrogen', 'helium', 'neon', 'carbon'].includes(line)) {
+    providers = await checkFactory(providers)
+    const blocked = providers.find(p => ['signedOut', 'unconfirmed'].includes(p.factoryStatus))
+    if (blocked) {
+      console.error(blocked.factoryStatus === 'signedOut'
+        ? 'Factory cần đăng nhập lại Droid. Tạm bỏ riêng tài khoản này.'
+        : 'Factory đang cảnh báo và chưa xác minh được phiên. Tạm bỏ riêng tài khoản này.')
+      providers = providers.filter(p => p.id !== blocked.id)
+    }
+  }
   let r
   if (!process.getBuiltinModule?.('node:sqlite') && !opts.viec && mode === 'doi-chieu') {
     console.error('Máy thiếu node:sqlite, dùng bảng cũ cho lượt xem thử, không ghi sổ.')
-    r = giao(id, { lan, bac, boQua })
-  } else r = dispatch(id, { lan, bac, boQua, mode, key: opts.viec })
+    r = giao(id, { lan, bac, providers, roles })
+  } else r = dispatch(id, { lan, bac, providers, roles, mode, key: opts.viec })
   if (!r.buoc.length) { console.error(`Vai ${id}: không có bước nào chạy được bằng tài khoản đang bật trong T3 (xem orchestrator_capabilities).`); return 1 }
   if (r.buoc[0].spentUntil) {
     console.error(`Vai ${id}: mọi bước đang hết lượt; bước đầu mở lại sớm nhất lúc ${gio(Date.parse(r.buoc[0].spentUntil))} (xem t3.mjs trang-thai).`)
@@ -241,5 +261,5 @@ function run(argv) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { process.exitCode = main(process.argv.slice(2)) } catch (e) { console.error(e.message); process.exitCode = 1 }
+  try { process.exitCode = await main(process.argv.slice(2)) } catch (e) { console.error(e.message); process.exitCode = 1 }
 }
