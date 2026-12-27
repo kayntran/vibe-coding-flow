@@ -111,11 +111,12 @@ test('lấy mẫu theo hoạt động, không thêm quyết định hoặc đọ
   assert.equal(transaction((db) => report(db, now), { home, now }).groups.length, 0)
 })
 
-test('Factory chỉ sửa mã DeepSeek cũ khi có bản 1214, không chuyển sang MiniMax ngoài thử nghiệm', sql, (t) => {
+test('đối chiếu chỉ sửa mã DeepSeek cũ khi có bản 1214, không tự thêm MiniMax', sql, (t) => {
   const { home } = fixture(t)
   const r = dispatch('test-runner', {
     home,
     now,
+    mode: 'doi-chieu',
     roles: {},
     steps: [{ host: 'droid', bac: 0, line: 'deepseekflash', model: 'deepseek-v4.1-flash', effort: 'low' }],
   })
@@ -123,4 +124,27 @@ test('Factory chỉ sửa mã DeepSeek cũ khi có bản 1214, không chuyển s
     r.buoc.map((b) => b.target.model),
     ['deepseek-v4.1-flash-1214'],
   )
+})
+
+test('không truyền cờ: việc nhỏ chạy tiết kiệm, việc lớn chỉ đề xuất, giữ đúng chế độ trong sổ', sql, t => {
+  const { home } = fixture(t)
+  const route = (role, extra = {}) => dispatch(role, { ...opts, home, ...extra })
+  for (const role of ['coder-lite', 'recon', 'coder-mini', 'test-runner']) {
+    const plan = route(role, { key: 'qa.' + role })
+    assert.equal(plan.chinhSach, 'tiet-kiem', role)
+    assert.deepEqual(plan.buoc[0].target, plan.deXuat.target)
+    assert.equal(plan.buoc[0].target.model, 'gpt-6-luna')
+    transaction(db => finishTask(db, plan.ma, 'huy', now, home), { home, now })
+  }
+  for (const role of ['coder', 'researcher', 'debugger', 'reviewer', 'architect', 'ui', 'qa-tester', 'future-role']) {
+    const plan = route(role)
+    assert.equal(plan.chinhSach, 'doi-chieu', role)
+    assert.equal(plan.buoc[0].target.model, 'gpt-6.3-astra')
+  }
+  assert.equal(route('coder-lite', { lan: 2 }).buoc[0].target.model, 'gemini-helium')
+  assert.equal(route('coder-lite', { mode: 'doi-chieu' }).buoc[0].target.model, 'gpt-6.3-astra')
+  assert.equal(route('coder-mini', { mode: 'cu' }).chinhSach, undefined)
+  const recent = transaction(db => report(db, now, home), { home, now }).recent
+  assert.equal(recent.length, 4)
+  assert.ok(recent.every(r => r.mode === 'tiet-kiem' && r.model === 'gpt-6-luna'))
 })

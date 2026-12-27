@@ -7,6 +7,11 @@ import path from 'node:path'
 const CORE_ROLES = new Set(['coder', 'coder-lite', 'recon', 'researcher'])
 const MINI_ROLES = new Set(['coder-mini', 'test-runner'])
 
+// Chỉ áp dụng cho vai có phạm vi hẹp. Vai mới hoặc việc khó tiếp tục đối chiếu.
+export function defaultMode(role) {
+  return MINI_ROLES.has(role) || role === 'coder-lite' || role === 'recon' ? 'tiet-kiem' : 'doi-chieu'
+}
+
 const safeId = (id) => typeof id === 'string' && /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(id)
 const isNotFast = (slug) => !/(^|-)fast($|-)/i.test(slug) && !/ultrafast/i.test(slug)
 

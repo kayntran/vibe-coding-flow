@@ -21,10 +21,11 @@ T3 thực thi. Không dùng lượt chỉ định đích danh hoặc workflow n�
 
 ## Chính sách
 
-- Mặc định `--che-do doi-chieu` giữ vai hiện tại, bỏ hạn mức mới xác nhận đã cạn, sửa mã DeepSeek cũ khi thấy bản 1214.
-  Ghi riêng đề xuất tiết kiệm. `bao-cao` tổng hợp 7 ngày trượt. Không tự bật thử nghiệm khi hết 7 ngày.
-- Khi được chọn thử, `--che-do tiet-kiem` dùng Luna High và Helium High cho phần code, đọc và nghiên cứu phù hợp.
-  Việc nhỏ, chạy test có thêm Flash đúng danh mục Factory của vai. Giữ vai nghiêm ngặt, soát độc lập và lựa chọn người dùng.
+- Mặc định bỏ cờ chế độ. `coder-mini` (việc nhỏ), `coder-lite` (theo mẫu, dịch, tài liệu, lint), `test-runner` (chạy test)
+  và `recon` (đọc log hoặc tìm câu trả lời cụ thể) dùng `tiet-kiem`. Chọn Luna Standard, Helium hoặc Flash theo vai.
+  Việc cần phân tích nguyên nhân dùng `debugger`, logic mới dùng `coder`, không hạ vai vì ít file.
+- Vai còn lại dùng `doi-chieu`, giữ model hiện tại và ghi riêng đề xuất tiết kiệm. Không chạy hai lần.
+  `bao-cao` tổng hợp 7 ngày trượt. Không tự đổi chế độ sau 7 ngày. Giữ lựa chọn đích danh của người dùng.
   Chỉ xét Claude dự phòng sớm nếu còn dưới một ngày, còn dư tuần và hơn 30% phiên, chưa giữ cho việc khác.
 - Quay lại `--che-do cu` nếu cần. Biến môi trường `FLOW_T3_MODE` chọn mặc định. Cờ từng lệnh ưu tiên hơn.
 - `han-muc` đọc dữ liệu cục bộ và ghi mẫu, không kiểm tra đăng nhập bằng lời gọi AI. Mẫu quá 15 phút hoặc qua reset là chưa rõ.

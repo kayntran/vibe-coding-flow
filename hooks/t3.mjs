@@ -18,7 +18,7 @@ import { chainSteps, loadRoles } from './lib/models.mjs'
 import { recordGeminiLogin, withGeminiLogin } from './lib/t3-gemini.mjs'
 import { checkFactory } from './lib/t3-factory.mjs'
 import { budgetPolicy, readBudgets, usageReport } from './lib/t3-budget.mjs'
-import { economySteps } from './lib/t3-economy.mjs'
+import { defaultMode, economySteps } from './lib/t3-economy.mjs'
 import { transaction, sample, reservations, logChoice, attachTask, finishTask, report } from './lib/t3-ledger.mjs'
 import { clearT3Spent, laneTargets, listT3Spent, markT3Spent, normModel, readT3State, spentUntil, t3Providers, t3StatePath } from './lib/t3.mjs'
 
@@ -40,7 +40,7 @@ const firstTarget = plan => plan?.buoc.find(s => !s.spentUntil)?.target ?? null
 
 // Chọn và ghi trong một giao dịch ngắn. Tải danh sách model/kiểm đăng nhập trước khi giữ khóa.
 export function dispatch(vai, {
-  home, now = Date.now(), mode = 'doi-chieu', key, roles = loadRoles(), steps = chainSteps(vai, { roles }),
+  home, now = Date.now(), mode = defaultMode(vai), key, roles = loadRoles(), steps = chainSteps(vai, { roles }),
   providers = withGeminiLogin(t3Providers({ home, withFallback: true }), { home, now }),
   lan = 1, bac = 0, boQua = [], spent = readT3State(t3StatePath(home)),
 } = {}) {
@@ -228,7 +228,7 @@ async function run(argv) {
   if (!(Number.isInteger(lan) && lan >= 1) || !(Number.isInteger(bac) && bac >= 0)) usage('--lan ≥ 1, --bac ≥ 0 (số nguyên)')
   const boQua = opts['bo-qua']?.split(',').map(s => s.trim()) ?? []
   if (boQua.some(s => !s || s.includes('|'))) usage('--bo-qua cần các instanceId phân cách bằng dấu phẩy')
-  const mode = opts['che-do'] ?? process.env.FLOW_T3_MODE ?? 'doi-chieu'
+  const mode = opts['che-do'] ?? process.env.FLOW_T3_MODE ?? defaultMode(id)
   if (!['cu', 'doi-chieu', 'tiet-kiem'].includes(mode)) usage('--che-do cần cu, doi-chieu hoặc tiet-kiem')
   if (opts.viec && !/^[\w.:-]{1,200}$/.test(opts.viec)) usage('--viec cần mã duy nhất, tối đa 200 ký tự')
   const roles = loadRoles()

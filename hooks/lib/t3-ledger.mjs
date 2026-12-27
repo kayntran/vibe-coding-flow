@@ -129,7 +129,7 @@ export function report(db, now, home) {
     if (['completed','failed','interrupted','cancelled'].includes(actual?.status)) row.state = 'needs-review'
     row.needsCheck = row.state === 'needs-review' || now - row.at >= (row.state === 'running' ? DAY / 4 : 300000)
   }
-  const recent = db.prepare(`SELECT w.id, role, at, finished, state, account, model, actualAccount, actualModel,
+  const recent = db.prepare(`SELECT w.id, role, mode, at, finished, state, account, model, actualAccount, actualModel,
     proposedAccount, proposedModel, selected, proposal FROM work w JOIN rationale r USING(id)
     WHERE at>=? ORDER BY at DESC LIMIT 20`).all(since)
   return { since: new Date(since).toISOString(), groups, pending,
