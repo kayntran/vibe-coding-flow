@@ -59,29 +59,23 @@ test('tách nhóm Gemini và 3p, Claude chung và từng họ, lấy mốc chặ
   assert.equal(budgetFor(co, 'gpt-6-luna').until, Date.parse(after(120)))
 })
 
-test('mọi chế độ cùng xét dự phòng khi còn dư tuần và phiên, không chiếm hai lượt', (t) => {
+test('mọi tài khoản được xét cả khi còn nhiều ngày, cùng chịu giới hạn ngắn và tải thực', (t) => {
   const live = [{ id: 'a' }, { id: 'b', fallback: true }]
   const model = { model: 'claude-sonnet-5-6' }
   const make = (week, hours, session) =>
     load(t, 'claudeAgent', [win('seven_day', 'weekly', 100 - week, hours), win('five_hour', 'session', 100 - session, 3)])
   const b = new Map([
-    ['a', make(11, 128, 95)],
-    ['b', make(87, 14, 53)],
+    ['a', make(56, 56, 95)],
+    ['b', make(93, 95, 53)],
   ])
-  assert.equal(budgetPolicy(b).choose(live, model).length, 2)
-  const trial = budgetPolicy(b, { checkEconomyModels: true })
-  assert.equal(trial.order(trial.choose(live, model), model)[0].id, 'b')
-  assert.equal(budgetPolicy(b, { busy: new Map([['b', 1]]) }).choose(live, model).length, 1)
-  for (const [left, hours, short, expected] of [
-    [20, 14, 45, false],
-    [10, 5, 31, true],
-    [30, 2, 30, false],
-    [87, 25, 60, false],
-    [5, 2, 52, false],
-  ]) {
-    b.set('b', make(left, hours, short))
-    assert.equal(trial.info(live[1], model.model).openReserve, expected)
+  for (const checkEconomyModels of [true, false]) {
+    assert.equal(budgetPolicy(b, { checkEconomyModels }).order(live, model)[0].id, 'b')
   }
+  assert.equal(budgetPolicy(b, { busy: new Map([['b', 1]]) }).order(live, model)[0].id, 'a')
+  b.set('b', make(93, 95, 10))
+  assert.equal(budgetPolicy(b).order(live, model)[0].id, 'a')
+  b.set('b', make(93, 161, 90))
+  assert.equal(budgetPolicy(b).order(live, model)[0].id, 'a')
 })
 
 test('nhịp ngày và số việc đang chạy chỉ hạ ưu tiên, không khóa oan', (t) => {
@@ -95,13 +89,12 @@ test('nhịp ngày và số việc đang chạy chỉ hạ ưu tiên, không kh�
   assert.ok(budgetFor(b, 'gpt-6-luna', { busy: 1 }).score < current.score)
 })
 
-test('giới hạn chung cũ không bị che bởi tuần Sonnet mới, dữ liệu cũ không khóa hay mở dự phòng', (t) => {
+test('giới hạn chung cũ không bị che bởi tuần Sonnet mới, dữ liệu cũ chỉ hạ ưu tiên', (t) => {
   const budget = load(t, 'claudeAgent', [win('seven_day_sonnet', 'weekly', 5, 12), win('five_hour', 'session', 20, 2)])
   const stale = load(t, 'claudeAgent', [win('seven_day', 'weekly', 89, 107)], 1)
   budget.hints = stale.hints
   const info = budgetFor(budget, 'claude-sonnet-5-6')
   assert.equal(info.protect, true)
-  assert.equal(info.openReserve, false)
   assert.equal(info.until, 0)
   assert.equal(info.weeklyHint, true)
   const session = load(t, 'claudeAgent', [win('five_hour', 'session', 100, 1)], 1)

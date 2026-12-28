@@ -95,6 +95,7 @@ test('Helium Login: UI làn 2 giữ Sonnet, ưu tiên tp99 thay tài khoản cò
     for (const role of ['ui', 'qa-tester', 'code-reviewer', 'coder-lite', 'architect']) {
       const r = select(role)
       assert.equal(r.chinhSach, role === 'coder-lite' ? 'tiet-kiem' : 'doi-chieu')
+      assert.deepEqual(r.buoc.map(s => s.target.providerInstanceId), ['tp99', 'tp88', 'low'])
       assert.deepEqual(r.buoc[0].target, {
         providerInstanceId: 'tp99',
         model: 'claude-sonnet-5-6',
@@ -102,9 +103,15 @@ test('Helium Login: UI làn 2 giữ Sonnet, ưu tiên tp99 thay tài khoản cò
       })
     }
     assert.equal(select('ui', { mode: 'cu' }).buoc[0].target.providerInstanceId, 'tp99')
-    assert.equal(select('ui', { boQua: ['tp99'] }).buoc[0].target.providerInstanceId, 'low')
+    assert.equal(select('ui', { boQua: ['tp99'] }).buoc[0].target.providerInstanceId, 'tp88')
   }
-  write('tp88', 93, 10, 0)
+  write('tp99', 56, 56, 0)
+  write('tp88', 93, 95, 0)
+  assert.equal(select('ui').buoc[0].target.providerInstanceId, 'tp88')
+  const first = select('ui', { key: 'parallel.design' })
+  assert.equal(first.buoc[0].target.providerInstanceId, 'tp88')
+  assert.equal(select('ui').buoc[0].target.providerInstanceId, 'tp99')
+  transaction(db => finishTask(db, first.ma, 'huy', now, home), {home,now})
   assert.equal(select('ui').buoc[0].target.providerInstanceId, 'tp88')
   assert.equal(select('ui', { spent: { tp88: { until: now + 60000 } } }).buoc[0].target.providerInstanceId, 'tp99')
 })

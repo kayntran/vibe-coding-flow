@@ -52,7 +52,7 @@ export function readBudgets(providers, { home, now = Date.now(), monitorFile } =
       const hours = (reset - now) / HOUR
       const duration = Number.isFinite(w.windowDurationMins) && w.windowDurationMins > 0 ? w.windowDurationMins / 60 : { weekly: 168, session: 5, monthly: 744 }[w.kind]
       const valid = fresh && hours > 0 && hours <= duration + 0.25
-      // Chỉ dùng số cũ trong cùng chu kỳ để giảm ưu tiên, không khóa hay mở dự phòng.
+      // Chỉ dùng số cũ trong cùng chu kỳ để giảm ưu tiên, không khóa tài khoản.
       if (!fresh && measured < now && now - measured <= HINT_TTL && hours > 0 && hours <= duration) {
         hints.push({ id: w.id, kind: w.kind, left: 100 - w.usedPercent, hours, duration })
       }
@@ -92,9 +92,7 @@ export function budgetFor(budget, model, { busy = 0, previous = new Map() } = {}
   // Hạ ưu tiên việc phụ khi vượt nhịp. Không giả định mức tiêu của một worker bằng số token cố định.
   const balance = hint ? Math.min(0, surplus) - 25 : surplus ?? -50
   const score = Math.round((balance - busy * 25 - (rapid ? 100 : 0) - (low || sessionHint ? 200 : 0)) * 100) / 100
-  const openReserve = Boolean(!hint && !sessionHint && week && session && week.hours <= 24 && week.left > (week.hours <= 6 ? 5 : 20) &&
-    session.left > 30 && busy === 0 && surplus > 0)
-  return { score, until, openReserve, low, rapid, protect, weeklyHint: Boolean(hint), sessionHint, busy, used, week: week?.left ?? null, session: session?.left ?? null }
+  return { score, until, low, rapid, protect, weeklyHint: Boolean(hint), sessionHint, busy, used, week: week?.left ?? null, session: session?.left ?? null }
 }
 
 // Chỉ so tài khoản cùng model. Khi thiếu số liệu vẫn giữ thứ tự xoay làn làm tiêu chí hòa.
@@ -112,11 +110,6 @@ export function budgetPolicy(budgets, { busy = new Map(), previous = new Map(), 
       }
       return true
     },
-    choose(live, t) {
-      const regular = live.filter(p => !p.fallback)
-      if (!regular.length) return live
-      return live.filter(p => !p.fallback || info(p, t.model).openReserve)
-    },
     order(list, t) {
       return [...list].sort((a, b) => {
         const left = info(a, t.model), right = info(b, t.model)
@@ -130,7 +123,7 @@ export function usageReport(providers, budgets, now = Date.now()) {
   return providers.map(p => {
     const b = budgets.get(p.id)
     return {
-      id: p.id, driver: p.driver, reserve: Boolean(p.fallback), login: p.login,
+      id: p.id, driver: p.driver, reserve: false, login: p.login,
       checkedAt: b?.at == null ? null : new Date(b.at).toISOString(),
       windows: (b?.windows ?? []).map(w => ({
         id: w.id, kind: w.kind, source: w.source, measuredAt: Number.isFinite(w.at) ? new Date(w.at).toISOString() : null,

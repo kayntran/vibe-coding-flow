@@ -28,21 +28,15 @@ export function t3Session(env = process.env) {
 
 /**
  * Tài khoản AI đang bật trong T3: [{ id, driver, name }]. Không đọc được ⇒ [].
- * withFallback: giữ cả tài khoản dự phòng (có tài khoản chính cùng loại) kèm `fallback: true` — laneTargets chỉ mở nó khi mọi tài khoản
- * chính cùng loại đang hết lượt, không xoay làn vào nó khi tài khoản chính còn sống.
+ * Fallback model của T3 dành cho phiên chính. Flow xét mọi tài khoản đang bật khi giao worker.
  */
-export function t3Providers({ home = os.homedir(), read = (f) => fs.readFileSync(f, 'utf8'), withFallback = false } = {}) {
+export function t3Providers({ home = os.homedir(), read = (f) => fs.readFileSync(f, 'utf8') } = {}) {
   let s
   try { s = JSON.parse(read(path.join(home, '.t3', 'userdata', 'settings.json'))) } catch { return [] }
   const p = s?.providerInstances
   const list = Array.isArray(p) ? p : Object.entries(p ?? {}).map(([id, v]) => ({ id, ...v }))
   const on = list.filter((x) => x && typeof x.id === 'string' && x.enabled !== false)
-  // Tài khoản dự phòng của T3 (Settings → Threads → Fallback model) chỉ dùng khi tài khoản chính hết lượt ⇒ không xoay làn vào nó,
-  // trừ khi nó là tài khoản duy nhất cùng loại (Antonyy bị đốt song song 12/12 vì xoay làn).
-  const fb = on.find((x) => x.id === s?.fallbackModelSelection?.instanceId)
-  const reserve = fb && on.some((x) => x !== fb && x.driver === fb.driver) ? fb : null
-  const keep = reserve && !withFallback ? on.filter((x) => x !== reserve) : on
-  return keep.map((x) => ({ id: x.id, driver: String(x.driver ?? ''), name: String(x.displayName ?? x.id), ...(x === reserve ? { fallback: true } : {}) }))
+  return on.map((x) => ({ id: x.id, driver: String(x.driver ?? ''), name: String(x.displayName ?? x.id) }))
 }
 
 // ---------- Sổ hết lượt của T3 ----------
@@ -174,9 +168,9 @@ const family = (t) => (t.driver === 'antigravity' ? 'gemini' : t.driver)
  * wanted = dòng bảng xin theo app ({ droid: 'hydrogen' }). Bỏ bậc trùng (cùng driver+model, giữ mức đầu: bậc leo cùng model hết lượt
  * cùng lúc nên không thêm bước), bỏ bậc không có tài khoản T3 bật. Làn chẵn đưa bên khác họ với bên chính lên đầu.
  * opts = { spent, now }: spent là sổ hết lượt (readT3State) — không truyền ⇒ không đọc đĩa, mọi tài khoản coi như còn lượt.
- * Mỗi bước xoay làn chỉ trong tài khoản còn lượt (dự phòng `fallback` chỉ khi tài khoản chính cùng loại hết sạch); bước mà mọi tài khoản
+ * Mỗi bước xoay làn chỉ trong tài khoản còn lượt; bước mà mọi tài khoản
  * đang hết lượt bị đẩy xuống sau mọi bước còn chạy được, giờ mở lại sớm nhất trước, kèm `spentUntil` (ISO).
- * expandGemini, expandCodex: giao việc T3 dùng từng target riêng. Mặc định giữ dạng gọn (others) của thư viện.
+ * expandAccounts: giao việc T3 dùng từng target riêng. Mặc định giữ dạng gọn (others) của thư viện.
  */
 export function laneTargets(steps, providers, lane = 1, wanted = {}, opts = {}) {
   const { spent = null, now = Date.now(), policy } = opts ?? {}
@@ -209,15 +203,12 @@ export function laneTargets(steps, providers, lane = 1, wanted = {}, opts = {}) 
     if (!pool.length) continue
     const until = new Map(pool.map(p => [p, Math.max(policy?.info(p, t.model).until ?? 0,
       spent ? spentUntil(spent, p.id, t.model, now, { pickLatest: t.pickLatest }) : 0)]))
-    const livePool = pool.filter((p) => !until.get(p))
-    const main = livePool.filter((p) => !p.fallback)
-    const use = policy ? policy.choose(livePool, t) : main.length ? main : livePool
+    const use = pool.filter((p) => !until.get(p))
     const options = t.effort && EFFORT_KEY[t.driver] ? { [EFFORT_KEY[t.driver]]: t.effort } : {}
     const step = (p, extra) => ({
-      label: `${t.label} (${NAME[t.driver]} ${p.name}${p.fallback ? ', dự phòng' : ''})`,
+      label: `${t.label} (${NAME[t.driver]} ${p.name})`,
       target: { providerInstanceId: p.id, model: t.model, options },
       ...(t.pickLatest ? { note: `lấy id mới nhất của dòng ${t.model} trong orchestrator_capabilities` } : {}),
-      ...(p.fallback ? { fallback: true } : {}),
       ...extra,
     })
     if (use.length) {
@@ -229,13 +220,13 @@ export function laneTargets(steps, providers, lane = 1, wanted = {}, opts = {}) 
   }
   const mixed = !claudeFirst && out.some(({ t }) => t.driver !== 'claudeAgent' && t.driver !== 'antigravity')
   const ready = out.flatMap(({ t, use, step }) => {
-    if (opts.expandCodex && t.driver === 'codex') {
+    if (opts.expandAccounts && t.driver === 'codex') {
       const split = !claudeFirst && out.some(x => !['codex', 'claudeAgent'].includes(x.t.driver))
       const start = Math.max(0, (split ? Math.ceil(lane / 2) : lane) - 1) % use.length
       const rotated = [...use.slice(start), ...use.slice(0, start)]
       return (policy ? policy.order(rotated, t) : rotated).map(p => step(p))
     }
-    if (opts.expandGemini && t.driver === 'antigravity') {
+    if (opts.expandAccounts && t.driver === 'antigravity') {
       // Làn Gemini xen hãng là 2,4,6,8 (hoặc 1,3,5,7). Xoay theo số lượt
       // của Gemini, nếu không bốn tài khoản chỉ được dùng hai. Ưu tiên dữ liệu
       // mới ở làn đầu, vẫn xoay cả vòng để tài khoản ít dùng không bị bỏ mãi.
@@ -247,8 +238,11 @@ export function laneTargets(steps, providers, lane = 1, wanted = {}, opts = {}) 
       return (policy ? policy.order(rotated, t) : rotated).map(p => step(p))
     }
     const index = (Math.max(1, lane) - 1) % use.length
-    const p = policy ? policy.order([...use.slice(index), ...use.slice(0, index)], t)[0] : use[index]
-    return [step(p, use.length > 1 ? { others: use.filter(x => x.id !== p.id).map(x => x.id) } : {})]
+    const rotated = [...use.slice(index), ...use.slice(0, index)]
+    const ranked = policy ? policy.order(rotated, t) : rotated
+    if (opts.expandAccounts) return ranked.map(p => step(p))
+    const [first] = ranked
+    return [step(first, use.length > 1 ? { others: use.filter(x => x.id !== first.id).map(x => x.id) } : {})]
   })
   return [...ready, ...cooling.sort((a, b) => a.at - b.at).map((c) => c.step)]
 }

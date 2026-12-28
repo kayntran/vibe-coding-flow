@@ -3,7 +3,7 @@
 //   node ~/.claude/hooks/t3.mjs giao <vai> [--lan n] [--bac n] [--bo-qua id1,id2]
 //     --lan n   số thứ tự làn chạy song song (1, 2, 3…): làn lẻ = bên chính của vai, làn chẵn = nhà khác theo vai (Codex, Gemini, Factory), tài khoản xoay theo làn
 //     --bac n   bỏ n bậc đầu của thang (đã thử và hỏng)
-// In JSON: { vai, lan, buoc: [{ label, target, note?, others?, fallback?, spentUntil? }] } — gọi delegate_task với buoc[0].target, mặc định
+// In JSON: { vai, lan, buoc: [{ label, target, note?, spentUntil? }] } — gọi delegate_task với buoc[0].target, mặc định
 // isolation "shared" (chỉ "worktree" khi sửa chồng file/build). Lỗi đăng nhập Gemini ⇒ loi-login <id>, giao lại với --bo-qua.
 // Bước có `spentUntil` = mọi tài khoản của bước đó đang hết lượt (đã xếp sau mọi bước chạy được).
 // Sổ hết lượt [jp99] (~/.claude/cache/t3-het-luot.json, tự mở lại khi tới giờ):
@@ -28,12 +28,12 @@ const wantedLines = (vai, roles) => Object.fromEntries((roles.roles?.[vai]?.chai
 
 export function giao(vai, {
   lan = 1, bac = 0, roles = loadRoles(), steps = chainSteps(vai, { roles }), now = Date.now(), home,
-  providers = withGeminiLogin(t3Providers({ home, withFallback: true }), { home, now }),
+  providers = withGeminiLogin(t3Providers({ home }), { home, now }),
   file = t3StatePath(home), spent = readT3State(file), boQua = [], policy,
 } = {}) {
   const pool = providers.filter(p => !boQua.includes(p.id))
   const wanted = wantedLines(vai, roles)
-  const buoc = laneTargets(steps.filter((s) => s.bac >= bac), pool, lan, wanted, { spent, now, expandGemini: true, expandCodex: true, policy })
+  const buoc = laneTargets(steps.filter((s) => s.bac >= bac), pool, lan, wanted, { spent, now, expandAccounts: true, policy })
   return { vai, lan, buoc }
 }
 
@@ -42,7 +42,7 @@ const firstTarget = plan => plan?.buoc.find(s => !s.spentUntil)?.target ?? null
 // Chọn và ghi trong một giao dịch ngắn. Tải danh sách model/kiểm đăng nhập trước khi giữ khóa.
 export function dispatch(vai, {
   home, now = Date.now(), mode = defaultMode(vai), key, roles = loadRoles(), steps = chainSteps(vai, { roles }),
-  providers = withGeminiLogin(t3Providers({ home, withFallback: true }), { home, now }),
+  providers = withGeminiLogin(t3Providers({ home }), { home, now }),
   lan = 1, bac = 0, boQua = [], spent = readT3State(t3StatePath(home)),
 } = {}) {
   const pool = providers.filter(p => !boQua.includes(p.id))
@@ -96,7 +96,7 @@ export function conLai(ms) {
 const who = (id, model) => (model ? `${id} · ${model}` : `${id} (cả tài khoản)`)
 
 /** Trả { code, out, err } — thuần với file/now/providers tiêm vào (test). */
-export function hetLuot(id, { model = null, den = '', home, file = t3StatePath(home), now = Date.now(), providers = t3Providers({ home, withFallback: true }) } = {}) {
+export function hetLuot(id, { model = null, den = '', home, file = t3StatePath(home), now = Date.now(), providers = t3Providers({ home }) } = {}) {
   if (providers.length && !providers.some((p) => p.id === id)) {
     return { code: 2, err: `Không có tài khoản "${id}" đang bật trong T3 (có: ${providers.map((p) => p.id).join(', ')}).` }
   }
@@ -213,7 +213,7 @@ async function run(argv) {
     if (argv.length > 1) usage(`${cmd} không nhận tham số`)
     const now = Date.now()
     if (cmd === 'han-muc') {
-      const providers = withGeminiLogin(t3Providers({ withFallback: true }), { now })
+      const providers = withGeminiLogin(t3Providers(), { now })
       const budgets = readBudgets(providers, { now })
       transaction(db => sample(db, budgets, now), { now })
       console.log(JSON.stringify(usageReport(providers, budgets, now), null, 2))
@@ -222,7 +222,7 @@ async function run(argv) {
   }
   if (cmd === 'trang-thai') {
     if (argv.length > 1) usage(`trang-thai không nhận tham số (thừa: ${argv.slice(1).join(' ')})`)
-    const providers = await checkFactory(withGeminiLogin(t3Providers({ withFallback: true })), { fresh: true })
+    const providers = await checkFactory(withGeminiLogin(t3Providers()), { fresh: true })
     const now = Date.now()
     const spent = codexSpent(readT3State(), readBudgets(providers, { now }), { now })
     return emit(trangThai({ providers, now, spent }))
@@ -243,7 +243,7 @@ async function run(argv) {
   if (cmd === 'het-luot') return emit(hetLuot(id, { model: opts.model ?? null, den: opts.den ?? '' }))
   if (cmd === 'con-luot') return emit(conLuot(id, { model: opts.model ?? null }))
   if (cmd === 'loi-login' || cmd === 'da-login') {
-    const accounts = t3Providers({ withFallback: true })
+    const accounts = t3Providers()
     if (!accounts.some(p => p.driver === 'antigravity' && p.id === id)) usage('Không có tài khoản Gemini này đang bật trong T3.')
     const until = recordGeminiLogin(accounts, id, cmd === 'loi-login')
     console.log(until ? `Tạm bỏ ${id} tới ${gio(until)}. Chạy lại giao cùng vai và làn, thêm --bo-qua các ID đã lỗi.` : `Đã gỡ đánh dấu lỗi đăng nhập của ${id}.`)
@@ -257,7 +257,7 @@ async function run(argv) {
   if (!['cu', 'doi-chieu', 'tiet-kiem'].includes(mode)) usage('--che-do cần cu, doi-chieu hoặc tiet-kiem')
   if (opts.viec && !/^[\w.:-]{1,200}$/.test(opts.viec)) usage('--viec cần mã duy nhất, tối đa 200 ký tự')
   const roles = loadRoles()
-  let providers = withGeminiLogin(t3Providers({ withFallback: true })).filter(p => !boQua.includes(p.id))
+  let providers = withGeminiLogin(t3Providers()).filter(p => !boQua.includes(p.id))
   const line = wantedLines(id, roles).droid
   if (line && !['hydrogen', 'helium', 'neon', 'carbon'].includes(line)) {
     providers = await checkFactory(providers)

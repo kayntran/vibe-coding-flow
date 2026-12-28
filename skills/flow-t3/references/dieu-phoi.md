@@ -39,10 +39,10 @@ T3 thực thi. Không dùng lượt chỉ định đích danh hoặc workflow n�
   `bao-cao` tổng hợp 7 ngày trượt. Không tự đổi chế độ sau 7 ngày. Giữ lựa chọn đích danh của người dùng.
 - Mọi vai, kể cả UI và soát độc lập, đều cân bằng tài khoản ngay trong cùng model theo hạn mức, thời gian đến reset và số việc đã giữ thật.
   Không trừ chỗ của đề xuất chưa chạy. Hạn mức thấp thì ưu tiên tài khoản khác còn dư. Khi hết lựa chọn tốt hơn vẫn giữ phương án còn dùng được.
-  Chỉ xét Claude dự phòng sớm nếu còn dưới một ngày, còn dư tuần và hơn 30% phiên, chưa giữ cho việc khác.
+  Không giữ tài khoản dự phòng cố định. Mọi tài khoản đang bật và dùng được đều tham gia từ đầu, kể cả khi T3 đặt chúng làm Fallback cho phiên chính.
 - `--che-do cu` dùng lại bảng model cũ, vẫn cân bằng tài khoản. Biến môi trường `FLOW_T3_MODE` chọn mặc định. Cờ từng lệnh ưu tiên hơn.
 - `han-muc` đọc số mới nhất cho từng cửa sổ từ Flow Monitor và T3. Xem `source`, `measuredAt`, `remaining`, `reset`.
-  Mẫu quá 15 phút là chưa rõ. Trong tối đa 24 giờ và trước reset, số cũ chỉ giúp giảm ưu tiên, không khóa tài khoản hay mở dự phòng.
+  Mẫu quá 15 phút là chưa rõ. Trong tối đa 24 giờ và trước reset, số cũ chỉ giúp giảm ưu tiên, không khóa tài khoản.
   Không suy hạn mức 5 giờ từ số dư tuần. Không tự bấm Làm mới.
   Khi Codex hết lượt, ghi đúng ID rồi lấy lại danh sách cùng vai và làn. Thử hết các tài khoản Codex khả dụng cùng model
   trước khi đổi nhà. Dấu hết lượt cũ được đối chiếu với lượt bắt đầu và hoàn thành thành công sau mốc ghi.

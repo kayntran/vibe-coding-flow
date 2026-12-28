@@ -89,10 +89,10 @@ test('CLI: hai lỗi liên tiếp, phục hồi riêng, không lộ email, khôn
   assert.equal(run('giao', 'coder', '--bo-qua', 'a,,b').status, 2)
 })
 
-test('lọc đăng nhập, hạn mức theo model, dự phòng và toàn bộ đăng xuất', () => {
+test('lọc đăng nhập và hạn mức theo model, không loại tài khoản gắn fallback', () => {
   const pool = providers.map(p => ({ ...p, fallback: p.id === 'd' }))
   const spent = { 'b|gemini-4-hydrogen': { until: Date.now() + 3600000 } }
-  assert.deepEqual(ids(route({ providers: pool, spent, boQua: ['a'] })), ['c'])
+  assert.deepEqual(ids(route({ providers: pool, spent, boQua: ['a'] })), ['c', 'd'])
   assert.deepEqual(ids(route({ providers: pool, spent, boQua: ['a', 'c'] })), ['d'])
   assert.deepEqual(route({ providers: pool.map(p => ({ ...p, login: 'signedOut' })) }), [])
 })

@@ -36,7 +36,7 @@ export async function sampleActivity({ home = os.homedir(), now = Date.now() } =
   const { t3Providers } = await import('./t3.mjs')
   const { readBudgets } = await import('./t3-budget.mjs')
   const { transaction, sample } = await import('./t3-ledger.mjs')
-  const providers = t3Providers({ home, withFallback: true })
+  const providers = t3Providers({ home })
   if (!providers.length) return false
   const budgets = readBudgets(providers, { home, now })
   transaction(db => sample(db, budgets, now), { home, now, background: true })

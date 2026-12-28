@@ -24,9 +24,9 @@ test('t3Providers: bỏ tài khoản tắt; file hỏng ⇒ []', () => {
   assert.deepEqual(t3Providers({ home: '/h', read: () => '{' }), [])
 })
 
-test('t3Providers: tài khoản dự phòng của T3 (fallbackModelSelection) không chia làn, trừ khi là tài khoản duy nhất cùng loại', () => {
+test('t3Providers: mọi tài khoản đang bật đều tham gia, không phụ thuộc fallbackModelSelection', () => {
   const s = (fb) => () => JSON.stringify({ fallbackModelSelection: { instanceId: fb, model: 'm' }, providerInstances: { claudeAgent: { driver: 'claudeAgent' }, claudeAgent_acc3: { driver: 'claudeAgent' }, codex: { driver: 'codex' } } })
-  assert.deepEqual(t3Providers({ home: '/h', read: s('claudeAgent_acc3') }).map((p) => p.id), ['claudeAgent', 'codex'])
+  assert.deepEqual(t3Providers({ home: '/h', read: s('claudeAgent_acc3') }).map((p) => p.id), ['claudeAgent', 'claudeAgent_acc3', 'codex'])
   assert.deepEqual(t3Providers({ home: '/h', read: s('codex') }).map((p) => p.id), ['claudeAgent', 'claudeAgent_acc3', 'codex'])
 })
 
@@ -193,24 +193,15 @@ test('laneTargets: bước hết sạch tài khoản xuống sau mọi bước c
   assert.deepEqual(all.map((b) => b.spentUntil), [NOW + H, NOW + 2 * H, NOW + 4 * H].map((t) => new Date(t).toISOString()), 'hết cả ⇒ vẫn trả bước, sắp theo giờ mở lại')
 })
 
-test('t3Providers withFallback: giữ tài khoản dự phòng kèm fallback:true (mặc định vẫn bỏ như cũ); duy nhất cùng loại ⇒ tài khoản thường', () => {
-  const s = (fb) => () => JSON.stringify({ fallbackModelSelection: { instanceId: fb, model: 'm' }, providerInstances: { claudeAgent: { driver: 'claudeAgent' }, claudeAgent_acc3: { driver: 'claudeAgent' }, codex: { driver: 'codex' } } })
-  assert.deepEqual(t3Providers({ home: '/h', read: s('claudeAgent_acc3'), withFallback: true }).map((p) => [p.id, Boolean(p.fallback)]),
-    [['claudeAgent', false], ['claudeAgent_acc3', true], ['codex', false]])
-  assert.deepEqual(t3Providers({ home: '/h', read: s('codex'), withFallback: true }).map((p) => [p.id, Boolean(p.fallback)]),
-    [['claudeAgent', false], ['claudeAgent_acc3', false], ['codex', false]])
-})
-
-test('laneTargets: tài khoản dự phòng không vào vòng xoay khi tài khoản chính còn lượt; chính hết sạch ⇒ mở dự phòng thay vì kẹt', () => {
+test('laneTargets: cờ fallback cũ không loại tài khoản khỏi vòng xoay, vẫn bỏ qua tài khoản hết lượt', () => {
   const PF = [...P, { id: 'cl2', driver: 'claudeAgent', name: 'tp88', fallback: true }]
   const live = laneTargets(CODER, PF, 2, { droid: 'hydrogen' }, { spent: {}, now: NOW })
-  assert.deepEqual(ids(live), ['ag2:gemini-4-hydrogen', 'codex:gpt-6.2-sol', 'cl1:claude-sonnet-5-6'])
-  assert.equal(live[2].others, undefined, 'dự phòng không nằm trong others')
-  assert.deepEqual(ids(laneTargets(CODER, PF, 2, { droid: 'hydrogen' })), ids(live), 'không có sổ ⇒ không bao giờ dùng dự phòng')
+  assert.deepEqual(ids(live), ['ag2:gemini-4-hydrogen', 'codex:gpt-6.2-sol', 'cl2:claude-sonnet-5-6'])
+  assert.deepEqual(live.at(-1).others, ['cl1'])
+  assert.equal(live.at(-1).fallback, undefined)
   const r = laneTargets(CODER, PF, 1, { droid: 'hydrogen' }, { spent: { cl1: { until: NOW + H } }, now: NOW })
-  assert.deepEqual(ids(r).at(-1), 'cl2:claude-sonnet-5-6')
-  assert.equal(r.at(-1).fallback, true)
-  assert.match(r.at(-1).label, /tp88, dự phòng/)
+  assert.equal(ids(r).at(-1), 'cl2:claude-sonnet-5-6')
+  assert.equal(r.at(-1).others, undefined)
   assert.equal(r.at(-1).spentUntil, undefined)
   const both = laneTargets(CODER, PF, 1, { droid: 'hydrogen' }, { spent: { cl1: { until: NOW + 2 * H }, cl2: { until: NOW + H } }, now: NOW })
   assert.equal(both.at(-1).target.providerInstanceId, 'cl2', 'cả hai hết ⇒ tài khoản mở lại sớm nhất')
