@@ -59,7 +59,7 @@ test('tách nhóm Gemini và 3p, Claude chung và từng họ, lấy mốc chặ
   assert.equal(budgetFor(co, 'gpt-6-luna').until, Date.parse(after(120)))
 })
 
-test('dự phòng chỉ cạnh tranh ở thử nghiệm khi còn dư tuần và phiên, không chiếm hai lượt', (t) => {
+test('mọi chế độ cùng xét dự phòng khi còn dư tuần và phiên, không chiếm hai lượt', (t) => {
   const live = [{ id: 'a' }, { id: 'b', fallback: true }]
   const model = { model: 'claude-sonnet-5-6' }
   const make = (week, hours, session) =>
@@ -68,10 +68,10 @@ test('dự phòng chỉ cạnh tranh ở thử nghiệm khi còn dư tuần và 
     ['a', make(11, 128, 95)],
     ['b', make(87, 14, 53)],
   ])
-  assert.equal(budgetPolicy(b).choose(live, model).length, 1)
-  const trial = budgetPolicy(b, { trial: true })
+  assert.equal(budgetPolicy(b).choose(live, model).length, 2)
+  const trial = budgetPolicy(b, { checkEconomyModels: true })
   assert.equal(trial.order(trial.choose(live, model), model)[0].id, 'b')
-  assert.equal(budgetPolicy(b, { trial: true, busy: new Map([['b', 1]]) }).choose(live, model).length, 1)
+  assert.equal(budgetPolicy(b, { busy: new Map([['b', 1]]) }).choose(live, model).length, 1)
   for (const [left, hours, short, expected] of [
     [20, 14, 45, false],
     [10, 5, 31, true],
@@ -93,4 +93,28 @@ test('nhịp ngày và số việc đang chạy chỉ hạ ưu tiên, không kh�
   assert.equal(rapid.until, 0)
   assert.ok(rapid.score < current.score)
   assert.ok(budgetFor(b, 'gpt-6-luna', { busy: 1 }).score < current.score)
+})
+
+test('giới hạn chung cũ không bị che bởi tuần Sonnet mới, dữ liệu cũ không khóa hay mở dự phòng', (t) => {
+  const budget = load(t, 'claudeAgent', [win('seven_day_sonnet', 'weekly', 5, 12), win('five_hour', 'session', 20, 2)])
+  const stale = load(t, 'claudeAgent', [win('seven_day', 'weekly', 89, 107)], 1)
+  budget.hints = stale.hints
+  const info = budgetFor(budget, 'claude-sonnet-5-6')
+  assert.equal(info.protect, true)
+  assert.equal(info.openReserve, false)
+  assert.equal(info.until, 0)
+  assert.equal(info.weeklyHint, true)
+  const session = load(t, 'claudeAgent', [win('five_hour', 'session', 100, 1)], 1)
+  const held = budgetFor(session, 'claude-sonnet-5-6')
+  assert.equal(held.sessionHint, true)
+  assert.equal(held.session, null)
+  assert.equal(held.until, 0)
+  for (const [age, reset] of [
+    [25, 90],
+    [1, -0.1],
+    [-1, 90],
+  ]) {
+    const out = load(t, 'claudeAgent', [win('seven_day', 'weekly', 98, reset)], age)
+    assert.equal(budgetFor(out, 'claude-sonnet-5-6').weeklyHint, false)
+  }
 })

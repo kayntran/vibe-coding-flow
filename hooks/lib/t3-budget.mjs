@@ -6,6 +6,7 @@ import { monitorLimits } from './t3-monitor.mjs'
 
 const HOUR = 3600000
 const FRESH = HOUR / 4
+const HINT_TTL = 24 * HOUR
 const kinds = ['weekly', 'session', 'monthly']
 const pct = x => Number.isFinite(x) && x >= 0 && x <= 100
 
@@ -19,14 +20,14 @@ function inferKind(driver, id, row, samples) {
 }
 
 export function readBudgets(providers, { home, now = Date.now(), monitorFile } = {}) {
-  const monitor = monitorLimits({ home, file: monitorFile, now, freshMs: FRESH })
+  const monitor = monitorLimits({ home, file: monitorFile, now, freshMs: HINT_TTL })
   home ??= os.homedir()
   return new Map(providers.map(p => {
     const cache = /^[\w.-]+$/.test(p.id) ? readState(path.join(home, '.t3', 'caches', p.id + '.json')) : {}
     const match = cache.instanceId === p.id && cache.driver === p.driver
     const data = match && cache.usageLimits
     const at = Date.parse(data?.checkedAt)
-    const windows = []
+    const windows = [], hints = []
     const source = new Map()
     for (const w of Array.isArray(data?.windows) ? data.windows : []) {
       if (w?.id) source.set(w.id, { w, measured: at, via: 't3' })
@@ -42,20 +43,25 @@ export function readBudgets(providers, { home, now = Date.now(), monitorFile } =
         ? base.windowDurationMins : { weekly: 10080, session: 300, monthly: 44640 }[kind]
       if (!kinds.includes(kind) || row.resets_at - now > (duration + 15) * 60000) continue
       source.set(id, { w: { id, kind, usedPercent: row.used, resetsAt: new Date(row.resets_at).toISOString(), windowDurationMins: duration },
-        measured: row.at, via: 'flow-monitor' })
+        measured: row.at, via: 'flow-monitor', hintOnly: !base && now - row.at > FRESH })
     }
-    for (const { w, measured, via } of source.values()) {
+    for (const { w, measured, via, hintOnly } of source.values()) {
       const fresh = measured <= now && now - measured <= FRESH
       const reset = Date.parse(w?.resetsAt)
       if (!kinds.includes(w?.kind) || !pct(w.usedPercent) || typeof w.id !== 'string' || !/^[\w.-]{1,100}$/.test(w.id) || !Number.isFinite(reset)) continue
       const hours = (reset - now) / HOUR
       const duration = Number.isFinite(w.windowDurationMins) && w.windowDurationMins > 0 ? w.windowDurationMins / 60 : { weekly: 168, session: 5, monthly: 744 }[w.kind]
       const valid = fresh && hours > 0 && hours <= duration + 0.25
+      // Chỉ dùng số cũ trong cùng chu kỳ để giảm ưu tiên, không khóa hay mở dự phòng.
+      if (!fresh && measured < now && now - measured <= HINT_TTL && hours > 0 && hours <= duration) {
+        hints.push({ id: w.id, kind: w.kind, left: 100 - w.usedPercent, hours, duration })
+      }
+      if (hintOnly) continue
       windows.push({ id: w.id, kind: w.kind, left: 100 - w.usedPercent, reset, hours, duration, valid, at: measured, source: via })
     }
     const models = new Set((match && Array.isArray(cache.models) ? cache.models : []).map(x => x?.slug).filter(Boolean))
     const latest = Math.max(0, ...windows.map(w => w.at).filter(t => Number.isFinite(t) && t <= now))
-    return [p.id, { at: latest || null, windows, models, driver: p.driver }]
+    return [p.id, { at: latest || null, windows, hints, models, driver: p.driver }]
   }))
 }
 
@@ -77,16 +83,22 @@ export function budgetFor(budget, model, { busy = 0, previous = new Map() } = {}
   const used = Number.isFinite(baseline) ? Math.max(0, baseline - week.left) : null
   const rapid = week?.hours > 24 && used >= 20
   const low = session?.left <= 15 || week?.left <= 5
-  const surplus = week ? week.left - 100 * week.hours / week.duration : null
+  const hints = (budget?.hints ?? []).filter(w => applies(budget.driver, w.id, model))
+  const hint = hints.filter(w => w.kind === 'weekly' && (!week || w.left < week.left)).sort((a,b) => a.left - b.left)[0]
+  const sessionHint = hints.some(w => w.kind === 'session' && w.left <= 15)
+  const pace = hint ?? week
+  const surplus = pace ? pace.left - 100 * pace.hours / pace.duration : null
+  const protect = low || rapid || sessionHint || Boolean(pace && pace.left <= 15 && surplus < 0)
   // Hạ ưu tiên việc phụ khi vượt nhịp. Không giả định mức tiêu của một worker bằng số token cố định.
-  const score = Math.round(((surplus ?? -50) - busy * 25 - (rapid ? 100 : 0) - (low ? 200 : 0)) * 100) / 100
-  const openReserve = Boolean(week && session && week.hours <= 24 && week.left > (week.hours <= 6 ? 5 : 20) &&
+  const balance = hint ? Math.min(0, surplus) - 25 : surplus ?? -50
+  const score = Math.round((balance - busy * 25 - (rapid ? 100 : 0) - (low || sessionHint ? 200 : 0)) * 100) / 100
+  const openReserve = Boolean(!hint && !sessionHint && week && session && week.hours <= 24 && week.left > (week.hours <= 6 ? 5 : 20) &&
     session.left > 30 && busy === 0 && surplus > 0)
-  return { score, until, openReserve, low, rapid, busy, used, week: week?.left ?? null, session: session?.left ?? null }
+  return { score, until, openReserve, low, rapid, protect, weeklyHint: Boolean(hint), sessionHint, busy, used, week: week?.left ?? null, session: session?.left ?? null }
 }
 
 // Chỉ so tài khoản cùng model. Khi thiếu số liệu vẫn giữ thứ tự xoay làn làm tiêu chí hòa.
-export function budgetPolicy(budgets, { busy = new Map(), previous = new Map(), trial = false } = {}) {
+export function budgetPolicy(budgets, { busy = new Map(), previous = new Map(), checkEconomyModels = false } = {}) {
   const info = (p, model) => budgetFor(budgets.get(p.id), model, { busy: busy.get(p.id), previous: previous.get(p.id) })
   return {
     info,
@@ -94,7 +106,7 @@ export function budgetPolicy(budgets, { busy = new Map(), previous = new Map(), 
       const models = budgets.get(p.id)?.models
       if (t.pickLatest) return true
       // Model mới của chế độ tiết kiệm phải có trên đúng tài khoản.
-      if (trial && /^(gpt-[\d.]+-luna|gemini-.*helium|glm-|deepseek-|minimax-)/i.test(t.model)) {
+      if (checkEconomyModels && /^(gpt-[\d.]+-luna|gemini-.*helium|glm-|deepseek-|minimax-)/i.test(t.model)) {
         if (models?.size) return models.has(t.model)
         return ![...budgets.values()].some(b => b.driver === p.driver && b.models.has(t.model))
       }
@@ -103,11 +115,13 @@ export function budgetPolicy(budgets, { busy = new Map(), previous = new Map(), 
     choose(live, t) {
       const regular = live.filter(p => !p.fallback)
       if (!regular.length) return live
-      return trial ? live.filter(p => !p.fallback || info(p, t.model).openReserve) : regular
+      return live.filter(p => !p.fallback || info(p, t.model).openReserve)
     },
     order(list, t) {
-      if (!trial) return list
-      return [...list].sort((a, b) => info(b, t.model).score - info(a, t.model).score)
+      return [...list].sort((a, b) => {
+        const left = info(a, t.model), right = info(b, t.model)
+        return Number(left.protect) - Number(right.protect) || right.score - left.score
+      })
     },
   }
 }

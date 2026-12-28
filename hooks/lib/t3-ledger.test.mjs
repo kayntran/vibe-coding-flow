@@ -53,8 +53,8 @@ test('giữ chỗ có hạn, không chạy trùng, không cho kết thúc sai m�
     1,
   )
   assert.equal(
-    tx((db) => reservations(db, now, true).get('g')),
-    1,
+    tx((db) => reservations(db, now).has('g')),
+    false,
   )
   assert.equal(
     tx((db) => reservations(db, now + 300001).size),

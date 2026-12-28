@@ -57,6 +57,58 @@ function fixture(t) {
 }
 const sql = { skip: !process.getBuiltinModule?.('node:sqlite') }
 
+test('Helium Login: UI làn 2 giữ Sonnet, ưu tiên tp99 thay tài khoản còn 11%, cả khi mẫu vừa cũ', sql, (t) => {
+  const { home } = fixture(t)
+  const accounts = ['tp99', 'low', 'tp88'].map((id) => ({ id, driver: 'claudeAgent', fallback: id === 'tp88' }))
+  const write = (id, left, hours, age) => {
+    const window = (id, kind, usedPercent, hours) => ({
+      id,
+      kind,
+      usedPercent,
+      resetsAt: new Date(now + hours * 3600000).toISOString(),
+    })
+    const windows = [window('seven_day', 'weekly', 100 - left, hours)]
+    if (id === 'tp88') windows.push(window('five_hour', 'session', 10, 4))
+    fs.writeFileSync(
+      path.join(home, '.t3', 'caches', id + '.json'),
+      JSON.stringify({
+        instanceId: id,
+        driver: 'claudeAgent',
+        usageLimits: { checkedAt: new Date(now - age * 60000).toISOString(), windows },
+      }),
+    )
+  }
+  const select = (role, extra = {}) =>
+    dispatch(role, {
+      home,
+      now,
+      lan: 2,
+      providers: accounts,
+      roles: {},
+      steps: [{ host: 'claude', line: 'sonnet', model: 'sonnet', effort: 'medium', bac: 0 }],
+      ...extra,
+    })
+  for (const age of [0, 18]) {
+    write('low', 11, 107, age)
+    write('tp99', 56, 56, age)
+    write('tp88', 93, 161, age)
+    for (const role of ['ui', 'qa-tester', 'code-reviewer', 'coder-lite', 'architect']) {
+      const r = select(role)
+      assert.equal(r.chinhSach, role === 'coder-lite' ? 'tiet-kiem' : 'doi-chieu')
+      assert.deepEqual(r.buoc[0].target, {
+        providerInstanceId: 'tp99',
+        model: 'claude-sonnet-5-6',
+        options: { effort: 'medium' },
+      })
+    }
+    assert.equal(select('ui', { mode: 'cu' }).buoc[0].target.providerInstanceId, 'tp99')
+    assert.equal(select('ui', { boQua: ['tp99'] }).buoc[0].target.providerInstanceId, 'low')
+  }
+  write('tp88', 93, 10, 0)
+  assert.equal(select('ui').buoc[0].target.providerInstanceId, 'tp88')
+  assert.equal(select('ui', { spent: { tp88: { until: now + 60000 } } }).buoc[0].target.providerInstanceId, 'tp99')
+})
+
 test('đối chiếu không đổi đích giao, tiết kiệm dùng rõ ID Standard, bậc thử lại cùng thang', sql, (t) => {
   const { pick, home } = fixture(t)
   const shadow = pick()
@@ -83,10 +135,11 @@ test('hai lần giao song song tránh dồn tải và chống nhận trùng', sq
   const { pick, home } = fixture(t)
   const a = pick({ lan: 2, key: 'f.a' })
   assert.equal(a.deXuat.target.providerInstanceId, 'g2')
-  assert.equal(a.buoc[0].target.providerInstanceId, 'g1')
+  assert.equal(a.buoc[0].target.providerInstanceId, 'g2')
   assert.throws(() => pick({ lan: 2, key: 'f.a' }), /giữ chỗ/)
   const b = pick({ lan: 2, key: 'f.b' })
   assert.equal(b.deXuat.target.providerInstanceId, 'g1')
+  assert.equal(b.buoc[0].target.providerInstanceId, 'g1')
   transaction((db) => finishTask(db, a.ma, 'huy', now, home), { home, now })
   assert.equal(pick({ lan: 2, key: 'f.a' }).deXuat.target.providerInstanceId, 'g2')
 })
@@ -126,7 +179,7 @@ test('đối chiếu chỉ sửa mã DeepSeek cũ khi có bản 1214, không t�
   )
 })
 
-test('không truyền cờ: việc nhỏ chạy tiết kiệm, việc lớn chỉ đề xuất, giữ đúng chế độ trong sổ', sql, t => {
+test('không truyền cờ: việc nhỏ chạy tiết kiệm, việc lớn chỉ đề xuất, giữ đúng chế độ trong sổ', sql, (t) => {
   const { home } = fixture(t)
   const route = (role, extra = {}) => dispatch(role, { ...opts, home, ...extra })
   for (const role of ['coder-lite', 'recon', 'coder-mini', 'test-runner']) {
@@ -134,7 +187,7 @@ test('không truyền cờ: việc nhỏ chạy tiết kiệm, việc lớn ch�
     assert.equal(plan.chinhSach, 'tiet-kiem', role)
     assert.deepEqual(plan.buoc[0].target, plan.deXuat.target)
     assert.equal(plan.buoc[0].target.model, 'gpt-6-luna')
-    transaction(db => finishTask(db, plan.ma, 'huy', now, home), { home, now })
+    transaction((db) => finishTask(db, plan.ma, 'huy', now, home), { home, now })
   }
   for (const role of ['coder', 'researcher', 'debugger', 'reviewer', 'architect', 'ui', 'qa-tester', 'future-role']) {
     const plan = route(role)
@@ -144,7 +197,7 @@ test('không truyền cờ: việc nhỏ chạy tiết kiệm, việc lớn ch�
   assert.equal(route('coder-lite', { lan: 2 }).buoc[0].target.model, 'gemini-helium')
   assert.equal(route('coder-lite', { mode: 'doi-chieu' }).buoc[0].target.model, 'gpt-6.3-astra')
   assert.equal(route('coder-mini', { mode: 'cu' }).chinhSach, undefined)
-  const recent = transaction(db => report(db, now, home), { home, now }).recent
+  const recent = transaction((db) => report(db, now, home), { home, now }).recent
   assert.equal(recent.length, 4)
-  assert.ok(recent.every(r => r.mode === 'tiet-kiem' && r.model === 'gpt-6-luna'))
+  assert.ok(recent.every((r) => r.mode === 'tiet-kiem' && r.model === 'gpt-6-luna'))
 })

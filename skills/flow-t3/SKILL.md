@@ -15,7 +15,7 @@ Gọi `orchestrator_capabilities` một lần trước `delegate_task` đầu ti
 
 1. `coder*`, `reviewer`, `security-reviewer`, `researcher`, `recon`, `test-runner`, `debugger` bắt buộc chạy
    `node ~/.claude/hooks/t3.mjs giao <vai> --lan <n> --viec <mã-duy-nhất>` rồi `delegate_task`. Xem `references/dieu-phoi.md` trước khi giao.
-   Để bộ chọn tự chọn chế độ. Việc nhỏ (`coder-mini`, `coder-lite`, `test-runner`, `recon`) chạy tiết kiệm ngay. Vai khác tiếp tục đối chiếu.
+   Mọi vai cân bằng tài khoản ngay. Model việc nhỏ (`coder-mini`, `coder-lite`, `test-runner`, `recon`) chạy tiết kiệm, vai khác đối chiếu.
    Không hạ vai của việc khó để tiết kiệm. Chỉ thay bằng Agent Claude khi user chỉ định hoặc hết bước ngoài.
 2. `delegate_task` với `target` = `buoc[0].target`; `isolation: "shared"` cho vai chỉ đọc và làn viết có `scope=` không giao nhau (người
    điều phối kiểm và commit chung); `"worktree"` chỉ khi sửa chồng file, đụng build/dev-server/DB/cài gói hoặc user đòi nhánh/PR riêng —

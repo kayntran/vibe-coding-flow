@@ -35,12 +35,15 @@ T3 thực thi. Không dùng lượt chỉ định đích danh hoặc workflow n�
 - Mặc định bỏ cờ chế độ. `coder-mini` (việc nhỏ), `coder-lite` (theo mẫu, dịch, tài liệu, lint), `test-runner` (chạy test)
   và `recon` (đọc log hoặc tìm câu trả lời cụ thể) dùng `tiet-kiem`. Chọn Luna Standard, Helium hoặc Flash theo vai.
   Việc cần phân tích nguyên nhân dùng `debugger`, logic mới dùng `coder`, không hạ vai vì ít file.
-- Vai còn lại dùng `doi-chieu`, giữ model hiện tại và ghi riêng đề xuất tiết kiệm. Không chạy hai lần.
+- Vai còn lại dùng `doi-chieu`, giữ model hiện tại và ghi riêng đề xuất model tiết kiệm. Không chạy hai lần.
   `bao-cao` tổng hợp 7 ngày trượt. Không tự đổi chế độ sau 7 ngày. Giữ lựa chọn đích danh của người dùng.
+- Mọi vai, kể cả UI và soát độc lập, đều cân bằng tài khoản ngay trong cùng model theo hạn mức, thời gian đến reset và số việc đã giữ thật.
+  Không trừ chỗ của đề xuất chưa chạy. Hạn mức thấp thì ưu tiên tài khoản khác còn dư. Khi hết lựa chọn tốt hơn vẫn giữ phương án còn dùng được.
   Chỉ xét Claude dự phòng sớm nếu còn dưới một ngày, còn dư tuần và hơn 30% phiên, chưa giữ cho việc khác.
-- Quay lại `--che-do cu` nếu cần. Biến môi trường `FLOW_T3_MODE` chọn mặc định. Cờ từng lệnh ưu tiên hơn.
+- `--che-do cu` dùng lại bảng model cũ, vẫn cân bằng tài khoản. Biến môi trường `FLOW_T3_MODE` chọn mặc định. Cờ từng lệnh ưu tiên hơn.
 - `han-muc` đọc số mới nhất cho từng cửa sổ từ Flow Monitor và T3. Xem `source`, `measuredAt`, `remaining`, `reset`.
-  Mẫu quá 15 phút hoặc qua reset là chưa rõ. Không suy hạn mức 5 giờ từ số dư tuần. Không tự bấm Làm mới.
+  Mẫu quá 15 phút là chưa rõ. Trong tối đa 24 giờ và trước reset, số cũ chỉ giúp giảm ưu tiên, không khóa tài khoản hay mở dự phòng.
+  Không suy hạn mức 5 giờ từ số dư tuần. Không tự bấm Làm mới.
   Khi Codex hết lượt, ghi đúng ID rồi lấy lại danh sách cùng vai và làn. Thử hết các tài khoản Codex khả dụng cùng model
   trước khi đổi nhà. Dấu hết lượt cũ được đối chiếu với lượt bắt đầu và hoàn thành thành công sau mốc ghi.
   Hook Flow lấy mẫu theo hoạt động cách ít nhất 5 phút, không tạo tiến trình khi máy rảnh. T3 có thể chưa làm mới dữ liệu.

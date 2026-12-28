@@ -51,14 +51,12 @@ export function sample(db, budgets, now) {
   return previous
 }
 
-export function reservations(db, now, trial = false) {
+export function reservations(db, now) {
   const busy = new Map()
   // Chỉ giữ ngân sách tạm 5 phút khi chưa có task. Mã việc vẫn chặn giao trùng cho tới khi kiểm tra đã dừng.
-  const rows = db.prepare("SELECT account,proposedAccount FROM work WHERE (state IN ('sent','running') AND at>?) OR (state='held' AND at>?)").all(now - DAY / 4, now - 300000)
-  for (const r of rows) {
-    const id = trial ? r.proposedAccount ?? r.account : r.account
-    busy.set(id, (busy.get(id) ?? 0) + 1)
-  }
+  // Đề xuất chỉ để so sánh, không chiếm chỗ trên tài khoản chưa được giao việc.
+  const rows = db.prepare("SELECT account FROM work WHERE (state IN ('sent','running') AND at>?) OR (state='held' AND at>?)").all(now - DAY / 4, now - 300000)
+  for (const { account } of rows) busy.set(account, (busy.get(account) ?? 0) + 1)
   return busy
 }
 

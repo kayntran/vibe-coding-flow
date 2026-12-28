@@ -47,9 +47,11 @@ export function dispatch(vai, {
 } = {}) {
   const pool = providers.filter(p => !boQua.includes(p.id))
   const opts = { home, now, roles, providers: pool, lan, bac, spent }
-  if (mode === 'cu' && !key) return giao(vai, { ...opts, steps })
   const budgets = readBudgets(pool, opts)
-  if (mode !== 'cu') opts.spent = codexSpent(spent, budgets, opts)
+  opts.spent = codexSpent(spent, budgets, opts)
+  if (!key && (mode === 'cu' || !process.getBuiltinModule?.('node:sqlite'))) {
+    return giao(vai, { ...opts, steps, policy: budgetPolicy(budgets) })
+  }
   // Tên cũ của DeepSeek không còn trong danh mục T3. Chỉ thay bằng đúng bản Flash cùng dòng nếu có.
   const factory = pool.find(p => p.driver === 'acpRegistry' && /factory|droid/i.test(p.id))
   const catalog = budgets.get(factory?.id)?.models
@@ -58,18 +60,18 @@ export function dispatch(vai, {
     : steps
   const trialSteps = mode === 'cu' ? active : economySteps(vai, active, pool, opts)
   return transaction(db => {
-    const previous = sample(db, budgets, now)
-    const policy = trial => budgetPolicy(budgets, { previous, busy: reservations(db, now, trial), trial })
-    const base = giao(vai, { ...opts, steps: active, policy: mode === 'cu' ? undefined : policy(false) })
-    const trialPolicy = policy(true)
-    const trial = mode === 'cu' ? null : giao(vai, { ...opts, steps: trialSteps, policy: trialPolicy })
-    const result = mode === 'tiet-kiem' ? trial : base
+    // Cùng một ảnh chụp tải thực cho cả hai thang. Chế độ chỉ quyết định model.
+    const load = { previous: sample(db, budgets, now), busy: reservations(db, now) }
+    const policy = budgetPolicy(budgets, load)
+    const economy = budgetPolicy(budgets, { ...load, checkEconomyModels: true })
+    const trial = mode === 'cu' ? null : giao(vai, { ...opts, steps: trialSteps, policy: economy })
+    const result = mode === 'tiet-kiem' ? trial : giao(vai, { ...opts, steps: active, policy })
     const chosen = firstTarget(result), proposed = firstTarget(trial)
     if (!chosen) return result
-    const usage = (target, rule) => target ? rule.info(pool.find(p => p.id === target.providerInstanceId), target.model) : null
-    const proposedUsage = usage(proposed, trialPolicy)
+    const usage = target => target ? policy.info(pool.find(p => p.id === target.providerInstanceId), target.model) : null
+    const proposedUsage = usage(proposed)
     const id = logChoice(db, { now, role: vai, lane: lan, mode, key, chosen, proposed, proposedUsage,
-      selectedUsage: usage(chosen, mode === 'tiet-kiem' ? trialPolicy : policy(false)) })
+      selectedUsage: usage(chosen) })
     if (key) result.ma = id
     if (mode !== 'cu') {
       result.chinhSach = mode
@@ -267,11 +269,10 @@ async function run(argv) {
       providers = providers.filter(p => p.id !== blocked.id)
     }
   }
-  let r
-  if (!process.getBuiltinModule?.('node:sqlite') && !opts.viec && mode === 'doi-chieu') {
+  if (!process.getBuiltinModule?.('node:sqlite') && !opts.viec && mode !== 'cu') {
     console.error('Máy thiếu node:sqlite, dùng bảng cũ cho lượt xem thử, không ghi sổ.')
-    r = giao(id, { lan, bac, providers, roles })
-  } else r = dispatch(id, { lan, bac, providers, roles, mode, key: opts.viec })
+  }
+  const r = dispatch(id, { lan, bac, providers, roles, mode, key: opts.viec })
   if (!r.buoc.length) { console.error(`Vai ${id}: không có bước nào chạy được bằng tài khoản đang bật trong T3 (xem orchestrator_capabilities).`); return 1 }
   if (r.buoc[0].spentUntil) {
     console.error(`Vai ${id}: mọi bước đang hết lượt; bước đầu mở lại sớm nhất lúc ${gio(Date.parse(r.buoc[0].spentUntil))} (xem t3.mjs trang-thai).`)
