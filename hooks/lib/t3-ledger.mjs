@@ -4,6 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { normModel } from './t3.mjs'
+import { observeTask, checkTarget, stopped, pendingEvidence } from './t3-execution.mjs'
+export { observeTask }
 
 const DAY = 86400000
 const hash = value => createHash('sha256').update(value).digest('hex')
@@ -28,10 +30,12 @@ export function transaction(fn, { home, now = Date.now(), background = false } =
       CREATE UNIQUE INDEX IF NOT EXISTS busy_job_v2 ON work(job) WHERE state IN ('held','sent','running');
       CREATE TABLE IF NOT EXISTS rationale (
         id TEXT PRIMARY KEY, selected TEXT, proposal TEXT);
+      CREATE TABLE IF NOT EXISTS dispatch_meta (
+        id TEXT PRIMARY KEY, parent TEXT, candidates TEXT, alerted INTEGER);
       CREATE INDEX IF NOT EXISTS by_time ON work(at);`)
     db.prepare('DELETE FROM samples WHERE at < ?').run(now - 2 * DAY)
     db.prepare("DELETE FROM work WHERE at < ? AND state NOT IN ('held','sent','running')").run(now - 30 * DAY)
-    db.exec('DELETE FROM rationale WHERE id NOT IN (SELECT id FROM work)')
+    db.exec('DELETE FROM rationale WHERE id NOT IN (SELECT id FROM work); DELETE FROM dispatch_meta WHERE id NOT IN (SELECT id FROM work)')
     const result = fn(db)
     db.exec('COMMIT')
     return result
@@ -41,26 +45,37 @@ export function transaction(fn, { home, now = Date.now(), background = false } =
 export function sample(db, budgets, now) {
   const add = db.prepare('INSERT OR IGNORE INTO samples VALUES (?,?,?,?,?)')
   for (const [account, b] of budgets) {
-    for (const w of b.windows) if (w.valid && w.kind === 'weekly') add.run(account, w.id, w.reset, w.at ?? b.at, w.left)
+    for (const w of b.windows) if (w.valid && ['weekly','session'].includes(w.kind)) add.run(account, w.id, w.reset, w.at ?? b.at, w.left)
   }
   const previous = new Map()
   for (const row of db.prepare('SELECT account,bucket,reset,max(remaining) AS n FROM samples WHERE at>=? AND at<=? GROUP BY account,bucket,reset HAVING count(*)>1').all(now - DAY, now)) {
     if (!previous.has(row.account)) previous.set(row.account, new Map())
     previous.get(row.account).set(row.bucket + ':' + row.reset, row.n)
   }
+  const prior = db.prepare(`SELECT at,remaining AS "left" FROM samples WHERE account=? AND bucket=?
+    AND abs(reset-?)<=60000 AND at BETWEEN ? AND ? ORDER BY at LIMIT 1`)
+  for (const [account,b] of budgets) for (const w of b.windows) {
+    if (!w.valid || w.kind !== 'session' || w.trend) continue
+    const first = prior.get(account,w.id,w.reset,now-900000,(w.at ?? b.at)-60000)
+    if (!first) continue
+    if (!previous.has(account)) previous.set(account,new Map())
+    previous.get(account).set('session:'+w.id,first)
+  }
   return previous
 }
 
-export function reservations(db, now) {
+export function reservations(db, now, live = new Map(), ended = new Set()) {
   const busy = new Map()
   // Chỉ giữ ngân sách tạm 5 phút khi chưa có task. Mã việc vẫn chặn giao trùng cho tới khi kiểm tra đã dừng.
   // Đề xuất chỉ để so sánh, không chiếm chỗ trên tài khoản chưa được giao việc.
-  const rows = db.prepare("SELECT account FROM work WHERE (state IN ('sent','running') AND at>?) OR (state='held' AND at>?)").all(now - DAY / 4, now - 300000)
-  for (const { account } of rows) busy.set(account, (busy.get(account) ?? 0) + 1)
+  const rows = db.prepare("SELECT coalesce(actualAccount,account) account,thread FROM work WHERE (state IN ('sent','running') AND at>?) OR (state='held' AND at>?)").all(now - DAY / 4, now - 300000)
+  const count = account => busy.set(account, (busy.get(account) ?? 0) + 1)
+  for (const account of live.values()) count(account)
+  for (const { account,thread } of rows) if (!thread || (!live.has(thread) && !ended.has(thread))) count(account)
   return busy
 }
 
-export function logChoice(db, { now, role, lane, mode, key, chosen, proposed, selectedUsage, proposedUsage }) {
+export function logChoice(db, { now, role, lane, mode, key, chosen, proposed, selectedUsage, proposedUsage, candidates, parent = process.env.T3CODE_THREAD_ID }) {
   if (!chosen) return null
   const job = key ? hash(key) : null
   if (job) {
@@ -72,31 +87,60 @@ export function logChoice(db, { now, role, lane, mode, key, chosen, proposed, se
     .run(id, job, now, role, lane, mode, chosen.providerInstanceId, normModel(chosen.model),
       proposed?.providerInstanceId ?? null, normModel(proposed?.model), job ? 'held' : 'preview')
   if (job) db.prepare('INSERT INTO rationale VALUES(?,?,?)').run(id, JSON.stringify(selectedUsage ?? null), JSON.stringify(proposedUsage ?? null))
+  if (job) db.prepare('INSERT INTO dispatch_meta VALUES(?,?,?,NULL)').run(id,parent ?? null,JSON.stringify(candidates ?? []))
   return id
 }
 
-export function attachTask(db, id, task) {
+export function attachTask(db, id, task, home) {
   if (!/^(node|thread):delegated-task:[\w:%.-]+$/.test(task ?? '') || task.length > 1024) throw new Error('Cần taskId hoặc childThreadId của T3.')
   const thread = task.replace(/^node:/, 'thread:')
-  const change = db.prepare("UPDATE work SET state='sent',thread=? WHERE id=? AND state='held'").run(thread, id)
-  if (!change.changes) throw new Error('Mã việc không ở trạng thái giữ chỗ.')
+  const row = db.prepare('SELECT * FROM work WHERE id=?').get(id)
+  if (!row || (row.state !== 'held' && !(row.thread === thread && ['sent','running'].includes(row.state)))) {
+    throw new Error('Mã việc không ở trạng thái giữ chỗ.')
+  }
+  const tagged = thread.match(/%3Adelegate-task%3A([a-f0-9-]{36})$/i)?.[1]
+  if (tagged && tagged !== id && db.prepare('SELECT 1 FROM work WHERE id=?').get(tagged)) throw new Error('Task thuộc mã việc Flow khác.')
+  const actual = observeTask(thread, home)
+  saveEvidence(db,row,thread,actual)
+  return { id, linked:true, started:actual?.started ?? false, ...checkTarget(row,actual) }
 }
 
-// Chỉ đọc dữ liệu vận hành. Không lấy lời nhắn, tiêu đề, tool input hay nội dung trả lời.
-export function observeTask(thread, home = os.homedir()) {
-  if (!thread) return null
-  let db
-  try {
-    db = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(path.join(home, '.t3','userdata','statev2.sqlite'), { readOnly: true })
-    const run = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='orchestration_v2_projection_runs'").get()
-      ? db.prepare('SELECT status, requested_at FROM orchestration_v2_projection_runs WHERE thread_id=? ORDER BY requested_at DESC LIMIT 1').get(thread)
-      : null
-    const turn = db.prepare(`SELECT p.provider_instance_id AS account, json_extract(t.payload_json,'$.model') AS model, t.status
-      FROM orchestration_v2_projection_provider_turns t JOIN orchestration_v2_projection_provider_threads p USING(provider_thread_id)
-      WHERE t.thread_id=? AND (? IS NULL OR t.started_at>=?) ORDER BY t.started_at DESC LIMIT 1`).get(thread, run?.requested_at ?? null, run?.requested_at ?? null)
-    if (!turn) return run ? { status: run.status, started: false } : null
-    return { ...turn, started: true, status: run?.status ?? turn.status }
-  } catch { return null } finally { db?.close() }
+function saveEvidence(db,row,thread,actual) {
+  const state = actual?.started && !stopped(actual.status) ? 'running' : 'sent'
+  const account = actual?.account ?? row.actualAccount
+  const model = normModel(actual?.model) ?? row.actualModel
+  if (row.thread !== thread || row.state !== state || account !== row.actualAccount || model !== row.actualModel) {
+    db.prepare('UPDATE work SET thread=?,state=?,actualAccount=?,actualModel=? WHERE id=?')
+      .run(thread,state,account,model,row.id)
+  }
+}
+
+export function reconcile(db, now, home, notifyParent = null) {
+  const rows = db.prepare(`SELECT w.*,m.parent,m.alerted FROM work w LEFT JOIN dispatch_meta m USING(id)
+    WHERE (w.state IN ('sent','running') AND w.at>?) OR (w.state='held' AND w.at>? AND m.parent IS NOT NULL)`).all(now-DAY/4,now-300000)
+  const ended = new Set(), warnings = []
+  for (const {row,thread,actual} of pendingEvidence(home,rows)) {
+    if (!row.thread && db.prepare('SELECT 1 FROM work WHERE thread=?').get(thread)) continue
+    saveEvidence(db,row,thread,actual)
+    if (stopped(actual?.status)) ended.add(thread)
+    if (notifyParent && row.parent === notifyParent && !row.alerted && checkTarget(row,actual).mismatch) {
+      warnings.push(row.id)
+      db.prepare('UPDATE dispatch_meta SET alerted=? WHERE id=?').run(now,row.id)
+    }
+  }
+  return { ended,warnings }
+}
+
+// Dùng sự kiện sẵn có của phiên. Không hẹn giờ hay gọi AI.
+export function deliveryNotice(parent, { home = os.homedir(), now = Date.now() } = {}) {
+  if (!parent || !fs.existsSync(ledgerFile(home))) return null
+  const marker = path.join(home,'.claude','cache','t3-delivery-'+hash(parent))
+  const last = fs.statSync(marker,{throwIfNoEntry:false})?.mtimeMs
+  if (last <= now && now-last < 15000) return null
+  const {warnings} = transaction(db => reconcile(db,now,home,parent), { home,now,background:true })
+  fs.closeSync(fs.openSync(marker,'a'))
+  fs.utimesSync(marker,new Date(now),new Date(now))
+  return warnings.length ? 'Flow phát hiện đích T3 khác lúc giao: '+warnings.join(', ')+'. Kiểm tra bao-cao và chỉ định user, không giao trùng.' : null
 }
 
 export function finishTask(db, id, result, now, home) {
@@ -107,12 +151,15 @@ export function finishTask(db, id, result, now, home) {
   if (actual && !['completed','failed','interrupted','cancelled'].includes(actual.status)) throw new Error('Tác vụ T3 chưa dừng.')
   if (result === 'dat' && (!actual?.started || actual.status !== 'completed')) throw new Error('Chưa có bằng chứng worker T3 hoàn thành thành công.')
   const model = normModel(actual?.model)
+  const check = checkTarget(row,actual)
+  if (result === 'dat' && check.mismatch) result = 'lech'
   db.prepare('UPDATE work SET state=?,finished=?,actualAccount=?,actualModel=? WHERE id=?')
     .run(result, now, actual?.account ?? null, model, id)
-  return { id, result, verifiedTarget: actual?.account && model ? actual.account === row.account && model === normModel(row.model) : null }
+  return { id, result, ...check }
 }
 
 export function report(db, now, home) {
+  reconcile(db,now,home)
   const since = now - 7 * DAY
   const groups = db.prepare(`SELECT role,mode,account,model,proposedAccount,proposedModel,
     count(*) decisions, sum(state='preview') previews, sum(state='dat') passed, sum(state='loi') failed, sum(state='huy') cancelled,
@@ -122,15 +169,16 @@ export function report(db, now, home) {
   const pending = db.prepare("SELECT id,role,lane,state,at,account,model,thread FROM work WHERE state IN ('held','sent','running') ORDER BY at").all()
   for (const row of pending) {
     const actual = observeTask(row.thread, home)
+    Object.assign(row,checkTarget(row,actual))
     delete row.thread
     if (row.state !== 'held') row.state = actual?.started ? 'running' : 'sent'
     if (['completed','failed','interrupted','cancelled'].includes(actual?.status)) row.state = 'needs-review'
-    row.needsCheck = row.state === 'needs-review' || now - row.at >= (row.state === 'running' ? DAY / 4 : 300000)
+    row.needsCheck = !!row.mismatch || row.state === 'needs-review' || now - row.at >= (row.state === 'running' ? DAY / 4 : 300000)
   }
   const recent = db.prepare(`SELECT w.id, role, mode, at, finished, state, account, model, actualAccount, actualModel,
-    proposedAccount, proposedModel, selected, proposal FROM work w JOIN rationale r USING(id)
+    proposedAccount, proposedModel, selected, proposal, candidates FROM work w JOIN rationale r USING(id) LEFT JOIN dispatch_meta USING(id)
     WHERE at>=? ORDER BY at DESC LIMIT 20`).all(since)
   return { since: new Date(since).toISOString(), groups, pending,
     recent: recent.map(r => ({ ...r, state: pending.find(p => p.id === r.id)?.state ?? r.state,
-      selected: JSON.parse(r.selected), proposal: JSON.parse(r.proposal) })) }
+      selected: JSON.parse(r.selected), proposal: JSON.parse(r.proposal), candidates:JSON.parse(r.candidates ?? '[]') })) }
 }

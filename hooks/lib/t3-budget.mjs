@@ -54,10 +54,13 @@ export function readBudgets(providers, { home, now = Date.now(), monitorFile } =
       const valid = fresh && hours > 0 && hours <= duration + 0.25
       // Chỉ dùng số cũ trong cùng chu kỳ để giảm ưu tiên, không khóa tài khoản.
       if (!fresh && measured < now && now - measured <= HINT_TTL && hours > 0 && hours <= duration) {
-        hints.push({ id: w.id, kind: w.kind, left: 100 - w.usedPercent, hours, duration })
+        hints.push({ id: w.id, kind: w.kind, left: 100 - w.usedPercent, hours, duration, reset, at: measured, source: via })
       }
       if (hintOnly) continue
-      windows.push({ id: w.id, kind: w.kind, left: 100 - w.usedPercent, reset, hours, duration, valid, at: measured, source: via })
+      const before = w.kind === 'session' && samples?.get(w.id)?.before
+      const trend = before && Math.abs(before.resets_at-reset)<=60000 && measured-before.at>=60000
+        ? { at: before.at, left: 100-before.used } : null
+      windows.push({ id: w.id, kind: w.kind, left: 100 - w.usedPercent, reset, hours, duration, valid, at: measured, source: via, trend, age: now-measured })
     }
     const models = new Set((match && Array.isArray(cache.models) ? cache.models : []).map(x => x?.slug).filter(Boolean))
     const latest = Math.max(0, ...windows.map(w => w.at).filter(t => Number.isFinite(t) && t <= now))
@@ -88,11 +91,22 @@ export function budgetFor(budget, model, { busy = 0, previous = new Map() } = {}
   const sessionHint = hints.some(w => w.kind === 'session' && w.left <= 15)
   const pace = hint ?? week
   const surplus = pace ? pace.left - 100 * pace.hours / pace.duration : null
-  const protect = low || rapid || sessionHint || Boolean(pace && pace.left <= 15 && surplus < 0)
+  const prior = session?.trend ?? previous.get('session:' + session?.id)
+  const elapsed = prior && session ? (session.at - prior.at) / 60000 : 0
+  const drop = prior && session ? prior.left - session.left : 0
+  const rate = elapsed >= 1 && elapsed <= 15 && drop >= 2 ? drop / elapsed : null
+  const sessionMinutes = rate ? Math.max(0, Math.floor(session.left / rate - (session.age ?? 0) / 60000)) : null
+  // Mốc 45 phút là khoảng tránh dồn thêm việc, không phải lệnh khóa. Không ngoại suy qua reset.
+  const draining = sessionMinutes !== null && sessionMinutes < Math.min(45, session.hours * 60)
+  const scarce = low || sessionHint || Boolean(pace && pace.left <= 15 && surplus < 0)
+  const risk = scarce ? 3 : draining || busy >= 2 ? 2 : rapid ? 1 : 0
+  const protect = risk > 0
   // Hạ ưu tiên việc phụ khi vượt nhịp. Không giả định mức tiêu của một worker bằng số token cố định.
   const balance = hint ? Math.min(0, surplus) - 25 : surplus ?? -50
   const score = Math.round((balance - busy * 25 - (rapid ? 100 : 0) - (low || sessionHint ? 200 : 0)) * 100) / 100
-  return { score, until, low, rapid, protect, weeklyHint: Boolean(hint), sessionHint, busy, used, week: week?.left ?? null, session: session?.left ?? null }
+  const evidence = w => ({ id:w.id, kind:w.kind, left:w.left, reset:w.reset, at:w.at, source:w.source })
+  return { score, until, low, rapid, protect, weeklyHint: Boolean(hint), sessionHint, busy, used, week: week?.left ?? null, session: session?.left ?? null,
+    risk, draining, sessionMinutes, baseline: prior ?? null, windows: windows.map(evidence), stale: hints.map(evidence) }
 }
 
 // Chỉ so tài khoản cùng model. Khi thiếu số liệu vẫn giữ thứ tự xoay làn làm tiêu chí hòa.
@@ -113,7 +127,7 @@ export function budgetPolicy(budgets, { busy = new Map(), previous = new Map(), 
     order(list, t) {
       return [...list].sort((a, b) => {
         const left = info(a, t.model), right = info(b, t.model)
-        return Number(left.protect) - Number(right.protect) || right.score - left.score
+        return left.risk - right.risk || right.score - left.score
       })
     },
   }

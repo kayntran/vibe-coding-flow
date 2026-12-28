@@ -17,7 +17,7 @@ Gọi `orchestrator_capabilities` một lần trước `delegate_task` đầu ti
    `node ~/.claude/hooks/t3.mjs giao <vai> --lan <n> --viec <mã-duy-nhất>` rồi `delegate_task`. Xem `references/dieu-phoi.md` trước khi giao.
    Không giữ tài khoản dự phòng riêng. Mọi vai cân bằng hạn mức. `coder-mini`, `coder-lite`, `test-runner`, `recon` tiết kiệm model, vai khác đối chiếu.
    Không hạ vai của việc khó để tiết kiệm. Chỉ thay bằng Agent Claude khi user chỉ định hoặc hết bước ngoài.
-2. `delegate_task` với `target` = `buoc[0].target`; `isolation: "shared"` cho vai chỉ đọc và làn viết có `scope=` không giao nhau (người
+2. `delegate_task` với `clientRequestId` = `ma`, `target` = `buoc[0].target`; `isolation: "shared"` khi chỉ đọc hoặc viết khác `scope=` (người
    điều phối kiểm và commit chung); `"worktree"` chỉ khi sửa chồng file, đụng build/dev-server/DB/cài gói hoặc user đòi nhánh/PR riêng —
    xong dọn ngay. `role` hợp việc (implementation, review, research, test), `title` ≤ 6 chữ. Worker Claude dùng `claude-sonnet-5-6`, kể cả UI và luồng con. Đối chiếu đúng model với `orchestrator_capabilities` trước khi giao. Không đặt `runtimeMode` (user chọn cho AI phụ chạy toàn quyền).
 3. Trước khi giao chủ đề/file X ⇒ tra sổ chốt (`mcp__so-chot__tim_chot` hoặc `node ~/.claude/hooks/lib/so-chot.mjs goi-y <repo> "<X>"`),

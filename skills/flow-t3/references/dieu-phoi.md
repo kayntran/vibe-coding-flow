@@ -20,9 +20,11 @@ T3 thực thi. Không dùng lượt chỉ định đích danh hoặc workflow n�
    Chia những việc độc lập đáng kể theo `flow-team`. Nếu có bảng làn, giữ làn trước khi xin tài khoản.
 2. Dùng `giao <vai> --lan <n> --viec <mã>` cho việc thật. Mã duy nhất trên máy, ví dụ tên dự án, mốc và làn nối bằng dấu chấm.
    Lần thử lại cùng việc dùng lại mã. Nếu báo đã giữ chỗ, xem `bao-cao`, không tạo mã khác để vượt chặn.
-   Chỉ gọi đúng một `buoc[0].target` khi lệnh thành công. Không gọi song song các bước dự phòng hoặc gọi thêm `deXuat`.
+   Khi lệnh thành công, truyền nguyên `clientRequestId` (= `ma`) và `buoc[0].target` vào `delegate_task`. Dùng lại cùng ID nếu mất phản hồi, không tạo bản sao.
    Mã `ma` trả về là biên nhận của lần thử. Bỏ `--viec` khi chỉ xem thử, không giữ chỗ hay tính là đã chạy.
 3. Sau khi T3 nhận việc, chạy `da-giao <ma> --task <taskId>`. Chỉ báo đã gửi đến khi có bằng chứng thực thi.
+   `mismatch` báo khác đích ngay khi thấy dữ liệu. Biên nhận vẫn gắn. Kiểm chỉ định user, không tự giao lại hoặc dừng việc đang chạy.
+   `verifiedTarget: null` là chưa đủ dữ liệu. `lech` không tính đạt. Nếu quên gắn, Flow có thể nối bằng UUID và phiên cha ở lần hoạt động sau.
    Khi quay lại sau nén, đối chiếu hàng đợi và `bao-cao`. Không thăm dò việc còn chạy. Làm ngay phần độc lập còn lại.
 4. Xong thì kiểm đầu ra. Chạy `ket-qua <ma> --dat dat` nếu đạt, dùng `loi` nếu thất bại hoặc `huy` nếu chưa gửi hay đã hủy.
    Không giải phóng việc chưa rõ đã dừng. Nếu sai đích, báo rõ và kiểm lại trước khi giao tiếp. Giá trị null nghĩa là chưa xác minh.
@@ -38,6 +40,7 @@ T3 thực thi. Không dùng lượt chỉ định đích danh hoặc workflow n�
 - Vai còn lại dùng `doi-chieu`, giữ model hiện tại và ghi riêng đề xuất model tiết kiệm. Không chạy hai lần.
   `bao-cao` tổng hợp 7 ngày trượt. Không tự đổi chế độ sau 7 ngày. Giữ lựa chọn đích danh của người dùng.
 - Mọi vai, kể cả UI và soát độc lập, đều cân bằng tài khoản ngay trong cùng model theo hạn mức, thời gian đến reset và số việc đã giữ thật.
+  Cộng phiên đang chạy ở T3 và chỗ giữ không trùng. Khi còn dưới 45 phút trước khi cạn ở tốc độ vừa đo (trước reset), hoặc đã bận từ hai phiên, ưu tiên chia tải trước khi xét nhịp ngày. Mẫu thiếu không coi như hết.
   Không trừ chỗ của đề xuất chưa chạy. Hạn mức thấp thì ưu tiên tài khoản khác còn dư. Khi hết lựa chọn tốt hơn vẫn giữ phương án còn dùng được.
   Không giữ tài khoản dự phòng cố định. Mọi tài khoản đang bật và dùng được đều tham gia từ đầu, kể cả khi T3 đặt chúng làm Fallback cho phiên chính.
 - `--che-do cu` dùng lại bảng model cũ, vẫn cân bằng tài khoản. Biến môi trường `FLOW_T3_MODE` chọn mặc định. Cờ từng lệnh ưu tiên hơn.

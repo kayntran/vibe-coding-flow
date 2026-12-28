@@ -14,7 +14,14 @@ export function monitorLimits({ home, file, now, freshMs }) {
       db.exec('PRAGMA busy_timeout=75; PRAGMA query_only=ON; PRAGMA trusted_schema=OFF')
       const rows = db.prepare(`SELECT account_id, window_id, used, resets_at, max(at) AS at
         FROM quota_samples WHERE at BETWEEN ? AND ? GROUP BY account_id, window_id`)
+      // Chỉ nhìn về trước giờ giao. Giờ reset do hãng tính từ số giây còn lại có thể lệch vài giây.
+      const baseline = db.prepare(`SELECT at, used, resets_at FROM quota_samples
+        WHERE account_id=? AND window_id=? AND at BETWEEN ? AND ? AND abs(resets_at-?)<=60000
+        AND used BETWEEN 0 AND 100 ORDER BY at LIMIT 1`)
       for (const row of rows.iterate(now - freshMs, now)) {
+        if (row.at >= now - 900000 && row.resets_at > now && row.resets_at - now <= 18300000) {
+          row.before = baseline.get(row.account_id,row.window_id,now-900000,row.at-60000,row.resets_at)
+        }
         if (!result.has(row.account_id)) result.set(row.account_id, new Map())
         result.get(row.account_id).set(row.window_id, row)
       }

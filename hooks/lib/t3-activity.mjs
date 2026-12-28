@@ -12,6 +12,10 @@ export async function t3Activity(checkQueue, onError, sessionId) {
   } catch (e) { onError('sample', e) }
   if (!checkQueue || thread.startsWith('thread:delegated-task:')) return null
   const notices = []
+  try {
+    const { deliveryNotice } = await import('./t3-ledger.mjs')
+    notices.push(deliveryNotice(thread))
+  } catch (e) { onError('delivery', e) }
   if (sessionId) {
     // Trong lượt dài có thể chưa có UserPromptSubmit mới. Chỉ dùng ID của chính hook gọi tới.
     const { turnNotice } = await import('./kit-seen.mjs')

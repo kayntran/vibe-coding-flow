@@ -4,12 +4,47 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { readBudgets, usageReport } from './t3-budget.mjs'
+import { transaction, report } from './t3-ledger.mjs'
 import { codexSpent } from './t3-codex.mjs'
 import { dispatch, hetLuot } from '../t3.mjs'
 import { readT3State, t3StatePath } from './t3.mjs'
 
 const sqlite = process.getBuiltinModule?.('node:sqlite')
 const opt = { skip: !sqlite }
+
+test('15:25 và 15:35: giảm tải 5h trước nhịp ngày, giữ đủ căn cứ dù reset lệch 1 giây', opt, t => {
+  const { options, measure, app } = setup(t)
+  measure('a','primary',-1,34,9600)
+  measure('b','primary',-11,23,140)
+  measure('b','primary',-1,61,140)
+  measure('b','secondary',-1,14,9610)
+  app.exec("UPDATE quota_samples SET resets_at=resets_at+1000 WHERE used=23")
+  transaction(db => db.prepare("INSERT INTO samples VALUES('a','primary',?,?,99)").run(now+9600*minute,now-3600000), options)
+  const plan = dispatch('coder',{ ...options,key:'historical',spent:{} })
+  assert.equal(plan.buoc[0].target.providerInstanceId,'a')
+  assert.equal(plan.clientRequestId,plan.ma)
+  transaction(db => {
+    const info = JSON.parse(db.prepare('SELECT candidates FROM dispatch_meta WHERE id=?').get(plan.ma).candidates)
+    const fast = info.find(x=>x.account==='b')
+    assert.equal(fast.draining,true)
+    assert.equal(fast.sessionMinutes,9)
+    assert.equal(fast.until,0)
+    assert.equal(fast.windows.length,2)
+    assert.ok(fast.windows.every(w=>w.source==='flow-monitor' && w.at===now-minute && w.reset>now))
+    assert.equal(report(db,now,options.home).recent[0].selected.rapid,true)
+  },options)
+})
+
+test('không dự báo qua reset hoặc lấy số đo tương lai', opt, t=>{
+  const {measure,budgets}=setup(t)
+  measure('b','primary',-10,1,-3)
+  measure('b','primary',-1,40,135)
+  measure('b','secondary',-1,7,9000)
+  measure('b','primary',1,95,135)
+  const w=budgets().get('b').windows.find(s=>s.kind==='session')
+  assert.equal(w.trend,null)
+  assert.equal(w.left,60)
+})
 const now = Date.parse('2026-12-27T14:41:26Z'),
   minute = 60000
 const iso = (m) => new Date(now + m * minute).toISOString()

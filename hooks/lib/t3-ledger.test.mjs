@@ -5,6 +5,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { sample, transaction, reservations, logChoice, attachTask, finishTask, report, ledgerFile } from './t3-ledger.mjs'
+import { deliveryNotice, reconcile } from './t3-ledger.mjs'
+import { liveThreads } from './t3-execution.mjs'
 
 const now = Date.now()
 const job = {
@@ -122,6 +124,41 @@ test('đã gửi không đồng nghĩa đã chạy, không tính đạt khi T3 c
     assert.equal(tx(d => finishTask(d, id, 'huy', now, home)).verifiedTarget, null)
     assert.equal(tx(d => report(d, now, home)).groups[0].cancelled, 1)
   } finally { db.close() }
+})
+
+test('khớp UUID, cảnh báo một lần, không đếm đôi phiên thật và không giữ tải khi đã xong', {skip:!sqlite}, t=>{
+  const {home,tx}=fixture(t)
+  const id=tx(db=>logChoice(db,{...job,parent:'main'}))
+  const dir=path.join(home,'.t3','userdata')
+  fs.mkdirSync(dir,{recursive:true})
+  const db=new sqlite.DatabaseSync(path.join(dir,'statev2.sqlite'))
+  const thread='thread:delegated-task:command%3Amcp%3Axyz%3Adelegate-task%3A'+id
+  try {
+    db.exec(`CREATE TABLE orchestration_v2_projection_subagents(child_thread_id,thread_id,origin);
+      CREATE TABLE orchestration_v2_projection_runs(thread_id,status,requested_at,provider_instance_id,provider_thread_id,payload_json);
+      CREATE TABLE orchestration_v2_projection_provider_threads(provider_thread_id,provider_instance_id);
+      CREATE TABLE orchestration_v2_projection_provider_turns(provider_thread_id,thread_id,payload_json,status,started_at);
+      INSERT INTO orchestration_v2_projection_provider_threads VALUES(1,'g');
+      INSERT INTO orchestration_v2_projection_runs VALUES ('main','running',1,'other',NULL,'{}'),('main','queued',2,'other',NULL,'{}')`)
+    db.prepare("INSERT INTO orchestration_v2_projection_subagents VALUES (?,'other','app_owned')").run(thread)
+    db.prepare(`INSERT INTO orchestration_v2_projection_runs VALUES (?,'running',1,'g',1,'{"modelSelection":{"model":"gemini-helium"}}')`).run(thread)
+    tx(d=>reconcile(d,now,home))
+    assert.equal(tx(d=>d.prepare('SELECT thread FROM work').get().thread),null)
+    db.exec("UPDATE orchestration_v2_projection_subagents SET thread_id='main'")
+    tx(d=>reconcile(d,now,home))
+    assert.equal(tx(d=>d.prepare('SELECT thread FROM work').get().thread),thread)
+    const sent=tx(d=>attachTask(d,id,thread,home))
+    assert.equal(sent.verifiedTarget,null)
+    assert.equal(sent.mismatch,true)
+    db.prepare(`INSERT INTO orchestration_v2_projection_provider_turns VALUES (1,?,'{"model":"gemini-helium"}','running',2)`).run(thread)
+    assert.match(deliveryNotice('main',{home,now}),/khác lúc giao/)
+    assert.equal(deliveryNotice('main',{home,now:now+16000}),null)
+    assert.deepEqual(tx(d=>reservations(d,now,liveThreads(home))),new Map([['g',1],['other',1]]))
+    db.exec("UPDATE orchestration_v2_projection_runs SET status='completed' WHERE provider_thread_id=1")
+    assert.equal(tx(d=>reservations(d,now,liveThreads(home),reconcile(d,now,home).ended)).has('g'),false)
+    assert.equal(tx(d=>finishTask(d,id,'dat',now,home)).result,'lech')
+    assert.equal(tx(d=>report(d,now,home)).groups[0].passed,0)
+  } finally {db.close()}
 })
 
 test('mẫu trùng chỉ ghi một lần, tách kỳ và loại mẫu quá 24 giờ', { skip: !sqlite }, (t) => {

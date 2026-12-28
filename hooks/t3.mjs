@@ -20,7 +20,8 @@ import { checkFactory } from './lib/t3-factory.mjs'
 import { codexSpent } from './lib/t3-codex.mjs'
 import { budgetPolicy, readBudgets, usageReport } from './lib/t3-budget.mjs'
 import { defaultMode, economySteps } from './lib/t3-economy.mjs'
-import { transaction, sample, reservations, logChoice, attachTask, finishTask, report } from './lib/t3-ledger.mjs'
+import { transaction, sample, reservations, reconcile, logChoice, attachTask, finishTask, report } from './lib/t3-ledger.mjs'
+import { liveThreads } from './lib/t3-execution.mjs'
 import { clearT3Spent, laneTargets, listT3Spent, markT3Spent, normModel, readT3State, spentUntil, t3Providers, t3StatePath } from './lib/t3.mjs'
 
 // Dòng bảng xin cho từng app (vd droid:hydrogen) — máy thiếu dòng đó thì chainSteps đã hạ xuống dòng khác, nhưng trong T3 Hydrogen chạy bằng Antigravity [c2sg].
@@ -49,7 +50,7 @@ export function dispatch(vai, {
   const opts = { home, now, roles, providers: pool, lan, bac, spent }
   const budgets = readBudgets(pool, opts)
   opts.spent = codexSpent(spent, budgets, opts)
-  if (!key && (mode === 'cu' || !process.getBuiltinModule?.('node:sqlite'))) {
+  if (!key && !process.getBuiltinModule?.('node:sqlite')) {
     return giao(vai, { ...opts, steps, policy: budgetPolicy(budgets) })
   }
   // Tên cũ của DeepSeek không còn trong danh mục T3. Chỉ thay bằng đúng bản Flash cùng dòng nếu có.
@@ -61,18 +62,37 @@ export function dispatch(vai, {
   const trialSteps = mode === 'cu' ? active : economySteps(vai, active, pool, opts)
   return transaction(db => {
     // Cùng một ảnh chụp tải thực cho cả hai thang. Chế độ chỉ quyết định model.
-    const load = { previous: sample(db, budgets, now), busy: reservations(db, now) }
+    const live = liveThreads(home)
+    const { ended } = reconcile(db, now, home)
+    const busy = reservations(db, now, live ?? new Map(), ended)
+    const load = { previous: sample(db, budgets, now), busy }
     const policy = budgetPolicy(budgets, load)
     const economy = budgetPolicy(budgets, { ...load, checkEconomyModels: true })
     const trial = mode === 'cu' ? null : giao(vai, { ...opts, steps: trialSteps, policy: economy })
     const result = mode === 'tiet-kiem' ? trial : giao(vai, { ...opts, steps: active, policy })
     const chosen = firstTarget(result), proposed = firstTarget(trial)
-    if (!chosen) return result
-    const usage = target => target ? policy.info(pool.find(p => p.id === target.providerInstanceId), target.model) : null
+    if (!chosen || (!key && mode === 'cu')) return result
+    const running = new Map()
+    for (const account of live?.values() ?? []) running.set(account,(running.get(account) ?? 0)+1)
+    const usage = target => {
+      if (!target) return null
+      const p = pool.find(x => x.id === target.providerInstanceId)
+      const info = policy.info(p,target.model)
+      const active = live ? running.get(p.id) ?? 0 : null
+      return { ...info, active, reserved: live ? info.busy-active : null }
+    }
+    const driver = pool.find(p => p.id === chosen.providerInstanceId).driver
+    const candidates = key && pool.filter(p => p.driver === driver).map(p => ({
+      account:p.id, login:p.login, pauseUntil:spentUntil(opts.spent,p.id,chosen.model,now),
+      ...usage({ providerInstanceId:p.id, model:chosen.model }),
+    }))
     const proposedUsage = usage(proposed)
     const id = logChoice(db, { now, role: vai, lane: lan, mode, key, chosen, proposed, proposedUsage,
-      selectedUsage: usage(chosen) })
-    if (key) result.ma = id
+      selectedUsage: usage(chosen), candidates })
+    if (key) {
+      result.ma = id
+      result.clientRequestId = id
+    }
     if (mode !== 'cu') {
       result.chinhSach = mode
       result.deXuat = proposed ? { target: proposed, usage: proposedUsage } : null
@@ -242,8 +262,8 @@ async function run(argv) {
   if (pos.length) usage(`${cmd}: tham số thừa ${pos.join(' ')}`)
   if (cmd === 'da-giao' || cmd === 'ket-qua') {
     const outcome = transaction(db => cmd === 'da-giao' ? attachTask(db, id, opts.task) : finishTask(db, id, opts.dat, Date.now()))
-    console.log(JSON.stringify(outcome ?? { id, linked: true }))
-    return 0
+    console.log(JSON.stringify(outcome))
+    return outcome.mismatch ? 1 : 0
   }
   if (cmd === 'het-luot') return emit(hetLuot(id, { model: opts.model ?? null, den: opts.den ?? '' }))
   if (cmd === 'con-luot') return emit(conLuot(id, { model: opts.model ?? null }))
@@ -284,7 +304,10 @@ async function run(argv) {
     return 1
   }
   // Lượt thật chỉ đưa quyết định cần thi hành vào ngữ cảnh, đề xuất nằm trong báo cáo.
-  if (opts.viec) delete r.deXuat
+  if (opts.viec) {
+    delete r.deXuat
+    r.buoc = r.buoc.slice(0,1)
+  }
   console.log(JSON.stringify(r, null, opts.viec ? 0 : 2))
   return 0
 }
