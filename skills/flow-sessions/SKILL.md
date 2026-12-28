@@ -11,7 +11,8 @@ user-invocable: false
 
 Trong T3, mỗi dự án tự nhận phiên chính đầu tiên còn khả dụng làm điều phối. Mở thêm phiên không đổi vai. Không tự mở phiên ở dự án trống.
 Phiên nhập từ CLI được tính từ tin nhắn đầu tiên của người dùng trong T3. Chỉ nhập lịch sử chưa đủ để nhận điều phối.
-Tra đúng dự án và phiên điều phối qua `node ~/.claude/hooks/t3.mjs dieu-phoi`, không đoán theo tên hay dấu 🧭.
+“Ai đang điều phối?” hoặc “Kiểm tra đội” ⇒ `node ~/.claude/hooks/t3.mjs dieu-phoi --doi`, dùng `t3_thread_read` lấy link và báo đang làm hay nghỉ. Kiểm tra đội thì rà cả việc dở và worker. Không đoán vai theo tên.
+“Làm điều phối” hoặc “Chuyển điều phối sang đây” ⇒ nhận vai ở phiên hiện tại và rà đội ngay.
 Chỉ khi user yêu cầu chuyển vai, chạy `node ~/.claude/hooks/t3.mjs dieu-phoi --nhan` ở phiên đích hoặc `--chuyen <threadId>` từ cùng dự án.
 Kiểm tra lại đích sau khi chuyển. Giữ nguyên worker đang chạy, không giao lại. Phiên mới đọc tiến độ, hàng đợi và `t3.mjs bao-cao` trước khi giao.
 Ngoài T3 có thể nhận biết phiên điều phối qua tên bắt đầu bằng 🧭.

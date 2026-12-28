@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { coordinationReport, coordinatorNotice, syncCoordinators, transferCoordinator } from './t3-coordinators.mjs'
+import { coordinationReport, coordinatorNotice, syncCoordinators, transferCoordinator, teamHint } from './t3-coordinators.mjs'
 import { transaction } from './t3-ledger.mjs'
 import { markSession, seenDir } from './kit-seen.mjs'
 
@@ -52,6 +52,8 @@ test('CLI phiên đích nhận vai, đổi lại từ cùng dự án, từ chố
     windowsHide:true, encoding:'utf8', timeout:15000,
   })
   assert.equal(get('p').threadId,'first')
+  const team = JSON.parse(run('next','--doi').stdout)
+  assert.deepEqual([team.threadId,team.state,team.here,team.current.length],['first','idle',false,1])
   const moved=run('next','--nhan')
   assert.equal(moved.status,0,moved.stderr)
   assert.equal(JSON.parse(moved.stdout).threadId,'next')
@@ -60,6 +62,30 @@ test('CLI phiên đích nhận vai, đổi lại từ cùng dự án, từ chố
   assert.equal(JSON.parse(run('next','--chuyen','first').stdout).threadId,'first')
   const report=JSON.parse(run('first','--tu',new Date(now-60000).toISOString()).stdout)
   assert.equal(report.projects.find(p=>p.projectId==='p').threadId,'first')
+})
+
+test('lời hỏi không chuyển vai, không nhận lệnh lẫn trong nội dung khác',()=>{
+  assert.match(teamHint('Chuyển điều phối sang đây!'), /--nhan/)
+  assert.match(teamHint('Làm điều phối'), /--nhan/)
+  assert.match(teamHint('Ai đang điều phối?'), /--doi/)
+  assert.doesNotMatch(teamHint('Kiểm tra đội'), /--nhan/)
+  assert.equal(teamHint('[T3 Code: msg] làm điều phối'),'')
+})
+
+test('Flow Monitor kiểm dự án, phiên cũ, phiên con, không ghi đè lần chuyển mới', opt,t=>{
+  const {get,opts}=setup(t)
+  const run=(...args)=>spawnSync(process.execPath,[fileURLToPath(new URL('../t3-monitor-lead.mjs',import.meta.url)),...args],{
+    env:{...process.env,HOME:opts.home,USERPROFILE:opts.home},windowsHide:true,encoding:'utf8',timeout:15000,
+  })
+  assert.equal(get('p').threadId,'first')
+  for(const id of ['worker','other','bad/id']) assert.notEqual(run('p','first',id).status,0)
+  assert.equal(JSON.parse(run('p','first','next').stdout).threadId,'next')
+  assert.notEqual(run('p','first','first').status,0)
+  opts.now = Date.now()
+  assert.equal(get('p').threadId,'next')
+  assert.equal(run('p','next','first').status,0)
+  opts.now = Date.now()
+  assert.equal(get('p').threadId,'first')
 })
 
 test('giữ phiên đầu dù có phiên mới hoạt động, chỉ chuyển theo yêu cầu trong cùng dự án',opt,t=>{

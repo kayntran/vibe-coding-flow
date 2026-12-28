@@ -16,8 +16,8 @@ const kit = turnNotice(input?.session_id, { fresh: child })
 let lead
 if (session.inT3 && !session.child) {
   try {
-    const { coordinatorNotice } = await import('./lib/t3-coordinators.mjs')
-    lead = coordinatorNotice(session.threadId)
+    const { coordinatorNotice, teamHint } = await import('./lib/t3-coordinators.mjs')
+    lead = [teamHint(prompt), coordinatorNotice(session.threadId)].filter(Boolean).join('\n')
   } catch { lead = null } // T3 cũ, nguồn bận: không làm mất lời nhắc tiếng Việt.
 }
 process.stdout.write(JSON.stringify({

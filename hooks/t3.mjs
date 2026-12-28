@@ -141,7 +141,7 @@ export function trangThai({ file = t3StatePath(), now = Date.now(), providers = 
 const USAGE = [
   'Dùng: t3.mjs giao <vai> [--lan n] [--bac n] [--bo-qua id1,id2] [--viec ma] [--che-do doi-chieu|tiet-kiem|cu]',
   '      t3.mjs han-muc | bao-cao | dieu-phoi [--tu <ISO>]',
-  '      t3.mjs dieu-phoi --nhan | --chuyen <threadId>',
+  '      t3.mjs dieu-phoi --doi | --nhan | --chuyen <threadId>',
   '      t3.mjs da-giao <ma> --task <taskId>',
   '      t3.mjs ket-qua <ma> --dat dat|loi|huy',
   '      t3.mjs loi-login <instanceId> | da-login <instanceId> (Gemini)',
@@ -196,6 +196,11 @@ async function run(argv) {
   const [cmd, arg, ...rest] = argv
   if (cmd === '--help' || cmd === '-h') return emit({ code: 0, out: USAGE })
   if (cmd === 'dieu-phoi') {
+    if (arg === '--doi' && !rest.length) {
+      const { projectTeam } = await import('./lib/t3-coordinators.mjs')
+      console.log(JSON.stringify(projectTeam(process.env.T3CODE_THREAD_ID)))
+      return 0
+    }
     if (arg === '--nhan' || arg === '--chuyen') {
       const from = process.env.T3CODE_THREAD_ID
       if (process.env.PASEO_AGENT_ID || !from || rest.length !== (arg === '--nhan' ? 0 : 1)) usage('Cần phiên T3 chính và đúng một lựa chọn chuyển vai.')

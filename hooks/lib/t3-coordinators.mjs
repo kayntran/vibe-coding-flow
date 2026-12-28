@@ -110,6 +110,10 @@ function store(db, data, { now, home, root, audit, transfer }) {
     if (!source || !selected || source.projectId !== selected.projectId || !data.projects.some(p => p.projectId === source.projectId)) {
       throw new Error('Chỉ chuyển giữa hai phiên chính còn mở của cùng dự án T3.')
     }
+    if (transfer.expected && (source.projectId !== transfer.expected.projectId ||
+        (prior.get(source.projectId)?.thread_id ?? '') !== transfer.expected.threadId)) {
+      throw new Error('Điều phối đã thay đổi. Hãy xem lại dự án.')
+    }
   }
   const put = db.prepare(`INSERT INTO project_coordinators VALUES(?,?,?,?,?) ON CONFLICT(project_id) DO UPDATE SET
     thread_id=excluded.thread_id,state=excluded.state,active_roots=excluded.active_roots,updated_at=excluded.updated_at
@@ -174,14 +178,33 @@ export function syncCoordinators({ home = os.homedir(), now = Date.now(), since,
 
 export function transferCoordinator(from, to, options = {}) {
   if (!from || !to) throw new Error('Cần phiên T3 hiện tại và phiên đích.')
-  const projects = syncCoordinators({ ...options, transfer: { from, to } })
+  const projects = syncCoordinators({ ...options, transfer: { from, to, expected: options.expected } })
   const lead = projects.find(p => p.threadId === to)
   // Buộc các phiên trong dự án xét lại vai ngay ở sự kiện kế tiếp.
   for (const thread of lead.rootIds) {
     const f = path.join(options.home ?? os.homedir(), '.claude', 'cache', 't3-leads', hash(thread)+'.json')
-    if (fs.existsSync(f)) writeJsonAtomic(f, { at: 0 })
+    // Vai đã ghi thành công. Nếu cache bận, hook tự đọc lại trong vòng một phút.
+    try { if (fs.existsSync(f)) writeJsonAtomic(f, { at: 0 }) } catch {}
   }
   return { projectId: lead.projectId, threadId: to, state: lead.state }
+}
+
+export function projectTeam(thread, options = {}) {
+  const project = syncCoordinators(options).find(p => p.rootIds.includes(thread))
+  if (!project) throw new Error('Cần phiên chính trong dự án T3.')
+  const { projectId, name, threadId, state, current } = project
+  return { projectId, name, threadId, state, here: threadId === thread, current }
+}
+
+// Chỉ gợi ý lệnh cho yêu cầu trực tiếp. Hook không đổi vai từ văn bản trong chat.
+export function teamHint(prompt) {
+  const text = prompt.trim().toLocaleLowerCase('vi').replace(/[.!?]+$/, '').trim()
+  const take = ['làm điều phối', 'chuyển điều phối sang đây', 'đặt phiên này làm điều phối'].includes(text)
+  if (!take && !['ai đang điều phối', 'kiểm tra đội'].includes(text)) return ''
+  const cli = 'node "$HOME/.claude/hooks/t3.mjs" dieu-phoi'
+  return (take ? `User chỉ định phiên này. Chạy ${cli} --nhan rồi kiểm lại. ` : '') +
+    `Xem ${cli} --doi. Dùng t3_thread_read lấy link đúng phiên điều phối, báo đang làm hay nghỉ.` +
+    (take || text === 'kiểm tra đội' ? ' Rà tiến độ, việc còn thiếu và worker đang chạy. Giữ giới hạn user, không giao trùng.' : '')
 }
 
 export function coordinationReport({ home = os.homedir(), now = Date.now(), since = now - 7*day, file, root } = {}) {
@@ -207,7 +230,7 @@ export function coordinatorNotice(thread, { home = os.homedir(), now = Date.now(
   const role = p.threadId === thread ? 'lead' : 'other'
   writeJsonAtomic(marker,{ at:now, role, lead:p?.threadId ?? null })
   if (last.role === role && last.lead === p.threadId) return null
-  const intro = role === 'lead' ? 'Bạn là phiên điều phối Flow của dự án. Rà việc độc lập ngay, khi có kết quả và sau nén.' :
+  const intro = role === 'lead' ? 'Bạn là phiên điều phối Flow của dự án. Rà tiến độ, các phiên và việc còn thiếu ngay, khi có kết quả và sau nén. Tiếp tục việc độc lập trong phạm vi user giao, không giao trùng.' :
     'Dự án có phiên điều phối Flow khác. Chỉ làm phạm vi được giao, kiểm tra chồng việc trước khi chia làn.'
   return intro + ' Giao worker qua node ~/.claude/hooks/t3.mjs giao <vai> --lan <n> --viec <mã-duy-nhất>, da-giao và ket-qua theo flow-t3. Việc nhỏ tiết kiệm, việc lớn đối chiếu. Không tự đổi model chính hay mở thêm phiên.'
 }
