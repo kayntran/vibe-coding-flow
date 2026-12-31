@@ -26,7 +26,7 @@ hoặc phải đổi/cắt yêu cầu rõ; không hỏi thông số kỹ thuật
 - `flow-gate.mjs stamp test` và `node ~/.claude/hooks/don.mjs --chay "lệnh"` tạo `FLOW_TMP` riêng. Lỗi thì đọc bằng chứng ở đường dẫn được in ra.
   Chạy lại đúng lệnh tại cùng thư mục. Đạt thì tự dọn cả các lượt lỗi trước, bỏ dở thì quét sau 7 ngày không hoạt động. Lưu báo cáo QA cần giữ bên ngoài.
   Xong việc dọn đồ tạm khác của việc đó bằng `don.mjs`, kể cả không gộp code. Giữ dữ liệu thật, cache chung và phiên đang chạy.
-- Worker Claude, kể cả UI, review và workflow lồng nhau, dùng Sonnet 5.6 (`claude-sonnet-5-6`). Không gọi Opus dự phòng.
+- Worker Claude, kể cả UI, review và workflow lồng nhau, dùng Sonnet 5.6 (tên dòng `sonnet`, trong T3 lấy mã ở flow-t3). Không gọi Opus dự phòng.
   Các nhà khác theo bảng vai. Trong T3, làn chẵn việc nhỏ và chạy test có thêm GLM Flash và DeepSeek Flash qua Factory.
 
 ## Khi phải chờ

@@ -79,7 +79,8 @@ test('agyAgentsBlock: từ điển công cụ nói đúng tên công cụ agy, k
 test('agyAgentsBlock: nêu cách gọi ba loại worker theo bảng chia việc (Codex qua codex-run, Claude qua claude -p, agy chính nó)', () => {
   const block = agyAgentsBlock(rules, ruleTexts)
   assert.match(block, /node ~\/\.claude\/hooks\/codex-run\.mjs exec --sandbox read-only --vai <vai>/)
-  assert.match(block, /claude -p "<brief>" --model <opus\|sonnet\|haiku>/)
+  assert.match(block, /claude -p "<brief>" --model sonnet`/)
+  assert.doesNotMatch(block, /--model\s+\S*opus/i, 'worker Claude chỉ dùng Sonnet [c7st]')
   assert.match(block, /agy -p "<brief>" --model "\$\(node ~\/\.claude\/hooks\/models\.mjs pick agy <vai>\)"/)
   assert.match(block, /invoke_subagent/)
   assert.match(block, /cli-check\.mjs/)
@@ -245,7 +246,8 @@ test('agyHooksJson: gọi lại cho cùng kết quả và không chia sẻ objec
 
 test('agyHooksJson: lệnh sinh ra chạy được thật qua shell và trỏ đúng agy-hook.mjs (lệnh xoá thư mục hệ thống giả ⇒ deny; JSON hỏng ⇒ deny)', () => {
   const j = agyHooksJson(KIT)
-  const env = { ...process.env, AGY_HOOK_LOG: path.join(os.tmpdir(), `agy-hook-hostgen-${process.pid}.log`) }
+  // T3CODE_THREAD_ID rỗng: hook Stop không được đọc, ghi sổ việc thật của phiên đang chạy test.
+  const env = { ...process.env, T3CODE_THREAD_ID: '', AGY_HOOK_LOG: path.join(os.tmpdir(), `agy-hook-hostgen-${process.pid}.log`) }
   const pre = j[AGY_HOOK_NAME].PreToolUse[0].hooks[0].command
   const rm = JSON.stringify({ hookEventName: 'PreToolUse', cwd: os.tmpdir(), toolCall: { name: 'run_command', args: { CommandLine: 'rm -rf C:\\Windows\\khong-ton-tai' } } })
   const r = spawnSync(pre, { shell: true, input: rm, encoding: 'utf8', env, timeout: 60000, windowsHide: true })

@@ -8,7 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { CLI_NAMES } from './lib/clis.mjs'
-import { loadRoles } from './lib/models.mjs'
+import { FLASH_LINES, loadRoles } from './lib/models.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const registry = loadRoles()
@@ -48,7 +48,7 @@ test('effort của agent = mức start của nhóm effort (effortGroups) của d
   }
 })
 
-test('mọi host trong roles.json là CLI của kit (CLI_NAMES); mọi chain khai "app:dòng" hợp lệ, dòng có trong tiers của host hoặc trong một nhóm effort; Codex còn Factory làm dự phòng', () => {
+test('mọi host trong roles.json là CLI của kit (CLI_NAMES); mọi chain khai "app:dòng" hợp lệ, dòng có trong tiers của host, trong một nhóm effort hoặc là dòng Flash của Factory; Codex còn Factory làm dự phòng', () => {
   for (const host of Object.keys(registry.hosts)) assert.ok(CLI_NAMES.includes(host), `host "${host}" không có trong CLI_NAMES (hooks/lib/clis.mjs)`)
   const grouped = new Set(Object.values(registry.effortGroups).flatMap((g) => g.lines))
   for (const [name, r] of Object.entries(roles)) {
@@ -57,11 +57,14 @@ test('mọi host trong roles.json là CLI của kit (CLI_NAMES); mọi chain kha
       const [host, line] = step.split(':')
       assert.ok(registry.hosts[host], `${name}: host "${host}" chưa khai trong hosts`)
       const known = host === 'claude' ? registry.hosts.claude.lines : Object.values(registry.hosts[host].tiers).flat()
-      assert.ok(known.includes(line) || grouped.has(line), `${name}: dòng "${line}" của ${host} không có trong tiers/lines của host lẫn effortGroups`)
+      const flash = host === 'droid' && FLASH_LINES.includes(line)
+      assert.ok(known.includes(line) || grouped.has(line) || flash, `${name}: dòng "${line}" của ${host} không có trong tiers/lines của host lẫn effortGroups`)
     }
     assert.deepEqual(Object.keys(r.models), [...new Set(r.chain.map((s) => s.split(':')[0]))], `${name}: models phải suy từ chain, mỗi app một lần`)
   }
   assert.equal(registry.hosts.codex.fallbackHost, 'droid')
+  // Flash có hạng ⇒ máy thiếu Flash tự rơi sang model khác cùng hạng; phải để ngoài bảng hạng để bỏ hẳn bước đó [c7st].
+  for (const l of FLASH_LINES) assert.ok(!Object.values(registry.hosts.droid.tiers).flat().includes(l), `${l} không được nằm trong hosts.droid.tiers`)
 })
 
 test('writesCode khớp quyền sửa file của agent (vai không viết code thì không có Edit)', () => {

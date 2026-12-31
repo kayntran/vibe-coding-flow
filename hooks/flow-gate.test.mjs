@@ -18,7 +18,8 @@ const NO_MAINT = { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'maintenance.auto', 
 const COST_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-gate-cost-'))
 const COST_FAKE = path.join(COST_DIR, 'chi-phi.mjs')
 fs.writeFileSync(COST_FAKE, "import fs from 'node:fs'\nexport function appendCost(entry) {\n  if (process.env.FLOW_COST_TEST_OUT) fs.appendFileSync(process.env.FLOW_COST_TEST_OUT, JSON.stringify(entry) + '\\n')\n  if (process.env.FLOW_COST_TEST_THROW) throw new Error('ghi hỏng')\n  return 'id-1'\n}\n")
-const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), ...NO_MAINT, FLOW_GATE_COST_LIB: COST_FAKE }
+// Bỏ mã phiên T3/Codex của người chạy: để lại thì hook Stop đọc và ghi vào sổ việc thật của phiên đang mở.
+const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_') && k !== 'T3CODE_THREAD_ID' && k !== 'CODEX_THREAD_ID')), ...NO_MAINT, FLOW_GATE_COST_LIB: COST_FAKE }
 const roots = [COST_DIR]
 
 after(() => {

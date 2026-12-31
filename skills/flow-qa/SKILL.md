@@ -59,8 +59,9 @@ Test giả tính là chưa kiểm.
 4. Diff đổi bố cục hoặc kiểu dáng ⇒ `flow-ui-design` chế độ soát (đủ 3 cỡ màn hình, danh sách luật) cho phần đã đổi, MỘT lần: luồng
    đang chạy có bước soát giao diện riêng (`flow-feature`, `flow-bugfix`) thì bước đó lo; phần đã soát lúc làm mà chưa đổi thêm thì không soát lại.
    Sửa logic trong file giao diện mà màn hình không đổi ⇒ bỏ bước này.
-5. SPEC có `P-nn` ⇒ mỗi mã: chạy test với hai người dùng thật ở lớp chặn quyền thật (DB có policy: hai user; API: hai phiên; giao diện: hai trình duyệt) ⇒ xanh; tắt đúng chặn quyền đó TRONG worktree (không commit) ⇒ chạy lại phải ĐỎ ⇒ khôi phục. Báo cáo ghi mỗi mã một dòng `P-01: đỏ khi tắt: có — <file test>`; thiếu thì lệnh đóng dấu QA từ chối và nêu mã đó.
-   Diff đụng đăng nhập/quyền (máy nhận theo file thật: `flow-gate.mjs status` dòng `nhạy cảm:`) mà SPEC không có `P-nn` (bản chốt không khai, "Không áp dụng", hay không SPEC) ⇒ vẫn kiểm: đổi luật quyền ⇒ tắt chặn quyền thấy test đỏ, ghi `Quyền: đỏ khi tắt: có — <file test>`; không đổi luật quyền ⇒ chạy test quyền sẵn có, ghi `Quyền: không đổi — <lệnh/test đã chạy>`. Thiếu dòng này lệnh đóng dấu QA từ chối.
+5. SPEC có `P-nn`, hoặc diff đụng đăng nhập/quyền (`flow-gate.mjs status` dòng `nhạy cảm:`) dù SPEC không khai ⇒ phải kiểm quyền theo `references/kiem-quyen.md`:
+   đổi luật quyền ⇒ hai người dùng thật, tắt chặn quyền thấy test ĐỎ, khôi phục; không đổi ⇒ chạy test quyền sẵn có.
+   Báo cáo ghi mỗi mã `P-01: đỏ khi tắt: có — <file test>`, không mã thì `Quyền: …`; thiếu ⇒ lệnh đóng dấu từ chối.
 6. Đọc báo cáo, mở 1-2 ảnh của bug nặng nhất để kiểm lời báo. Có bug ⇒ `flow-fix`, rồi chạy lại đúng tiêu chí hỏng và một vòng luồng chính.
 
 ## 3. Tự kiểm trải nghiệm
@@ -86,3 +87,7 @@ UI cần bằng chứng mục 3. Không đụng UI/app ⇒ `N/A: <lý do>`. Khô
 Thiếu dấu bắt buộc thì khắc phục trước, vẫn kẹt theo ngoại lệ của `flow-merge`. Không ghi bằng chứng giả.
 
 Báo user: đã thử gì · người dùng sẽ gặp gì · còn gì chưa kiểm. Không dán log.
+
+## Đọc khi cần
+
+- `references/kiem-quyen.md` — khi phải kiểm quyền (mục 2, bước 5)

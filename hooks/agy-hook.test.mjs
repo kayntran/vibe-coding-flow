@@ -22,6 +22,8 @@ const { buildSessionStart, decidePreTool, decideStop, preToolOuter } = await imp
 
 // Tắt bảo trì tự động của git (xem flow-gate.test.mjs): tránh ENOTEMPTY lúc dọn thư mục tạm trên Mac.
 const NO_MAINT = { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'maintenance.auto', GIT_CONFIG_VALUE_0: 'false', GIT_CONFIG_KEY_1: 'gc.auto', GIT_CONFIG_VALUE_1: '0' }
+// Bỏ mã phiên T3/Codex của người chạy: để lại thì hook Stop đọc và ghi vào sổ việc thật của phiên đang mở (cả khi gọi thẳng trong tiến trình test).
+for (const k of ['T3CODE_THREAD_ID', 'CODEX_THREAD_ID']) delete process.env[k]
 const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), ...NO_MAINT }
 
 after(() => {

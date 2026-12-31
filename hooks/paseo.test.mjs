@@ -103,7 +103,7 @@ test('pick Codex 2 tài khoản (danh sách model khác nhau): provider nào th�
 test('pick theo chain (bảng vai v3): app đầu tiên Paseo chạy được thắng — vai chain chỉ Claude (code-reviewer) luôn ra Claude kể cả trên Windows; --host ghi đè', () => {
   const w = world()
   const cr = pick('code-reviewer', { home: w.home, env: {}, platform: 'win32' })
-  assert.deepEqual([cr.viaPaseo, cr.provider, cr.modelLine], [true, 'claude', 'opus'])
+  assert.deepEqual([cr.viaPaseo, cr.provider, cr.modelLine], [true, 'claude', 'sonnet'])
   assert.equal(pick('recon', { home: w.home, env: {}, platform: 'darwin' }).provider.split('/')[0], 'codex', 'bỏ qua agy, chọn Codex trước Claude')
   assert.equal(pick('coder', { home: w.home, env: {}, platform: 'darwin' }).provider.split('/')[0], 'codex', 'chain của coder bắt đầu bằng Codex')
   assert.equal(pick('coder', { home: w.home, env: {}, platform: 'darwin', host: 'claude' }).provider, 'claude')

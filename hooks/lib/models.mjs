@@ -124,8 +124,11 @@ const tierOfLine = (cfg, line) => (line ? TIERS.find((t) => cfg?.tiers?.[t]?.inc
 const tokensOf = (id) => id.toLowerCase().split(/[-_/:\s]+/).filter(Boolean)
 const isNum = (t) => /^\d+(\.\d+)*$/.test(t)
 // Factory có cả GLM thường và Flash cùng phiên bản. Không chọn nhầm bản thường hay Flash của hãng khác.
+// Cố ý KHÔNG đưa các dòng này vào hosts.droid.tiers: có hạng thì máy thiếu Flash sẽ tự rơi sang model khác cùng hạng [c7st].
+const FLASH_VENDORS = ['glm', 'deepseek']
+export const FLASH_LINES = FLASH_VENDORS.map((v) => v + 'flash')
 function flashLine(tokens) {
-  return ['glm', 'deepseek'].includes(tokens[0]) && tokens.at(-1) === 'flash' ? tokens[0] + 'flash' : null
+  return FLASH_VENDORS.includes(tokens[0]) && tokens.at(-1) === 'flash' ? tokens[0] + 'flash' : null
 }
 
 // Số phiên bản = dãy token số liền nhau đầu tiên (6.1 -> [6,1]; 5-5 -> [5,5]; 120b -> không có).
