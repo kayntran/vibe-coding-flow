@@ -699,7 +699,12 @@ try {
   safe('mốc bản kit', () => { markSession(input?.session_id); return '' })
   const repo = repoInfo(cwd)
   const lang = safe('nhắc ngôn ngữ', () => langRecall(input?.source))
+  let viec = '' // sổ việc [spme]: sau khi nén, nhắc lại việc còn mở ngay, không đợi tin kế tiếp
+  if (input?.source === 'compact' && t3Session().inT3) {
+    try { viec = (await import('./lib/so-viec.mjs')).khiTin(t3Session().threadId, null) } catch (e) { logErr(`sổ việc (${errTag(e)})`) }
+  }
   const notices = [
+    viec,
     safe('paseo', paseoNotice),
     safe('t3', t3Notice),
     safe('devin', () => hostNotice(input)),

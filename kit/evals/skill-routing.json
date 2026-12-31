@@ -74,6 +74,7 @@
     { "say": "theo số liệu thì model nào làm vai coder vừa đạt vừa ít tốn nhất", "want": "flow-team", "old": "flow-team" },
     { "say": "chia mấy việc này cho nhiều AI làm cùng lúc đi", "want": "flow-dynamic", "old": "flow-team" },
     { "say": "phương án này ổn chưa, hỏi thêm Gemini với Astra phản biện giúp tôi", "want": "flow-phan-bien", "old": "none" },
+    { "say": "nãy giờ tôi nhắn nhiều quá, có quên tin nào của tôi không", "want": "flow-viec", "old": "none" },
     { "say": "viết hàm cộng hai số trong file này", "want": "none", "old": "none" },
     { "say": "cảm ơn bạn", "want": "none", "old": "none" },
     { "say": "đổi chữ nút Lưu thành Lưu đơn", "want": "none", "old": "none" }

@@ -5,6 +5,7 @@ Viết thành tin nhắn đầu của phiên mới. Người nhận chỉ có ti
 ## Trước khi viết
 
 - Sổ tiến độ đang mở thì cập nhật sổ trước, tin này trỏ tới sổ.
+- Trong T3 có sổ việc (`flow-viec`): ghi các việc còn mở vào "còn lại", phiên mới có tin đầu rồi thì `so-viec.mjs chuyen <mã phiên>`.
 - Kiểm hiện trạng thật bằng `git status --short`, `git log --oneline -3`, `git worktree list`. Không viết theo trí nhớ.
 - Che mọi khoá, token, mật khẩu, chuỗi kết nối. Chỉ ghi tên biến môi trường.
 - Phần không biết thì ghi "không rõ", không đoán.

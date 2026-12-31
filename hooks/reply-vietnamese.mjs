@@ -20,10 +20,18 @@ if (session.inT3 && !session.child) {
     lead = [teamHint(prompt), coordinatorNotice(session.threadId)].filter(Boolean).join('\n')
   } catch { lead = null } // T3 cũ, nguồn bận: không làm mất lời nhắc tiếng Việt.
 }
+// Sổ việc [spme]: nhắc việc đang mở và tin chưa ghi, chỉ trong T3 và khi đã bật. Hỏng thì nói ra, không chặn tin.
+let viec = ''
+if (session.inT3) {
+  try {
+    const { khiTin } = await import('./lib/so-viec.mjs')
+    viec = khiTin(session.threadId, prompt)
+  } catch (e) { viec = `Sổ việc tạm không đọc được (${e.message}). Tự nhớ các việc user giao trong phiên, đừng bỏ sót.` }
+}
 process.stdout.write(JSON.stringify({
   hookSpecificOutput: {
     hookEventName: 'UserPromptSubmit',
     additionalContext: 'Trả lời user bằng tiếng Việt (cả AskUserQuestion); code, tên file, lệnh, chữ trên UI giữ nguyên.' +
-      (child ? `\n${T3_CHILD_NOTICE}` : '') + (kit ? `\n${kit}` : '') + (lead ? `\n${lead}` : ''),
+      (child ? `\n${T3_CHILD_NOTICE}` : '') + (kit ? `\n${kit}` : '') + (lead ? `\n${lead}` : '') + (viec ? `\n${viec}` : ''),
   },
 }))

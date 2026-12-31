@@ -1310,11 +1310,65 @@ const DB_WIPE_DENY = (what) => denyWithExit(
 
 // opts.strict (chỉ hooks/agy-hook.mjs bật): lỗi nội bộ của các cổng CÓ THỂ chặn không bị nuốt mà ném ra, để bên gọi chặn theo kiểu fail-closed.
 // Cổng chỉ nhắc (gateMerge, gateDeps) vẫn nuốt lỗi như cũ. Không truyền opts ⇒ hành vi y như trước (lỗi ⇒ cho qua).
+// Lệnh khó đảo (đẩy code, gộp PR, phát hành): user vừa nhắn thêm mà AI chưa đọc thì phải đọc trước (sổ việc, mỗi tin một lần).
+const TOOL_DEPLOY = /^(?:vercel|netlify|wrangler|fly|flyctl|railway|firebase|supabase)$/
+const TOOL_BOC = /^(?:npx|bunx|dlx|exec|x|cmd|\/c)$/
+// Lệnh con thật sự: chữ đầu tiên không phải cờ, bỏ qua cả giá trị của cờ đứng rời (git -C x, pnpm -F app).
+const CO_GIA_TRI = /^(?:-C|-c|-F|-w|--git-dir|--work-tree|--namespace|--config-env|--attr-source|--workspace|--filter|--prefix|--dir|--cwd|--registry|--loglevel)$/
+const LENH_GOI_THUONG = /^(?:run|run-script|test|t|start|install|i|add|remove|rm|ci|view|info|show|help|search|why|ls|list|pack|init|create)$/
+function lenhCon(toks, k) {
+  while (k < toks.length && toks[k].startsWith('-')) k += CO_GIA_TRI.test(toks[k]) ? 2 : 1
+  return toks[k]
+}
+// Chữ đứng ngay sau một cờ lạ có thể là giá trị của cờ, cũng có thể là lệnh con ⇒ gặp "publish" hoặc một lệnh quen trước thì tính theo chữ đó.
+function laPublish(toks, k) {
+  for (let sauCo = false; k < toks.length && toks[k] !== '--'; k++) {
+    const t = toks[k]
+    if (t.startsWith('-')) {
+      sauCo = !CO_GIA_TRI.test(t) && !t.includes('=')
+      if (CO_GIA_TRI.test(t)) k++
+      continue
+    }
+    if (t === 'publish') return true
+    if (LENH_GOI_THUONG.test(t)) return false
+    if (t === 'workspace') k++ // yarn workspace <gói> [npm] publish
+    else if (!sauCo && !/^(?:npm|workspaces|foreach|recursive|multi|m)$/.test(t)) return false
+    sauCo = false
+  }
+  return false
+}
+export function khoDao(cmd) {
+  if (!/push|publish|deploy|release|merge|--prod/.test(cmd)) return false
+  return tokenize(cmd).some((toks) => {
+    const ten = (t) => baseCmd(t ?? '').toLowerCase().replace(/\.(?:exe|cmd)$/, '')
+    let k = toks.findIndex((t) => !/^[A-Za-z_]\w*=/.test(t))
+    if (k < 0) return false
+    if (ten(toks[k]) === 'git') return lenhCon(toks, k + 1) === 'push'
+    if (/^(?:npm|pnpm|yarn|bun)$/.test(ten(toks[k]))) {
+      if (!/^(?:dlx|exec|x)$/.test(toks[k + 1] ?? '')) {
+        return laPublish(toks, k + 1)
+      }
+      k++
+    }
+    while (TOOL_BOC.test(ten(toks[k])) || (k > 0 && /^-/.test(toks[k] ?? ''))) k++
+    const tool = ten(toks[k])
+    const sau = toks.slice(k + 1)
+    const lien = sau.filter((t) => !t.startsWith('-')).join(' ')
+    if (tool === 'gh') return /^(?:release create|pr merge)\b/.test(lien)
+    if (TOOL_DEPLOY.test(tool)) return sau.includes('deploy') || sau.includes('--prod') || /\bdb push\b/.test(lien)
+    return tool === 'node' && sau.some((t) => /(?:^|[\\/])release\.mjs$/.test(t))
+  })
+}
+
 export async function hookBash(input, { strict = false } = {}) {
   const guard = (name, fn) => safely(name, fn, strict)
   const n = normalize(input, process.env)
   const cmd = n.command ?? input.tool_input?.command
   if (typeof cmd !== 'string') return null
+  if (!input.agent_id && guard('khoDao', () => khoDao(cmd))) {
+    const moi = await soViec('truocLenh')
+    if (moi) return permission('deny', moi)
+  }
   // Miễn kiểm an toàn cũ không miễn kiểm chất lượng gộp, kể cả khi ghép lệnh.
   if (/\bFLOW_OK=/.test(cmd) && !tokenize(cmd).some(t => parseGitSub(t, '.')?.sub === 'merge')) { logApproval(cmd); return null }
   const vague = guard('varDelete', () => unresolvedInLine(cmd))
@@ -1455,7 +1509,19 @@ async function hookAsk(input) {
   return checkBeforeWait(input, repoInfo(input.cwd || process.cwd()), true)
 }
 
+// Sổ việc [spme] chỉ có trong T3. Lỗi của sổ ⇒ ghi log rồi cho qua, không làm kẹt phiên.
+async function soViec(ham) {
+  const threadId = process.env.T3CODE_THREAD_ID
+  if (!threadId || process.env.PASEO_AGENT_ID) return null
+  try { return (await import('./lib/so-viec.mjs'))[ham](threadId) } catch (e) { log(`so-viec ${ham}: ${e.message}`); return null }
+}
+
 export async function hookStop(input) {
+  // Đứng trước cờ stop_hook_active: sổ việc tự đếm số lần giữ lại theo tiến triển nên không lặp vô hạn.
+  const viec = input.agent_id ? null : await soViec('dungLai')
+  if (viec?.lyDo) return { decision: 'block', reason: viec.lyDo }
+  // Sổ việc vừa giữ phiên thì cờ này là do nó: chạy bù các cổng dưới đây (mỗi cổng tự nhớ đã nhắc, không nhắc lặp).
+  if (viec?.daGiu) input = { ...input, stop_hook_active: false }
   if (input.stop_hook_active) return null
   const info = repoInfo(input.cwd || process.cwd())
   const work = await checkBeforeWait(input, info, false)
