@@ -148,6 +148,8 @@ function command(root, script, arg, timeout, codex) {
   const args = arg ? ` ${arg}` : ''
   const hook = { type: 'command', command: `node ${shellQuote(file)}${args}`, timeout }
   if (codex) {
+    // Hook quá hạn thì Codex bỏ qua luôn, kể cả cổng an toàn. Mỗi hook phải mở PowerShell rồi mới tới node: máy quá tải mất 5–18 giây (đo 2026-12-31), nên hạn rộng tay.
+    hook.timeout = Math.max(60, timeout * 4)
     // Windows host có thể dùng cmd hoặc PowerShell: encoded literal tránh expansion ở cả hai.
     // PowerShell phải trả exit của node, nếu không exit 2 (hook chặn) sẽ biến thành thành công.
     const ps = `$ErrorActionPreference = 'Stop'; & node ${powershellQuote(file)}${args}; exit $LASTEXITCODE`
@@ -160,7 +162,7 @@ function entries(kitRoot, codex) {
   const root = kitPath(kitRoot)
   const cmd = (script, arg, timeout) => command(root, script, arg, timeout, codex)
   return [
-    ['UserPromptSubmit', undefined, cmd('reply-vietnamese.mjs', '', 5)],
+    ['UserPromptSubmit', undefined, cmd('reply-vietnamese.mjs', '', 15)],
     ['PreToolUse', codex ? '^Bash$' : '^(Bash|PowerShell|exec)$', cmd('flow-gate.mjs', 'bash', 15)], // PowerShell: tool lệnh của Claude Code trên Windows, cùng cổng như Bash
     ['Stop', undefined, cmd('flow-gate.mjs', 'stop', 15)],
     ['SubagentStop', undefined, cmd('flow-gate.mjs', 'subagent-stop', 15)],

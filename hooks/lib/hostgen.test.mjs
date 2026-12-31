@@ -215,7 +215,7 @@ test('Claude hooks: đủ command/event/timeout (không còn hook chặn sửa t
   // Bộ hook của install.mjs bản v6 (đã chạy thật) trừ hook edit đã gỡ + nhắc sổ lúc commit. Installer v7 lấy hook từ chính claudeHooks
   // (một nguồn, ADR-0003), nên mốc đối chiếu ghi thẳng ở đây; đổi hook thì sửa cả hai có chủ đích.
   const baseline = [
-    ['UserPromptSubmit', 'undefined', 'reply-vietnamese.mjs', 5],
+    ['UserPromptSubmit', 'undefined', 'reply-vietnamese.mjs', 15],
     ['PreToolUse', '"Bash"', 'flow-gate.mjs bash', 15],
     ['Stop', 'undefined', 'flow-gate.mjs stop', 15],
     ['SubagentStop', 'undefined', 'flow-gate.mjs subagent-stop', 15],
@@ -268,7 +268,7 @@ test('Codex hooks: hooks.json đúng nhóm event/handler và giữ các hook dù
     assert.equal(group.hooks.length, 1)
     if (['Stop', 'SubagentStop', 'SessionStart', 'UserPromptSubmit'].includes(event)) assert.ok(!Object.hasOwn(group, 'matcher'))
     assert.equal(group.hooks[0].type, 'command')
-    assert.ok(group.hooks[0].timeout > 0)
+    assert.ok(group.hooks[0].timeout >= 60, 'quá hạn là Codex bỏ hook, kể cả cổng an toàn: hạn phải chịu được lúc máy quá tải')
     assert.equal(typeof group.hooks[0].commandWindows, 'string')
     assert.ok(!Object.hasOwn(group.hooks[0], 'command_windows'))
   }
@@ -332,7 +332,7 @@ test('Hàm thuần: lặp cho cùng kết quả, không chia sẻ hook object ho
   assert.notEqual(first.hooks.Stop[0].hooks[0].command, second.hooks.Stop[0].hooks[0].command)
   const claude = claudeHooks('/tmp/kit')
   claude[0][2].timeout = 1000
-  assert.equal(claudeHooks('/tmp/kit')[0][2].timeout, 5)
+  assert.equal(claudeHooks('/tmp/kit')[0][2].timeout, 15)
   assert.equal(JSON.stringify(registry), snapshot)
   assert.equal(JSON.stringify(resolved), modelSnapshot)
 })
