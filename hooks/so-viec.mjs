@@ -12,6 +12,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as so from './lib/so-viec.mjs'
+import { phienT3CuaCodex } from './lib/t3.mjs'
 
 const DUNG = 'Dùng: so-viec.mjs xem|nhan|them|lam|xong|cho|bo|dung-het|doc|chuyen|bat|tat'
 
@@ -52,7 +53,7 @@ function inSo(s, het) {
 export function chay(argv, { env = process.env, ...o } = {}) {
   const [cmd, ...rest] = argv
   const a = doiSo(rest)
-  const phien = a.phien ?? env.T3CODE_THREAD_ID
+  const phien = a.phien ?? (phienT3CuaCodex(env.CODEX_THREAD_ID, o) || env.T3CODE_THREAD_ID)
   if (cmd === 'bat' || cmd === 'tat') { so.bat(cmd === 'bat', o); return `Sổ việc đã ${cmd === 'bat' ? 'bật' : 'tắt'} cho mọi phiên T3 trên máy này.` }
   if (cmd === 'thu') {
     if (!a._[0]) throw new Error('Thiếu mã phiên.')

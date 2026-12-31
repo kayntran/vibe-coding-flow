@@ -68,3 +68,20 @@ test('nhận đúng lệnh khó đảo', async () => {
   for (const c of ['git push', 'git --git-dir .git --work-tree . push', 'pnpm -F app publish --tag x', 'pnpm --userconfig du-an.npmrc publish', 'git --config-env a=B push', 'git -C x push origin stash', 'npm --workspace app publish', 'CI=1 pnpm publish', `yarn workspace app ${'np'}m publish`, 'pnpm --silent publish', 'pnpm recursive publish', 'pnpm -r publish', `${'np'}x wrangler deploy`, 'yarn dlx vercel --prod', 'pnpm dlx wrangler deploy', 'cd a && vercel --prod', 'gh pr merge 3', 'gh release create v1', 'supabase db push', 'node ~/.claude/hooks/release.mjs cf']) assert.ok(khoDao(c), c)
   for (const c of ['git log --grep=push', 'pnpm test -- publish', 'pnpm run publish-docs', 'pnpm view publish', 'pnpm --userconfig du-an.npmrc view publish', 'pnpm --silent view publish', 'git show push', 'git --git-dir push status', 'git stash push -m x', 'git commit -m "fix push"', 'npm test', 'echo deploy', 'gh pr view 3', 'npm run build']) assert.ok(!khoDao(c), c)
 })
+
+test('Codex trong T3 dùng chung một tiến trình, không có T3CODE_THREAD_ID: hook và lệnh ghi sổ tự tra ra đúng phiên', (t) => {
+  const m = may(t); const phut = (Date.now() - T0) / 60_000
+  m.noiCodex('codex-phien-1')
+  m.nhanTin('aaaa0001', 'sửa nút lưu', phut - 1); m.nhanTin('bbbb0002', 'thêm báo cáo', phut - 0.5)
+  const codex = { session_id: 'codex-phien-1', turn_id: 'luot-1', model: 'gpt-6-luna' }; const khong = { T3CODE_THREAD_ID: '' }
+  const n = chayHook(m.home, 'reply-vietnamese.mjs', [], { ...codex, prompt: 'thêm báo cáo' }, khong)
+  assert.match(n.hookSpecificOutput.additionalContext, /Tin chưa ghi sổ: \[aaaa0001\]/)
+  assert.match(chayHook(m.home, 'flow-gate.mjs', ['stop'], { ...codex, cwd: m.home }, khong).reason, /bbbb0002/)
+  const cli = spawnSync(process.execPath, [path.join(HOOKS, 'so-viec.mjs'), 'nhan', 'aaaa,bbbb', '--viec', 'sửa nút lưu'], {
+    encoding: 'utf8', windowsHide: true, env: { ...process.env, HOME: m.home, USERPROFILE: m.home, PASEO_AGENT_ID: '', ...khong, CODEX_THREAD_ID: 'codex-phien-1' } })
+  assert.equal(cli.status, 0, cli.stderr)
+  assert.deepEqual(so.xem(T, { home: m.home }).mo.map((v) => v.ten), ['sửa nút lưu'])
+  // Codex chạy ngoài T3, hoặc phiên lạ ⇒ không đụng sổ của ai.
+  const la = chayHook(m.home, 'reply-vietnamese.mjs', [], { ...codex, session_id: 'phien-la', prompt: 'x' }, khong)
+  assert.doesNotMatch(la.hookSpecificOutput.additionalContext, /[Ss]ổ việc|SỔ VIỆC/)
+})

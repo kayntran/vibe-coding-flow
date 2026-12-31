@@ -5,11 +5,12 @@
 // Phiên đang mở mà luật/skill của kit vừa đổi (kit-pull, cài lại) ⇒ thêm MỘT lời nạp lại luật (lib/kit-seen.mjs, theo session_id; prompt không được ghi đi đâu).
 import fs from 'node:fs'
 import { turnNotice } from './lib/kit-seen.mjs'
-import { T3_CHILD_NOTICE, t3Session } from './lib/t3.mjs'
+import { T3_CHILD_NOTICE, ganPhienT3, t3Session } from './lib/t3.mjs'
 
 let input = null
 try { input = JSON.parse(fs.readFileSync(0, 'utf8')) } catch {}
 const prompt = String(input?.prompt ?? '')
+ganPhienT3(input)
 const session = t3Session()
 const child = session.child && prompt.includes('[T3 Code: the agent in T3 thread')
 const kit = turnNotice(input?.session_id, { fresh: child })

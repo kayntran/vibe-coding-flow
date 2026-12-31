@@ -10,6 +10,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { readState, waitMs, writeJsonAtomic } from './codex-accounts.mjs'
+import { normalize } from './host.mjs'
 
 const CHILD = 'thread:delegated-task:'
 
@@ -24,6 +25,29 @@ export function t3Session(env = process.env) {
   const threadId = env.T3CODE_THREAD_ID || ''
   const inT3 = Boolean(threadId) && !env.PASEO_AGENT_ID
   return { inT3, child: inT3 && threadId.startsWith(CHILD), threadId }
+}
+
+/** Mã phiên T3 ứng với một phiên Codex, null khi không có (Codex chạy ngoài T3, T3 đổi cấu trúc). Chỉ đọc. */
+export function phienT3CuaCodex(ma, { home = os.homedir() } = {}) {
+  const file = path.join(home, '.t3', 'userdata', 'statev2.sqlite')
+  const sqlite = process.getBuiltinModule?.('node:sqlite')
+  if (!ma || !sqlite || !fs.existsSync(file)) return null
+  let db
+  try {
+    db = new sqlite.DatabaseSync(file, { readOnly: true, timeout: 200 })
+    return db.prepare(`SELECT thread_id t FROM orchestration_v2_projection_provider_threads WHERE driver='codex' AND thread_id IS NOT NULL
+      AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.nativeThreadRef.nativeId') END=? ORDER BY updated_at DESC LIMIT 1`).get(ma)?.t ?? null
+  } catch { return null } finally { db?.close() }
+}
+
+/**
+ * T3 dùng chung một tiến trình Codex cho nhiều phiên (đo 2026-12-31) nên hook của Codex không nhận được T3CODE_THREAD_ID như các AI khác.
+ * Gọi trước t3Session(): tra ra phiên thật rồi đặt lại biến đó cho mọi phần chạy sau trong cùng hook.
+ */
+export function ganPhienT3(input, { env = process.env, home } = {}) {
+  if (env.PASEO_AGENT_ID || !input?.session_id || normalize(input).host !== 'codex') return
+  const t = phienT3CuaCodex(input.session_id, { home })
+  if (t) env.T3CODE_THREAD_ID = t
 }
 
 /**

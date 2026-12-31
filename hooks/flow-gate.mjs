@@ -1366,7 +1366,7 @@ export async function hookBash(input, { strict = false } = {}) {
   const cmd = n.command ?? input.tool_input?.command
   if (typeof cmd !== 'string') return null
   if (!input.agent_id && guard('khoDao', () => khoDao(cmd))) {
-    const moi = await soViec('truocLenh')
+    const moi = await soViec('truocLenh', input)
     if (moi) return permission('deny', moi)
   }
   // Miễn kiểm an toàn cũ không miễn kiểm chất lượng gộp, kể cả khi ghép lệnh.
@@ -1510,15 +1510,18 @@ async function hookAsk(input) {
 }
 
 // Sổ việc [spme] chỉ có trong T3. Lỗi của sổ ⇒ ghi log rồi cho qua, không làm kẹt phiên.
-async function soViec(ham) {
-  const threadId = process.env.T3CODE_THREAD_ID
-  if (!threadId || process.env.PASEO_AGENT_ID) return null
-  try { return (await import('./lib/so-viec.mjs'))[ham](threadId) } catch (e) { log(`so-viec ${ham}: ${e.message}`); return null }
+async function soViec(ham, input) {
+  try {
+    const { ganPhienT3, t3Session } = await import('./lib/t3.mjs')
+    ganPhienT3(input)
+    const { inT3, threadId } = t3Session()
+    return inT3 ? (await import('./lib/so-viec.mjs'))[ham](threadId) : null
+  } catch (e) { log(`so-viec ${ham}: ${e.message}`); return null }
 }
 
 export async function hookStop(input) {
   // Đứng trước cờ stop_hook_active: sổ việc tự đếm số lần giữ lại theo tiến triển nên không lặp vô hạn.
-  const viec = input.agent_id ? null : await soViec('dungLai')
+  const viec = input.agent_id ? null : await soViec('dungLai', input)
   if (viec?.lyDo) return { decision: 'block', reason: viec.lyDo }
   // Sổ việc vừa giữ phiên thì cờ này là do nó: chạy bù các cổng dưới đây (mỗi cổng tự nhớ đã nhắc, không nhắc lặp).
   if (viec?.daGiu) input = { ...input, stop_hook_active: false }

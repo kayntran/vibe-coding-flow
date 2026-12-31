@@ -16,7 +16,8 @@ export function may(t, { bat = true } = {}) {
   const db = new DatabaseSync(path.join(dir, 'statev2.sqlite'))
   db.exec(`CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT PRIMARY KEY);
     CREATE TABLE orchestration_v2_projection_runs(run_id TEXT PRIMARY KEY, thread_id TEXT, status TEXT);
-    CREATE TABLE orchestration_v2_projection_messages(message_id TEXT PRIMARY KEY, thread_id TEXT, run_id TEXT, role TEXT, created_at TEXT, payload_json TEXT)`)
+    CREATE TABLE orchestration_v2_projection_messages(message_id TEXT PRIMARY KEY, thread_id TEXT, run_id TEXT, role TEXT, created_at TEXT, payload_json TEXT);
+    CREATE TABLE orchestration_v2_projection_provider_threads(provider_thread_id TEXT PRIMARY KEY, thread_id TEXT, updated_at TEXT, payload_json TEXT, driver TEXT)`)
   const phien = (id) => db.prepare('INSERT OR IGNORE INTO orchestration_v2_projection_threads VALUES (?)').run(id)
   phien(T)
   t.after(() => { db.close(); fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 }) })
@@ -25,7 +26,10 @@ export function may(t, { bat = true } = {}) {
     luot(run, status)
     db.prepare("INSERT INTO orchestration_v2_projection_messages VALUES (?,?,?,'user',?,?)").run(id, thread, run, new Date(luc(phut)).toISOString(), JSON.stringify({ text, createdBy: by, ...them }))
   }
+  /** Codex dùng chung tiến trình: T3 chỉ lưu mã phiên Codex ứng với phiên T3 nào. */
+  const noiCodex = (ma, thread = T) => db.prepare('INSERT INTO orchestration_v2_projection_provider_threads VALUES (?,?,?,?,?)')
+    .run(`p-${ma}`, thread, new Date(T0).toISOString(), JSON.stringify({ nativeThreadRef: { driver: 'codex', nativeId: ma } }), 'codex')
   if (bat) so.bat(true, { home })
   const o = (phut) => ({ home, now: luc(phut) })
-  return { home, db, phien, luot, nhanTin, o }
+  return { home, db, phien, luot, nhanTin, noiCodex, o }
 }

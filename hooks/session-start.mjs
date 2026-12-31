@@ -39,7 +39,7 @@ import { dueReminders, readState } from './lib/release-state.mjs'
 import { scanHiddenPaths, scanText } from './lib/secrets.mjs'
 import { claimModelsRefresh, newLineNotices } from './lib/models.mjs'
 import { excerpt, openProgress } from './lib/so-chot.mjs'
-import { T3_CHILD_NOTICE, t3Session } from './lib/t3.mjs'
+import { T3_CHILD_NOTICE, ganPhienT3, t3Session } from './lib/t3.mjs'
 import { claimRefresh, isStale, noteLine, readCache as readUpdatesCache, todayOf, updateCache as patchUpdatesCache } from './lib/updates.mjs'
 
 const HOOK_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -700,6 +700,7 @@ try {
   const repo = repoInfo(cwd)
   const lang = safe('nhắc ngôn ngữ', () => langRecall(input?.source))
   let viec = '' // sổ việc [spme]: sau khi nén, nhắc lại việc còn mở ngay, không đợi tin kế tiếp
+  if (input?.source === 'compact') ganPhienT3(input)
   if (input?.source === 'compact' && t3Session().inT3) {
     try { viec = (await import('./lib/so-viec.mjs')).khiTin(t3Session().threadId, null) } catch (e) { logErr(`sổ việc (${errTag(e)})`) }
   }
